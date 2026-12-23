@@ -17,3 +17,11 @@ The app is already built. It will be released here in 10 parts by 31 December 20
 This is a demonstration with fictional data. It is not for real books, and nothing here is tax, financial or legal advice.
 
 Built by Tyson Nsimbe.
+
+
+https://github.com/user-attachments/assets/213411f2-2744-4632-bc6e-440e1c621f1e
+
+
+
+https://github.com/user-attachments/assets/a673b081-b0c9-428d-8f02-81ee6f436b5f
+
