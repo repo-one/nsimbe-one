@@ -1,0 +1,17 @@
+# Test strategy
+
+Only executed tests are reported as passing (PART 14.3). Every stage report quotes actual summary lines.
+
+| Layer | Tool | Where | Day 1 coverage |
+|---|---|---|---|
+| Migration and schema | Pytest | `backend/tests/test_foundation_*.py` | upgrade/downgrade, every constraint family rejects bad data, FK pragma, WAL |
+| Security primitives | Pytest | `test_foundation_security.py` | scrypt hashing, token hashing, malformed hashes |
+| Seed and data quality | Pytest + seed CLI | `test_seed.py`, `test_data_quality.py` | exact counts, determinism across resets, refusal without `--reset`, rollback, period status rule, one corruption test per data-quality check |
+| API, auth, permissions | Pytest (TestClient) | `test_auth.py`, `test_api_*.py` | contract shapes, 401/403/404, no user enumeration, session expiry/revocation, audit rows, company isolation incl. crafted group-scope and expired assignments |
+| API documentation drift | Pytest | `test_docs_openapi.py` | committed `docs/api/openapi.json` equals the live schema |
+| Frontend units | Vitest + Testing Library | `frontend/src/**/*.test.tsx` | API client, login, session redirect, company selector, Finance Home, admin pages, restricted and error states |
+| Browser journeys | Playwright (installed Edge) | `frontend/tests/e2e/` | real backend on a temp DB: login, entity switching, admin, restrictions, logout, keyboard, axe, overflow, screenshots at 1920x1080, 1440x900, 768x1024, 390x844 |
+| Accessibility | axe-core via Playwright | e2e | zero serious/critical violations required; others logged |
+
+Finance stages add calculation tests that load expected values from `docs/financial-rules/bar/*.yaml`
+and never copy figures into test code.
