@@ -1,0 +1,11 @@
+# Day 1 backend dependencies, exact pins. Nothing beyond the stack in MASTER_BUILD_PROMPT PART 2.
+# httpx is required by FastAPI's TestClient. uvicorn[standard] is the ASGI server.
+fastapi==0.163.1
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.1.8
+alembic==1.20.1
+pydantic==2.14.3
+pydantic-settings==2.16.3
+pytest==9.2.0
+httpx==0.28.1
+ruff==0.17.5

@@ -1,0 +1,207 @@
+"""Seed orchestration and command line for the Day 1 demonstration data.
+
+Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
+
+The whole seed is one transaction: any failure, or a failing data-quality check, rolls
+back everything. Row ids are identical across runs because insert order is fixed.
+"""
+
+import argparse
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from pydantic import ValidationError
+from sqlalchemy import Engine, func, inspect, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from app.core.config import REPO_ROOT, Settings
+from app.database.base import Base
+from app.database.session import SessionLocal, create_db_engine
+from app.demo_data import SEED_TIMESTAMP, SEED_VERSION, access, companies, currencies, people
+from app.demo_data import periods as period_data
+from app.demo_data.validation import DataQualityReport, run_data_quality
+from app.models import SystemSetting
+
+PASSWORD_ENV = "NSIMBE_DEMO_PASSWORD"
+MIN_PASSWORD_LENGTH = 12
+GROUP_NAME = "Marrenby Construction Group"
+REPORT_FILE_NAME = "seed-report.md"
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_REFUSED = 2
+
+
+class SeedRefused(Exception):
+    """The seed was not started (bad input or database state); nothing was written."""
+
+
+def validate_password(password: str | None) -> str:
+    if password is None or len(password) < MIN_PASSWORD_LENGTH:
+        raise SeedRefused(
+            f"Set the demo password first: environment variable {PASSWORD_ENV} must be "
+            f"at least {MIN_PASSWORD_LENGTH} characters. In PowerShell:\n"
+            f'  $env:{PASSWORD_ENV} = "<choose-a-local-demo-password>"'
+        )
+    return password
+
+
+def validate_demo_date(demo_date: date) -> date:
+    if not period_data.MIN_DEMO_DATE <= demo_date <= period_data.MAX_DEMO_DATE:
+        raise SeedRefused(
+            f"Demo date {demo_date} is outside {period_data.MIN_DEMO_DATE} to "
+            f"{period_data.MAX_DEMO_DATE}, the range with an open period to demonstrate."
+        )
+    return demo_date
+
+
+def check_schema_at_head(engine: Engine) -> None:
+    head = ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+    current = None
+    if inspect(engine).has_table("alembic_version"):
+        with engine.connect() as connection:
+            current = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    if current != head:
+        raise SeedRefused(
+            f"The database schema is at {current or 'no revision'}, not {head}. "
+            "From backend/ run:  .venv\\Scripts\\alembic upgrade head"
+        )
+
+
+def tables_with_rows(session: Session) -> list[str]:
+    return [
+        table.name
+        for table in Base.metadata.sorted_tables
+        if session.scalar(select(func.count()).select_from(table))
+    ]
+
+
+def delete_all_rows(session: Session) -> None:
+    """Empty every Day 1 table, children before parents."""
+    for table in reversed(Base.metadata.sorted_tables):
+        session.execute(table.delete())
+
+
+def insert_settings(session: Session, demo_date: date) -> None:
+    rows = (
+        ("group.name", GROUP_NAME, "Name of the group the three legal entities belong to."),
+        ("group.reporting_currency", "GBP", "Currency in which group results are reported."),
+        ("demo.date", demo_date.isoformat(), "The demonstration date D that drives period status."),
+        ("seed.version", SEED_VERSION, "Version of the seed that produced this data."),
+        ("data.classification", "synthetic", "All records are fictional demonstration data."),
+    )
+    session.add_all(
+        SystemSetting(key=key, value=value, description=description, updated_at=SEED_TIMESTAMP)
+        for key, value, description in rows
+    )
+    session.flush()
+
+
+def insert_all(session: Session, demo_date: date, password: str) -> None:
+    """Fixed insert order (parents before children) so ids are the same on every run."""
+    currencies.insert_currencies(session)
+    companies.insert_companies(session)
+    companies.insert_departments(session)
+    access.insert_access(session)
+    people.insert_users(session, password)
+    companies.insert_cost_centres(session)
+    period_data.insert_periods(session, demo_date)
+    insert_settings(session, demo_date)
+
+
+def run_seed(
+    engine: Engine, demo_date: date, password: str | None, *, reset: bool
+) -> DataQualityReport:
+    """Seed in one transaction and return the data-quality report.
+
+    Raises SeedRefused before writing anything if the inputs or database state are unsuitable.
+    The transaction commits only when every data-quality check is free of failures.
+    """
+    password = validate_password(password)
+    demo_date = validate_demo_date(demo_date)
+    check_schema_at_head(engine)
+    with SessionLocal(bind=engine) as session:
+        existing = tables_with_rows(session)
+        if existing and not reset:
+            raise SeedRefused(
+                f"The database already holds data ({', '.join(existing)}). "
+                "Re-run with --reset to replace it."
+            )
+        try:
+            if reset:
+                delete_all_rows(session)
+            insert_all(session, demo_date, password)
+            report = run_data_quality(session)
+        except BaseException:
+            session.rollback()
+            raise
+        if report.ok:
+            session.commit()
+        else:
+            session.rollback()
+        return report
+
+
+def report_path(database_url: str) -> Path:
+    """seed-report.md sits beside a SQLite database file (data/db/ by default)."""
+    database = make_url(database_url).database
+    if database in (None, "", ":memory:"):
+        return REPO_ROOT / "data" / "db" / REPORT_FILE_NAME
+    return Path(database).parent / REPORT_FILE_NAME
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m app.demo_data.seed",
+        description="Load the deterministic synthetic Day 1 demonstration data.",
+    )
+    parser.add_argument(
+        "--reset", action="store_true", help="delete all existing data first, then seed"
+    )
+    parser.add_argument(
+        "--demo-date",
+        type=date.fromisoformat,
+        help="demonstration date YYYY-MM-DD (default: env NSIMBE_DEMO_DATE or 2026-11-16)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    try:
+        settings = Settings()
+        demo_date = args.demo_date or settings.demo_date
+        engine = create_db_engine(settings.database_url)
+    except ValidationError as error:
+        print(f"Invalid NSIMBE_* setting: {error}", file=sys.stderr)
+        return EXIT_REFUSED
+    try:
+        report = run_seed(engine, demo_date, os.environ.get(PASSWORD_ENV), reset=args.reset)
+    except SeedRefused as refusal:
+        print(f"Seed refused, nothing was written. {refusal}", file=sys.stderr)
+        return EXIT_REFUSED
+    except Exception as error:
+        print(f"Seed failed and was rolled back: {type(error).__name__}: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    finally:
+        engine.dispose()
+    path = report_path(settings.database_url)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(report.to_markdown(), encoding="utf-8")
+    print(report.to_text())
+    print(f"Report written to {path}")
+    if not report.ok:
+        print("Data-quality check FAILED: the seed was rolled back.", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Seed complete: demo date {demo_date}, seed version {SEED_VERSION}.")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())

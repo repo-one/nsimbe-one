@@ -1,0 +1,77 @@
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import inspect, text
+
+import app.models  # noqa: F401
+from app.database.base import Base
+from app.database.session import create_db_engine
+
+DAY1_TABLES = {
+    "audit_logs",
+    "companies",
+    "cost_centres",
+    "currencies",
+    "departments",
+    "financial_periods",
+    "permissions",
+    "role_permissions",
+    "roles",
+    "system_settings",
+    "user_roles",
+    "user_sessions",
+    "users",
+}
+
+
+def _tables(database_url: str) -> set[str]:
+    engine = create_db_engine(database_url)
+    try:
+        return set(inspect(engine).get_table_names())
+    finally:
+        engine.dispose()
+
+
+def test_upgrade_creates_exactly_the_day1_tables(database_url, alembic_config):
+    command.upgrade(alembic_config, "head")
+    assert _tables(database_url) == DAY1_TABLES | {"alembic_version"}
+
+
+def test_upgrade_records_revision_0001(engine):
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    assert version == "0001_day1_foundation"
+
+
+def test_downgrade_to_base_removes_all_tables(database_url, alembic_config):
+    command.upgrade(alembic_config, "head")
+    command.downgrade(alembic_config, "base")
+    assert _tables(database_url) <= {"alembic_version"}
+
+
+def test_migration_matches_models(engine):
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"render_as_batch": True})
+        assert compare_metadata(context, Base.metadata) == []
+
+
+def test_user_roles_has_partial_unique_index_for_group_scope(engine):
+    with engine.connect() as connection:
+        sql = connection.execute(
+            text(
+                "SELECT sql FROM sqlite_master WHERE name = 'uq_user_roles_user_id_role_id_group_scope'"  # noqa: E501
+            )
+        ).scalar()
+    assert sql is not None
+    assert "WHERE company_id IS NULL" in sql
+
+
+def test_foreign_keys_pragma_is_on_for_new_connections(engine):
+    for _ in range(2):
+        with engine.connect() as connection:
+            assert connection.execute(text("PRAGMA foreign_keys")).scalar() == 1
+
+
+def test_file_database_uses_wal(engine):
+    with engine.connect() as connection:
+        assert connection.execute(text("PRAGMA journal_mode")).scalar() == "wal"
