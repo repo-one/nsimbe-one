@@ -1,19 +1,61 @@
 # Nsimbe One
 
+Designed and directed by Tyson Nsimbe.
+
 One unified solution for all your business resources.
-
-
 
 https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 
-Payroll, projects, suppliers, cash, month-end and profit, in one app that runs on your own computer.
+A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
+one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## What happens next
+## Part 1 of 10: Foundation: companies, users and roles
 
-The app is already built. It will be released here in 10 parts by 31 December 2026. Each part adds more of the app.
+Three companies in three currencies, departments, cost centres, financial periods, sign-in, 13 roles, and separation between companies enforced on the server.
 
-## Please note
+**Day 1 in 30 seconds**
 
-This is a demonstration with fictional data. It is not for real books, and nothing here is tax, financial or legal advice.
+https://github.com/user-attachments/assets/a673b081-b0c9-428d-8f02-81ee6f436b5f
 
-Built by Tyson Nsimbe.
+**Day 1, the longer look** (1 minute 25 seconds)
+
+https://github.com/user-attachments/assets/213411f2-2744-4632-bc6e-440e1c621f1e
+
+The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
+stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
+
+## Please read first
+
+- **Demonstration only.** This is not a system for real books. All data is fictional: every company, person and figure.
+- **Early parts have known security gaps** that were found and worked on later. They are listed in `SECURITY.md`. Run it on
+  your own computer only, never on a network, and never with real data.
+- **Not advice.** Nothing here is tax, financial or legal advice.
+- **MIT licence, no warranty.** See `LICENSE`. The music in the films is not covered by that licence.
+- **No data collection.** The app makes no calls beyond its own local server.
+
+## Run it (Windows, PowerShell, from this folder)
+
+You need Python 3.13, Node.js 24 and Microsoft Edge.
+
+```powershell
+.\scripts\setup.ps1 -BasePython <path to python.exe 3.13>
+$env:NSIMBE_DEMO_PASSWORD = '<choose a local demo password, 12 or more characters>'
+.\scripts\reset-db.ps1
+.\scripts\dev.ps1
+```
+
+If Windows says running scripts is disabled, first run `Set-ExecutionPolicy -Scope Process Bypass` in the same window.
+Leave out `-BasePython` if the `py` launcher has Python 3.13. Then open http://127.0.0.1:5173 and sign in with any username
+from `backend/app/demo_data/people.py` and the password you chose.
+
+## Tests
+
+```powershell
+cd backend;  .venv\Scripts\python -m pytest -q
+cd ..\frontend; npm run test
+npm run e2e
+```
+
+## Documents
+
+`ARCHITECTURE.md` · `DATABASE_DESIGN.md` · `API_SPECIFICATION.md` · `DEMO_DATA_SPECIFICATION.md` · `FINANCIAL_RULES.md` · `TEST_STRATEGY.md` · `KNOWN_LIMITATIONS.md` · `APPLICATION_BUILDING_STANDARD.md` · `MASTER_BUILD_PROMPT.md` · `PROJECT_STATUS.md` · `CHANGELOG.md` · `SECURITY.md` · stage reports in `docs/stage-reports/`

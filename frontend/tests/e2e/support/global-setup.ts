@@ -1,0 +1,77 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { chromium, type FullConfig } from '@playwright/test'
+import { EVIDENCE_DIR, FRONTEND_ROOT, REPO_ROOT, runDir } from './paths'
+
+/**
+ * Builds the isolated database (alembic upgrade head, then the seed), proves Microsoft Edge can
+ * be launched, and records run facts for the evidence folder. The webServer entries are already
+ * up when this runs; uvicorn opens the database lazily, so it sees the migrated file.
+ */
+export default async function globalSetup(_config: FullConfig) {
+  void _config
+  const backend = path.join(REPO_ROOT, 'backend')
+  const python = path.join(backend, '.venv', 'Scripts', 'python.exe')
+  const dir = runDir()
+  const env = {
+    ...process.env,
+    NSIMBE_DATABASE_URL: `sqlite:///${path.join(dir, 'e2e.sqlite3').replaceAll('\\', '/')}`,
+    NSIMBE_DEMO_PASSWORD: process.env.NSIMBE_E2E_PASSWORD,
+  }
+  const run = (args: string[]) => execFileSync(python, args, { cwd: backend, env, encoding: 'utf8' })
+
+  run(['-m', 'alembic', 'upgrade', 'head'])
+  const seedOutput = run(['-m', 'app.demo_data.seed', '--reset'])
+  const done = /Seed complete: demo date (\d{4}-\d{2}-\d{2}), seed version (\S+)\.\s*$/m.exec(seedOutput)
+  if (!done) throw new Error(`The seed did not report completion:\n${seedOutput}`)
+
+  // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
+  const browser = await chromium.launch({ channel: 'msedge' })
+  const edgeVersion = browser.version()
+  await browser.close()
+
+  const playwrightVersion = (
+    JSON.parse(readFileSync(path.join(FRONTEND_ROOT, 'node_modules', '@playwright', 'test', 'package.json'), 'utf8')) as {
+      version: string
+    }
+  ).version
+  mkdirSync(EVIDENCE_DIR, { recursive: true })
+  rmSync(path.join(EVIDENCE_DIR, 'axe-results.json'), { force: true }) // never leave a previous run's scans behind
+  writeFileSync(
+    path.join(EVIDENCE_DIR, 'run-info.json'),
+    `${JSON.stringify(
+      {
+        started_at: new Date().toISOString(),
+        status: 'running (replaced by the reporter at the end of the run)',
+        edge_version: edgeVersion,
+        playwright_version: playwrightVersion,
+        seed_demo_date: done[1],
+        seed_version: done[2],
+        database: 'temporary SQLite file outside the repository (removed after the run)',
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ demoDate: done[1], seedVersion: done[2] }))
+
+  return async () => {
+    // Merge the per-test axe results into one summary, then remove the temporary database.
+    const axeDir = path.join(dir, 'axe')
+    try {
+      const files = readdirSync(axeDir).sort()
+      if (files.length > 0) {
+        const results = files.map((file) => JSON.parse(readFileSync(path.join(axeDir, file), 'utf8')) as unknown)
+        writeFileSync(path.join(EVIDENCE_DIR, 'axe-results.json'), `${JSON.stringify(results, null, 2)}\n`)
+      }
+    } catch {
+      // No axe tests ran in this invocation.
+    }
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch {
+      // The API server may still hold the file; it is in the OS temp folder, so leaving it is harmless.
+    }
+  }
+}

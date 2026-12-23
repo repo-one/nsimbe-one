@@ -1,0 +1,456 @@
+"""Data-quality report run after every seed (MASTER_BUILD_PROMPT PART 4.4).
+
+Each check returns PASS, FAIL or NOT APPLICABLE with a count and the details of any failure.
+Checks for data that does not exist yet are reported NOT APPLICABLE, never PASS.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.database.base import Base
+from app.demo_data import SEED_VERSION
+from app.demo_data.companies import OWNER_EXCLUDED_ROLES
+from app.demo_data.periods import (
+    FISCAL_YEARS,
+    current_period,
+    fiscal_year_label,
+    month_bounds,
+    period_status,
+)
+from app.models import (
+    Company,
+    CostCentre,
+    Currency,
+    Department,
+    FinancialPeriod,
+    Role,
+    RolePermission,
+    SystemSetting,
+    User,
+    UserRole,
+)
+
+PASS = "PASS"
+FAIL = "FAIL"
+NOT_APPLICABLE = "NOT APPLICABLE"
+
+# Record counts promised by docs/architecture/day-01-plan.md.
+EXPECTED_COUNTS = {
+    "companies": 3,
+    "currencies": 4,
+    "departments": 15,
+    "cost_centres": 39,
+    "roles": 13,
+    "permissions": 6,
+    "role_permissions": 62,
+    "users": 37,
+    "user_roles": 37,
+    "financial_periods": 108,
+}
+
+REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
+SYNTHETIC_EMAIL_DOMAIN = "@marrenby-construction.example"
+SYNTHETIC_REGISTRATION_PREFIX = "SYN-"
+ROOT_DEPARTMENT_CODE = "EXE"
+MAX_DETAILS_SHOWN = 20
+
+# (check name, why it cannot run yet). Reported NOT APPLICABLE, never PASS.
+NOT_APPLICABLE_CHECKS = (
+    ("Journal balancing", "no journal records exist before Day 2"),
+    ("Payment allocation", "no payment records exist before Day 3"),
+    ("Scenario completeness", "no scenario records exist before Day 3"),
+    ("Bank transaction integrity", "no bank transaction records exist before Day 4"),
+    ("Project allocation integrity", "no project cost records exist before Day 6"),
+)
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    name: str
+    status: str
+    checked: int
+    failures: tuple[str, ...] = ()
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class DataQualityReport:
+    results: tuple[CheckResult, ...]
+
+    @property
+    def ok(self) -> bool:
+        return all(result.status != FAIL for result in self.results)
+
+    def count(self, status: str) -> int:
+        return sum(1 for result in self.results if result.status == status)
+
+    @property
+    def summary(self) -> str:
+        return (
+            f"{self.count(PASS)} PASS, {self.count(FAIL)} FAIL, "
+            f"{self.count(NOT_APPLICABLE)} NOT APPLICABLE"
+        )
+
+    def to_text(self) -> str:
+        lines = ["Data-quality report (synthetic demonstration data)"]
+        for result in self.results:
+            if result.status == NOT_APPLICABLE:
+                lines.append(f"  {result.status:<15} {result.name}: {result.note}")
+                continue
+            lines.append(
+                f"  {result.status:<15} {result.name} "
+                f"(checked {result.checked}, failed {len(result.failures)})"
+            )
+            lines.extend(f"      - {detail}" for detail in _shown(result.failures))
+        lines.append(f"Result: {self.summary}")
+        return "\n".join(lines)
+
+    def to_markdown(self) -> str:
+        lines = [
+            "# Seed data-quality report",
+            "",
+            "All data in this database is synthetic and fictional.",
+            "",
+            "| Status | Check | Checked | Failed | Note |",
+            "|---|---|---:|---:|---|",
+        ]
+        for result in self.results:
+            applicable = result.status != NOT_APPLICABLE
+            checked = str(result.checked) if applicable else ""
+            failed = str(len(result.failures)) if applicable else ""
+            lines.append(
+                f"| {result.status} | {result.name} | {checked} | {failed} | {result.note} |"
+            )
+        for result in self.results:
+            if result.failures:
+                lines += ["", f"## Failures: {result.name}", ""]
+                lines.extend(f"- {detail}" for detail in _shown(result.failures))
+        lines += ["", f"Result: {self.summary}", ""]
+        return "\n".join(lines)
+
+
+def _shown(failures: tuple[str, ...]) -> list[str]:
+    shown = list(failures[:MAX_DETAILS_SHOWN])
+    if len(failures) > MAX_DETAILS_SHOWN:
+        shown.append(f"... and {len(failures) - MAX_DETAILS_SHOWN} more")
+    return shown
+
+
+def _result(name: str, checked: int, failures: list[str]) -> CheckResult:
+    return CheckResult(name, FAIL if failures else PASS, checked, tuple(failures))
+
+
+def _count(session: Session, model) -> int:
+    return session.scalar(select(func.count()).select_from(model))
+
+
+def _demo_date(session: Session) -> date | None:
+    value = session.scalar(select(SystemSetting.value).where(SystemSetting.key == "demo.date"))
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def check_entity_relationships(session: Session) -> CheckResult:
+    """Every foreign key value resolves to a parent row (explicit query, not the pragma)."""
+    failures: list[str] = []
+    checked = 0
+    for table in Base.metadata.sorted_tables:
+        for constraint in table.foreign_key_constraints:
+            element = constraint.elements[0]
+            child_column = table.c[element.parent.name]
+            parent = element.column.table.alias()  # alias: departments reference themselves
+            parent_column = parent.c[element.column.name]
+            checked += 1
+            orphans = session.scalar(
+                select(func.count())
+                .select_from(table)
+                .outerjoin(parent, child_column == parent_column)
+                .where(child_column.is_not(None), parent_column.is_(None))
+            )
+            if orphans:
+                failures.append(
+                    f"{table.name}.{child_column.name}: {orphans} row(s) reference "
+                    f"a missing {element.column.table.name}.{element.column.name}"
+                )
+    return _result("Entity relationships", checked, failures)
+
+
+def check_missing_references(session: Session) -> CheckResult:
+    """Required links exist: users have roles, roles have permissions, companies have data."""
+    failures: list[str] = []
+    users_without_role = session.scalars(
+        select(User.username)
+        .outerjoin(UserRole, UserRole.user_id == User.id)
+        .where(UserRole.id.is_(None))
+        .order_by(User.username)
+    ).all()
+    failures += [f"user {name} has no role assignment" for name in users_without_role]
+    roles_without_permission = session.scalars(
+        select(Role.code)
+        .outerjoin(RolePermission, RolePermission.role_id == Role.id)
+        .where(RolePermission.role_id.is_(None))
+        .order_by(Role.code)
+    ).all()
+    failures += [f"role {code} holds no permission" for code in roles_without_permission]
+    for model, label in ((CostCentre, "cost centre"), (FinancialPeriod, "financial period")):
+        without = session.scalars(
+            select(Company.code)
+            .outerjoin(model, model.company_id == Company.id)
+            .group_by(Company.id)
+            .having(func.count(model.id) == 0)
+            .order_by(Company.code)
+        ).all()
+        failures += [f"company {code} has no {label}" for code in without]
+    checked = _count(session, User) + _count(session, Role) + 2 * _count(session, Company)
+    return _result("Missing references", checked, failures)
+
+
+def check_currencies(session: Session) -> CheckResult:
+    """Currency codes are ISO-like, minor units in range and functional currencies exist."""
+    failures: list[str] = []
+    currencies = session.scalars(select(Currency).order_by(Currency.code)).all()
+    codes = {currency.code for currency in currencies}
+    for currency in currencies:
+        if not re.fullmatch(r"[A-Z]{3}", currency.code or ""):
+            failures.append(f"currency code {currency.code!r} is not three upper-case letters")
+        if not 0 <= currency.minor_units <= 4:
+            failures.append(f"currency {currency.code} minor_units {currency.minor_units} not 0-4")
+    companies = session.scalars(select(Company).order_by(Company.code)).all()
+    for company in companies:
+        if company.functional_currency_code not in codes:
+            failures.append(
+                f"company {company.code} functional currency "
+                f"{company.functional_currency_code!r} does not exist"
+            )
+    return _result("Invalid currencies", len(currencies) + len(companies), failures)
+
+
+def check_ownership(session: Session) -> CheckResult:
+    """Every user has a home company and department; every cost centre has a company."""
+    failures: list[str] = []
+    company_ids = set(session.scalars(select(Company.id)))
+    department_ids = set(session.scalars(select(Department.id)))
+    users = session.execute(
+        select(User.username, User.home_company_id, User.department_id).order_by(User.username)
+    ).all()
+    for username, home_company_id, department_id in users:
+        if home_company_id not in company_ids:
+            failures.append(f"user {username} has no existing home company")
+        if department_id not in department_ids:
+            failures.append(f"user {username} has no existing department")
+    cost_centres = session.execute(
+        select(CostCentre.code, CostCentre.company_id, CostCentre.department_id).order_by(
+            CostCentre.code
+        )
+    ).all()
+    for code, company_id, department_id in cost_centres:
+        if company_id not in company_ids:
+            failures.append(f"cost centre {code} belongs to no existing company")
+        if department_id not in department_ids:
+            failures.append(f"cost centre {code} has no existing department")
+    return _result("Transaction ownership", len(users) + len(cost_centres), failures)
+
+
+def check_role_scope(session: Session) -> CheckResult:
+    """Group-scope assignments only for roles that allow them; entity scopes exist."""
+    failures: list[str] = []
+    company_ids = set(session.scalars(select(Company.id)))
+    rows = session.execute(
+        select(User.username, Role.code, Role.allows_group_scope, UserRole.company_id)
+        .select_from(UserRole)
+        .outerjoin(User, User.id == UserRole.user_id)
+        .outerjoin(Role, Role.id == UserRole.role_id)
+        .order_by(UserRole.id)
+    ).all()
+    for username, role_code, allows_group_scope, company_id in rows:
+        if username is None or role_code is None:
+            failures.append("a role assignment references a missing user or role")
+        elif company_id is None and not allows_group_scope:
+            failures.append(f"user {username} has group scope but {role_code} does not allow it")
+        elif company_id is not None and company_id not in company_ids:
+            failures.append(f"user {username} role {role_code} references a missing company")
+    return _result("Role scope", len(rows), failures)
+
+
+def check_cost_centre_owners(session: Session) -> CheckResult:
+    """Owners belong to the cost centre's company and are not auditors or employees."""
+    failures: list[str] = []
+    rows = session.execute(
+        select(CostCentre.code, CostCentre.company_id, CostCentre.owner_user_id)
+        .where(CostCentre.owner_user_id.is_not(None))
+        .order_by(CostCentre.code)
+    ).all()
+    for code, company_id, owner_id in rows:
+        owner = session.get(User, owner_id)
+        if owner is None:
+            failures.append(f"cost centre {code} owner does not exist")
+            continue
+        if owner.home_company_id != company_id:
+            failures.append(f"cost centre {code} owner {owner.username} is from another company")
+        excluded = session.scalars(
+            select(Role.code)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == owner.id, Role.code.in_(OWNER_EXCLUDED_ROLES))
+            .order_by(Role.code)
+        ).all()
+        failures += [
+            f"cost centre {code} owner {owner.username} holds excluded role {role}"
+            for role in excluded
+        ]
+    return _result("Cost-centre owner rules", len(rows), failures)
+
+
+def _period_failures(
+    company_code: str, period: FinancialPeriod, demo_date: date | None, start_month: int
+):
+    label = f"{company_code} {period.name}"
+    failures = []
+    if 1 <= period.period_number <= 12:
+        expected_dates = month_bounds(period.fiscal_year, period.period_number, start_month)
+        if (period.start_date, period.end_date) != expected_dates:
+            failures.append(f"{label}: dates {period.start_date}..{period.end_date} not one month")
+    if demo_date is not None:
+        expected = period_status(period.start_date, demo_date)
+        if period.status != expected:
+            failures.append(f"{label}: status {period.status}, expected {expected} for {demo_date}")
+    if (period.status == "closed") != (period.closed_at is not None):
+        failures.append(f"{label}: status {period.status} but closed_at is {period.closed_at}")
+    return failures
+
+
+def check_financial_periods(session: Session) -> CheckResult:
+    """12 contiguous monthly periods per company and year, statuses per the demo-date rule."""
+    failures: list[str] = []
+    demo_date = _demo_date(session)
+    if demo_date is None:
+        failures.append("system setting demo.date is missing or not a date")
+    companies = session.scalars(select(Company).order_by(Company.code)).all()
+    checked = 0
+    for company in companies:
+        periods = session.scalars(
+            select(FinancialPeriod)
+            .where(FinancialPeriod.company_id == company.id)
+            .order_by(FinancialPeriod.start_date, FinancialPeriod.id)
+        ).all()
+        checked += len(periods)
+        years = sorted({period.fiscal_year for period in periods} | set(FISCAL_YEARS))
+        for year in years:
+            numbers = sorted(p.period_number for p in periods if p.fiscal_year == year)
+            if numbers != list(range(1, 13)):
+                label = fiscal_year_label(year, company.fiscal_year_start_month)
+                failures.append(
+                    f"{company.code} {label}: expected periods 1-12, found {len(numbers)} "
+                    f"({numbers})"
+                )
+        for earlier, later in zip(periods, periods[1:], strict=False):
+            if later.start_date != earlier.end_date + timedelta(days=1):
+                failures.append(
+                    f"{company.code}: {earlier.name} ends {earlier.end_date} but "
+                    f"{later.name} starts {later.start_date} (gap or overlap)"
+                )
+        for period in periods:
+            failures += _period_failures(
+                company.code, period, demo_date, company.fiscal_year_start_month
+            )
+        if demo_date is not None and current_period(session, company.id, demo_date) is None:
+            failures.append(f"{company.code}: no open period contains demo date {demo_date}")
+    return _result("Financial period consistency", checked, failures)
+
+
+def check_department_hierarchy(session: Session) -> CheckResult:
+    """No cycles, every parent exists, and EXE is the single root."""
+    failures: list[str] = []
+    departments = session.execute(
+        select(Department.id, Department.code, Department.parent_department_id).order_by(
+            Department.code
+        )
+    ).all()
+    parent_of = {dept_id: parent_id for dept_id, _code, parent_id in departments}
+    for dept_id, code, parent_id in departments:
+        if parent_id is not None and parent_id not in parent_of:
+            failures.append(f"department {code} has a parent that does not exist")
+            continue
+        seen = {dept_id}
+        cursor = parent_id
+        while cursor is not None and cursor in parent_of:
+            if cursor in seen:
+                failures.append(f"department {code} is part of a reporting-line cycle")
+                break
+            seen.add(cursor)
+            cursor = parent_of[cursor]
+    roots = [code for _dept_id, code, parent_id in departments if parent_id is None]
+    if roots != [ROOT_DEPARTMENT_CODE]:
+        failures.append(f"expected single root {ROOT_DEPARTMENT_CODE}, found roots {roots}")
+    return _result("Department hierarchy", len(departments), failures)
+
+
+def check_counts(session: Session) -> CheckResult:
+    """Record counts match the Day 1 plan."""
+    failures = []
+    for table_name, expected in EXPECTED_COUNTS.items():
+        found = _count(session, Base.metadata.tables[table_name])
+        if found != expected:
+            failures.append(f"{table_name}: expected {expected}, found {found}")
+    return _result("Record counts against plan", len(EXPECTED_COUNTS), failures)
+
+
+def check_settings_and_labelling(session: Session) -> CheckResult:
+    """Required settings exist and every record is labelled synthetic."""
+    failures: list[str] = []
+    settings = dict(session.execute(select(SystemSetting.key, SystemSetting.value)).all())
+    for key in REQUIRED_SETTINGS:
+        if not settings.get(key):
+            failures.append(f"system setting {key} is missing")
+    if settings.get("data.classification") != "synthetic":
+        failures.append("system setting data.classification is not 'synthetic'")
+    if settings.get("seed.version") and settings["seed.version"] != SEED_VERSION:
+        failures.append(f"seed.version is {settings['seed.version']}, expected {SEED_VERSION}")
+    reporting_currency = settings.get("group.reporting_currency")
+    if reporting_currency and session.get(Currency, reporting_currency) is None:
+        failures.append(f"group.reporting_currency {reporting_currency!r} is not a currency")
+    bad_emails = session.scalars(
+        select(User.username)
+        .where(~User.email.like(f"%{SYNTHETIC_EMAIL_DOMAIN}"))
+        .order_by(User.username)
+    ).all()
+    failures += [f"user {name} email is not on the synthetic domain" for name in bad_emails]
+    bad_registrations = session.scalars(
+        select(Company.code)
+        .where(~Company.registration_number.like(f"{SYNTHETIC_REGISTRATION_PREFIX}%"))
+        .order_by(Company.code)
+    ).all()
+    failures += [
+        f"company {code} registration number is not labelled synthetic"
+        for code in bad_registrations
+    ]
+    checked = len(REQUIRED_SETTINGS) + 2 + _count(session, User) + _count(session, Company)
+    return _result("System settings and synthetic labelling", checked, failures)
+
+
+CHECKS: tuple[Callable[[Session], CheckResult], ...] = (
+    check_entity_relationships,
+    check_missing_references,
+    check_currencies,
+    check_ownership,
+    check_role_scope,
+    check_cost_centre_owners,
+    check_financial_periods,
+    check_department_hierarchy,
+    check_counts,
+    check_settings_and_labelling,
+)
+
+
+def run_data_quality(session: Session) -> DataQualityReport:
+    results = [check(session) for check in CHECKS]
+    results += [
+        CheckResult(name, NOT_APPLICABLE, 0, note=reason) for name, reason in NOT_APPLICABLE_CHECKS
+    ]
+    return DataQualityReport(tuple(results))
