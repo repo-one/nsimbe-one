@@ -24,6 +24,19 @@ https://github.com/user-attachments/assets/835070b0-0a34-4581-b5a6-8dd87225e706
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
 
+## Bug found and fixed
+
+Testing is a normal part of building software, and it is there to find mistakes. This one turned up on 23 December 2026,
+while testing the finished app.
+
+- **The bug:** the desktop version could stop its own server while its window was still open.
+- **Why it happened:** Windows can add a compatibility setting to programs started from the desktop. The app passed that
+  setting on to Microsoft Edge, which then restarted itself, and the app took the restart for someone closing the window.
+- **The fix:** the app no longer passes the setting on. The desktop test now always switches the setting on, so it will
+  catch this bug if it ever comes back.
+
+The desktop version arrives in Part 10, with this fix in it. Part 2 runs in your browser and was not affected.
+
 ## Please read first
 
 - **Demonstration only.** This is not a system for real books. All data is fictional: every company, person and figure.
