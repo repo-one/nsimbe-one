@@ -1,11 +1,3 @@
-
-
-https://github.com/user-attachments/assets/835070b0-0a34-4581-b5a6-8dd87225e706
-
-
-
-https://github.com/user-attachments/assets/a8d4f6de-1b7e-417a-b936-9cea04f3ee27
-
 # Nsimbe One
 
 Designed and directed by Tyson Nsimbe.
@@ -17,17 +9,17 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 1 of 10: Foundation: companies, users and roles
+## Part 2 of 10: General ledger
 
-Three companies in three currencies, departments, cost centres, financial periods, sign-in, 13 roles, and separation between companies enforced on the server.
+Everything in Part 1, plus the general ledger: 33 accounts, journals that must balance to the penny, approval by someone other than the person who wrote them, reversals instead of edits, account ledgers and the trial balance.
 
-**Day 1 in 30 seconds**
+**Day 2 in 30 seconds**
 
-https://github.com/user-attachments/assets/a673b081-b0c9-428d-8f02-81ee6f436b5f
+https://github.com/user-attachments/assets/a8d4f6de-1b7e-417a-b936-9cea04f3ee27
 
-**Day 1, the longer look** (1 minute 25 seconds)
+**Day 2, the longer look** (1 minute 20 seconds)
 
-https://github.com/user-attachments/assets/213411f2-2744-4632-bc6e-440e1c621f1e
+https://github.com/user-attachments/assets/835070b0-0a34-4581-b5a6-8dd87225e706
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
@@ -63,6 +55,16 @@ cd backend;  .venv\Scripts\python -m pytest -q
 cd ..\frontend; npm run test
 npm run e2e
 ```
+
+## Earlier days
+
+**Day 1: companies, users and roles**, in 30 seconds
+
+https://github.com/user-attachments/assets/a673b081-b0c9-428d-8f02-81ee6f436b5f
+
+Day 1, the longer look (1 minute 25 seconds)
+
+https://github.com/user-attachments/assets/213411f2-2744-4632-bc6e-440e1c621f1e
 
 ## Documents
 
