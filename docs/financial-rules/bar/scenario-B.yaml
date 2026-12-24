@@ -1,0 +1,94 @@
+bar_version: v2
+scenario_id: B
+title: "Contractor dispute"
+source_md: scenario-B.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 3", "Day 7", "Day 10"]
+tax: {vat: out_of_scope, cis: out_of_scope}
+inputs:
+  entity: {code: MCUK, functional_currency: GBP}
+  contractor: {name: "Okafor Site Services Ltd", code: CON-UK-OKAFOR, note: "engaged through its limited company"}
+  assignment:
+    id: ASG-UK-2026-031
+    description: "site engineering on LCT London Commercial Tower"
+    start_date: "2026-09-01"
+    end_date: "2026-12-18"
+  rate: {hourly_rate_minor: 6250, currency: GBP, overtime_premium: none}
+  timesheet:
+    id: TS-UK-2026-0457
+    period_start: "2026-09-28"
+    period_end: "2026-10-23"
+    weeks: 4
+    submitted_date: "2026-10-23"
+  hours_submitted: 160.0
+  approver: {role: "Project manager, LCT", differs_from_contractor: true, differs_from_ap_preparer: true}
+  approval_date: "2026-10-26"
+  hours_approved: 140.0
+  hours_disputed: 20.0
+  dispute_reason: "20 hours in week of 2026-10-12 not supported by site sign-in records"
+  payable_document: {id: SB-UK-2026-0457, type: self_billed_invoice, date: "2026-10-26", basis: "approved hours only"}
+  payment: {id: PAY-UK-3312, date: "2026-10-30", from_account: "1010", bank_line: BT-1008}
+  dispute_status_at_2026_10_31: "Unresolved. Disputed hours create no liability, no accrual and no payment."
+  tax_note: "VAT out of scope; CIS out of scope (payment shown gross)"
+  cut_off: "Whole approved amount recognised on approval date 2026-10-26 although 3 of the 20 working days (28-30 Sep) fall in the prior financial year. Accepted simplification; no September accrual exists."
+expected:
+  journals:
+    - id: B-J1
+      gl_date: "2026-10-26"
+      status: Posted
+      description: "Approved timesheet TS-UK-2026-0457 / SB-UK-2026-0457"
+      lines:
+        - line: 1
+          account: "5200"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 875000
+          rate: "1.0000"
+          functional_amount_minor: 875000
+          dimensions: {project: LCT}
+        - line: 2
+          account: "2100"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 875000
+          rate: "1.0000"
+          functional_amount_minor: 875000
+          dimensions: {contractor: CON-UK-OKAFOR}
+      totals: {dr_functional_minor: 875000, cr_functional_minor: 875000}
+    - id: B-J2
+      gl_date: "2026-10-30"
+      status: Posted
+      description: "Payment PAY-UK-3312"
+      lines:
+        - line: 1
+          account: "2100"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 875000
+          rate: "1.0000"
+          functional_amount_minor: 875000
+          dimensions: {contractor: CON-UK-OKAFOR}
+        - line: 2
+          account: "1010"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 875000
+          rate: "1.0000"
+          functional_amount_minor: 875000
+          dimensions: {bank_ref: BT-1008}
+      totals: {dr_functional_minor: 875000, cr_functional_minor: 875000}
+  figures:
+    hours_submitted: 160.0
+    hours_approved: 140.0
+    hours_disputed: 20.0
+    submitted_value_not_posted_minor: 1000000
+    approved_hours_payable_minor: 875000
+    disputed_value_not_posted_minor: 125000
+    project_lct_subcontractor_cost_minor: 875000
+    amount_paid_minor: 875000
+    contractor_balance_after_payment_minor: 0
+    timesheet_status: "partially approved; 20.00 h disputed"

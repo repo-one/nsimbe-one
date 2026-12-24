@@ -1,0 +1,111 @@
+bar_version: v2
+scenario_id: day5-eur-2m-contract
+title: "Day 5 - EUR 2m construction contract and month-end FX movement"
+source_md: scenario-day5-eur-2m-contract.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 5", "Day 10"]
+tax: {vat: out_of_scope}
+inputs:
+  contracting_entity: {code: MCUK, functional_currency: GBP}
+  customer: {name: "Noordzee Energie B.V.", location: "Rotterdam, Netherlands", code: CUS-NL-NOORD}
+  project:
+    code: CBE
+    name: "Cross-Border Energy Project"
+    contract: CT-UK-2026-007
+    contract_value_eur_minor: 200000000
+    signed_date: "2026-09-15"
+  rate_at_signing: "0.8590"
+  rate_at_signing_note: "exposure reference only; nothing is posted at signing"
+  milestones:
+    - {id: M1, share_pct: "40", eur_minor: 80000000}
+    - {id: M2, share_pct: "35", eur_minor: 70000000}
+    - {id: M3, share_pct: "25", eur_minor: 50000000}
+  retention: none
+  m1_invoice: {id: INV-UK-1201, eur_minor: 80000000, gl_date: "2026-10-15", rate: "0.8660"}
+  receipt:
+    eur_minor: 50000000
+    date: "2026-10-28"
+    account: "1020"
+    bank_account: BA-UK-EUR-01
+    rate: "0.8710"
+    note: "Remaining EUR 300,000.00 of M1 unpaid at month end."
+  month_end_closing_rate: "0.8725"
+  month_end_date: "2026-10-31"
+  revenue_recognition: "Illustrative: revenue recognised at the milestone invoice. Not a full IFRS 15 implementation."
+  hedging: "None. No hedge accounting."
+expected:
+  journals:
+    - id: K-J1
+      gl_date: "2026-10-15"
+      status: Posted
+      description: "Milestone 1 invoice INV-UK-1201"
+      lines:
+        - line: 1
+          account: "1100"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 80000000
+          rate: "0.8660"
+          functional_amount_minor: 69280000
+          dimensions: {customer: CUS-NL-NOORD}
+        - line: 2
+          account: "4000"
+          side: Cr
+          txn_currency: EUR
+          txn_amount_minor: 80000000
+          rate: "0.8660"
+          functional_amount_minor: 69280000
+          dimensions: {project: CBE}
+      totals: {dr_functional_minor: 69280000, cr_functional_minor: 69280000}
+    - id: K-J2
+      gl_date: "2026-10-28"
+      status: Posted
+      description: "Receipt"
+      lines:
+        - line: 1
+          account: "1020"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 50000000
+          rate: "0.8710"
+          functional_amount_minor: 43550000
+          dimensions: {bank_account: BA-UK-EUR-01}
+        - line: 2
+          account: "1100"
+          side: Cr
+          txn_currency: EUR
+          txn_amount_minor: 50000000
+          rate: "0.8660"
+          functional_amount_minor: 43300000
+          dimensions: {customer: CUS-NL-NOORD, invoice: INV-UK-1201}
+        - line: 3
+          account: "7100"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 250000
+          rate: "1.0000"
+          functional_amount_minor: 250000
+          dimensions: {}
+      totals: {dr_functional_minor: 43550000, cr_functional_minor: 43550000}
+  figures:
+    contract_value_eur_minor: 200000000
+    contract_gbp_at_signing_reference_minor: 171800000
+    m1_invoiced_eur_minor: 80000000
+    m1_invoiced_gbp_minor: 69280000
+    receipt_eur_minor: 50000000
+    receipt_gbp_at_0_8710_minor: 43550000
+    debtor_cleared_at_carrying_rate_minor: 43300000
+    realised_fx_minor: 250000
+    open_debtor_at_31_oct_eur_minor: 30000000
+    open_debtor_carrying_before_revaluation_minor: 25980000
+    open_debtor_revalued_at_0_8725_minor: 26175000
+    unrealised_fx_on_debtor_minor: 195000
+    unbilled_contract_value_eur_minor: 120000000
+    unbilled_exposure_at_signing_rate_minor: 103080000
+    unbilled_exposure_at_closing_rate_minor: 104700000
+    fx_movement_on_unbilled_exposure_since_signing_not_posted_minor: 1620000
+    recognised_fx_from_contract_in_october_minor: 445000

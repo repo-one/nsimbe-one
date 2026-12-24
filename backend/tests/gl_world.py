@@ -1,0 +1,147 @@
+"""Shared fixtures and helpers for the Day 2 general ledger tests (no tests in this module).
+
+`world` is a migrated temp database holding the Day 1 reference data the ledger needs
+(currencies, companies, departments, periods at demo date 2026-11-16) plus the Day 2 chart of
+accounts and projects, and four users. It is copied per test from a module-scoped template.
+"""
+
+import shutil
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database.session import create_db_engine
+from app.demo_data import companies, currencies, gl_reference
+from app.demo_data import periods as period_data
+from app.demo_data.seed import ALEMBIC_INI
+from app.engines.ledger.service import JournalInput, LineInput
+from app.models import Company, CostCentre, Department, FinancialPeriod, Project, User
+
+DEMO_DATE = date(2026, 11, 16)
+USERNAMES = ("hannah.doyle", "richard.ashworth", "james.holloway", "oliver.grant")
+
+
+@dataclass
+class World:
+    session: Session
+    company_ids: dict[str, int]
+    user_ids: dict[str, int]
+
+    @property
+    def mcuk(self) -> int:
+        return self.company_ids["MCUK"]
+
+    @property
+    def preparer(self) -> int:
+        return self.user_ids["hannah.doyle"]
+
+    @property
+    def approver(self) -> int:
+        return self.user_ids["richard.ashworth"]
+
+    @property
+    def poster(self) -> int:
+        return self.user_ids["james.holloway"]
+
+
+@pytest.fixture(scope="module")
+def world_template(tmp_path_factory) -> Path:
+    path = tmp_path_factory.mktemp("gl_world") / "template.sqlite3"
+    url = f"sqlite:///{path.as_posix()}"
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    command.upgrade(config, "head")
+    engine = create_db_engine(url)
+    with Session(bind=engine) as session:
+        currencies.insert_currencies(session)
+        companies.insert_companies(session)
+        companies.insert_departments(session)
+        period_data.insert_periods(session, DEMO_DATE)
+        gl_reference.insert_chart_of_accounts(session)
+        gl_reference.insert_projects(session)
+        company_ids = dict(session.execute(select(Company.code, Company.id)).all())
+        department_id = session.scalars(select(Department.id)).first()
+        for username in USERNAMES:
+            session.add(
+                User(
+                    username=username,
+                    email=f"{username}@marrenby-construction.example",
+                    full_name=username.replace(".", " ").title(),
+                    job_title="Test user",
+                    home_company_id=company_ids["MCUK"],
+                    department_id=department_id,
+                    password_hash="x",
+                )
+            )
+        for company_code in ("MCUK", "MIEG"):
+            session.add(
+                CostCentre(
+                    code=f"CC-{company_code}",
+                    name=f"Cost centre {company_code}",
+                    company_id=company_ids[company_code],
+                    department_id=department_id,
+                )
+            )
+        session.commit()
+    engine.dispose()
+    return path
+
+
+@pytest.fixture
+def world(world_template, tmp_path):
+    path = Path(shutil.copy(world_template, tmp_path / "world.sqlite3"))
+    engine = create_db_engine(f"sqlite:///{path.as_posix()}")
+    with Session(bind=engine) as session:
+        yield World(
+            session=session,
+            company_ids=dict(session.execute(select(Company.code, Company.id)).all()),
+            user_ids=dict(session.execute(select(User.username, User.id)).all()),
+        )
+    engine.dispose()
+
+
+def line(account: str, side: str, amount: int, **dimensions) -> LineInput:
+    return LineInput(account_code=account, side=side, amount_minor=amount, **dimensions)
+
+
+def balanced_lines(amount: int = 10_000_000) -> list[LineInput]:
+    return [line("5100", "Dr", amount, project_code="BTH"), line("2160", "Cr", amount)]
+
+
+def journal_input(
+    world: World,
+    lines: list[LineInput] | None = None,
+    *,
+    gl_date: date = date(2026, 11, 10),
+    company: str = "MCUK",
+    journal_type: str = "accrual",
+    description: str = "Test journal",
+) -> JournalInput:
+    return JournalInput(
+        company_id=world.company_ids[company],
+        journal_type=journal_type,
+        gl_date=gl_date,
+        description=description,
+        lines=lines if lines is not None else balanced_lines(),
+    )
+
+
+def set_period_status(world: World, company: str, name: str, status: str) -> None:
+    period = world.session.scalars(
+        select(FinancialPeriod).where(
+            FinancialPeriod.company_id == world.company_ids[company],
+            FinancialPeriod.name == name,
+        )
+    ).one()
+    period.status = status
+    world.session.flush()
+
+
+def project_id(world: World, code: str) -> int:
+    return world.session.scalars(select(Project.id).where(Project.code == code)).one()

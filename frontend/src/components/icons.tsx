@@ -79,3 +79,13 @@ export const SortIcon = ({ direction, ...p }: IconProps & { direction: 'asc' | '
     {direction === 'none' && <path d="M7 8l3-3 3 3M7 12l3 3 3-3" />}
   </Icon>
 )
+export const PencilIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" />
+  </Icon>
+)
+export const PlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 4v12M4 10h12" />
+  </Icon>
+)

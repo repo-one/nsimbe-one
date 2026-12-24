@@ -27,6 +27,25 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Styling | Tailwind CSS v4, system font stack | No web-font download; design tokens in one place (`docs/application-standard/design-direction.md`). |
 | Routing | React Router | 14 task destinations; selected entity and filters live in the URL so context survives navigation and reload. |
 
+## Technology decisions (Day 2)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Ledger engine | `backend/app/engines/ledger/`: pure validation (`validation.py`, `money.py`) plus a DB workflow service and queries; the API layer only maps errors to HTTP | PART 6 (UI-agnostic engines): AP, AR, bank, FX and payroll will post through the same validation and posting code. |
+| Immutability | SQLite triggers on `journal_headers`, `journal_lines`, `ledger_entries`, plus CHECK approver <> preparer | Controls hold even against a stray SQL statement, not only through the API. |
+| Ledger store | `ledger_entries` written at posting; trial balance and ledger computed on request | Drafts never touch the book; no cached balances to drift. Snapshots can come with reporting (Day 8). |
+| Numbering | `MJ-{UK/EU/ME}-{YYYY}-{MM}-{NNNN}`, gapless per entity and month, assigned at first submit | Every number belongs to a journal that entered the control process (bar: rejected MJ-0002 is numbered). |
+| Per-company permissions | `AccessContext.permissions_for(company_id)` from each role assignment; group-scope roles apply to all entities | A user can be preparer in one entity and approver in another; write rights must follow the entity. |
+| Test tooling | `pytest-xdist` (full suite with `-n 6`, ~3 min instead of ~8), `PyYAML` (tests load the frozen bar YAML) | Faster gauntlet rounds; bar figures are read from the bar, never copied. |
+
+## Enterprise comparison (Day 2)
+
+SAP S/4HANA and Oracle Fusion Cloud ERP provide the same core ideas at enterprise scale: a configurable chart
+of accounts, document/journal numbering ranges, parked or draft entries with approval workflow, period
+open/close control, posting to a single ledger table, and reversal rather than deletion. This build implements
+those ideas directly and visibly for a demonstration; it does not attempt their configurability (multiple
+ledgers, document splitting, workflow designers) or scale.
+
 ## Enterprise comparison (Day 1)
 
 An enterprise deployment would replace these choices with: a managed relational database

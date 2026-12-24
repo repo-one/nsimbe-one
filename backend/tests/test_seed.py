@@ -16,13 +16,22 @@ from app.database.session import create_db_engine
 from app.demo_data import SEED_TIMESTAMP, access, companies
 from app.demo_data import periods as period_data
 from app.demo_data import seed as seed_module
+from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
 from app.demo_data.seed import SeedRefused, run_seed
 from app.models import (
     AuditLog,
+    ChartOfAccount,
     Company,
     CostCentre,
     FinancialPeriod,
+    JournalHeader,
+    JournalLine,
+    JournalSequence,
+    LedgerEntry,
+    Permission,
+    Project,
     Role,
+    RolePermission,
     SystemSetting,
     User,
     UserRole,
@@ -37,14 +46,20 @@ EXPECTED_ROW_COUNTS = {
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 6,
-    "role_permissions": 62,
+    "permissions": 13,  # 6 Day 1 + 7 Day 2
+    "role_permissions": 107,  # 62 Day 1 + 45 Day 2 grants
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
     "system_settings": 5,
     "user_sessions": 0,
     "audit_logs": 0,
+    "chart_of_accounts": 33,
+    "projects": 12,
+    "journal_sequences": 0,
+    "journal_headers": 0,
+    "journal_lines": 0,
+    "ledger_entries": 0,
 }
 
 
@@ -308,7 +323,7 @@ def test_system_settings_rows(seeded):
         "group.name": "Marrenby Construction Group",
         "group.reporting_currency": "GBP",
         "demo.date": "2026-11-16",
-        "seed.version": "day01.2",
+        "seed.version": "day02.1",
         "data.classification": "synthetic",
     }
     assert all(row.updated_at == SEED_TIMESTAMP for row in seeded.scalars(select(SystemSetting)))
@@ -425,10 +440,10 @@ def test_cli_seeds_writes_report_and_never_prints_password(cli_env, capsys, db_s
     assert seed_module.main([]) == 0
     output = capsys.readouterr()
     assert DEMO_PASSWORD not in output.out + output.err
-    assert "10 PASS, 0 FAIL, 5 NOT APPLICABLE" in output.out
+    assert "15 PASS, 0 FAIL, 5 NOT APPLICABLE" in output.out
     report = (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert "NOT APPLICABLE" in report
-    assert "no journal records exist before Day 2" in report
+    assert "no journal records exist at seed time" in report
     assert row_counts(db_session) == EXPECTED_ROW_COUNTS
 
 
@@ -481,3 +496,240 @@ def test_cli_exits_non_zero_and_rolls_back_when_a_quality_check_fails(
     assert "rolled back" in output.err
     assert "FAIL" in (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert set(row_counts(db_session).values()) == {0}
+
+
+# ---------------------------------------------------------------------------------------------
+# Day 2: chart of accounts, projects, GL permissions, empty ledger and the reset design.
+# ---------------------------------------------------------------------------------------------
+
+
+def trigger_definitions(session: Session) -> list[tuple[str, str]]:
+    return [
+        tuple(row)
+        for row in session.execute(
+            text("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+        )
+    ]
+
+
+def post_journals_directly(session: Session) -> None:
+    """Leave one posted and one rejected journal (with lines and ledger entries) in the database.
+
+    Raw ORM writes in the legal order (lines and entries while the header is a draft, then the
+    status change), standing in for journals that were posted through the app.
+    """
+    user_ids = dict(session.execute(select(User.username, User.id)).all())
+    company_id = session.scalar(select(Company.id).where(Company.code == "MCUK"))
+    period_id = session.scalar(
+        select(FinancialPeriod.id).where(
+            FinancialPeriod.company_id == company_id, FinancialPeriod.name == "Nov 2026"
+        )
+    )
+    accounts = dict(session.execute(select(ChartOfAccount.code, ChartOfAccount.id)).all())
+    project_id = session.scalar(select(Project.id).where(Project.code == "BTH"))
+    for number, final_status in (
+        ("MJ-UK-2026-11-0001", "posted"),
+        ("MJ-UK-2026-11-0002", "rejected"),
+    ):
+        header = JournalHeader(
+            company_id=company_id,
+            journal_number=number,
+            journal_type="accrual",
+            gl_date=date(2026, 11, 10),
+            period_id=period_id,
+            description="Seed reset test journal",
+            currency_code="GBP",
+            total_debit_minor=10_000_000,
+            total_credit_minor=10_000_000,
+            prepared_by_user_id=user_ids["hannah.doyle"],
+        )
+        session.add(header)
+        session.flush()
+        lines = [
+            JournalLine(
+                journal_id=header.id,
+                line_number=index,
+                account_id=accounts[code],
+                side=side,
+                currency_code="GBP",
+                transaction_amount_minor=10_000_000,
+                exchange_rate="1.0000",
+                functional_amount_minor=10_000_000,
+                project_id=project_id if code == "5100" else None,
+            )
+            for index, (code, side) in enumerate((("5100", "Dr"), ("2160", "Cr")), start=1)
+        ]
+        session.add_all(lines)
+        session.flush()
+        if final_status == "posted":
+            session.add_all(
+                LedgerEntry(
+                    company_id=company_id,
+                    journal_id=header.id,
+                    journal_line_id=line.id,
+                    account_id=line.account_id,
+                    period_id=period_id,
+                    gl_date=date(2026, 11, 10),
+                    debit_minor=line.functional_amount_minor if line.side == "Dr" else 0,
+                    credit_minor=line.functional_amount_minor if line.side == "Cr" else 0,
+                    currency_code="GBP",
+                    transaction_currency_code="GBP",
+                    transaction_amount_minor=line.transaction_amount_minor,
+                )
+                for line in lines
+            )
+            header.approved_by_user_id = user_ids["richard.ashworth"]
+        header.status = final_status
+        session.flush()
+    session.add(
+        JournalSequence(company_id=company_id, series="MJ", year=2026, month=11, last_number=2)
+    )
+    session.commit()
+
+
+def test_seeded_chart_of_accounts_equals_the_reference_exactly(seeded):
+    rows = seeded.scalars(select(ChartOfAccount).order_by(ChartOfAccount.id)).all()
+    assert len(rows) == 33
+    assert [
+        {
+            "code": r.code,
+            "name": r.name,
+            "account_type": r.account_type,
+            "normal_side": r.normal_side,
+            "is_contra": r.is_contra,
+            "control_type": r.control_type,
+            "description": r.description,
+        }
+        for r in rows
+    ] == list(CHART_OF_ACCOUNTS)
+    assert all(r.is_active for r in rows)
+
+
+def test_seeded_projects_equal_the_reference_exactly(seeded):
+    rows = seeded.execute(
+        select(
+            Project.code,
+            Project.name,
+            Company.code,
+            Project.location,
+            Project.project_type,
+            Project.currency_code,
+            Project.status,
+        )
+        .join(Company, Company.id == Project.company_id)
+        .order_by(Project.id)
+    ).all()
+    assert [tuple(r[:6]) for r in rows] == list(PROJECTS)
+    assert {r[6] for r in rows} == {"active"}
+
+
+def test_day2_permissions_and_grants_match_the_plan(seeded):
+    assert {p.code: p.module for p in seeded.scalars(select(Permission))}.items() >= {
+        "gl.accounts.read": "general_ledger",
+        "projects.read": "projects",
+        "gl.journals.read": "general_ledger",
+        "gl.journals.prepare": "general_ledger",
+        "gl.journals.approve": "general_ledger",
+        "gl.journals.post": "general_ledger",
+        "gl.ledger.read": "general_ledger",
+    }.items()
+    holders: dict[str, set[str]] = {}
+    for permission_code, role_code in seeded.execute(
+        text(
+            "SELECT p.code, r.code FROM role_permissions rp "
+            "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id"
+        )
+    ):
+        holders.setdefault(permission_code, set()).add(role_code)
+    assert holders["gl.journals.prepare"] == {"FC", "FM", "PROJECT_ACCOUNTANT"}
+    assert holders["gl.journals.approve"] == {"GROUP_FD", "FD", "FC"}
+    assert holders["gl.journals.post"] == {"GROUP_FD", "FD", "FC", "FM"}
+    assert holders["gl.journals.read"] == holders["gl.ledger.read"] == {
+        "GROUP_FD", "FD", "FC", "FM", "TREASURY_ANALYST", "PROJECT_ACCOUNTANT", "AUDITOR",
+    }  # fmt: skip
+    assert holders["gl.accounts.read"] == {
+        "GROUP_FD", "FD", "FC", "FM", "AP_OFFICER", "AR_OFFICER", "TREASURY_ANALYST",
+        "PROJECT_ACCOUNTANT", "HR_PAYROLL", "AUDITOR",
+    }  # fmt: skip
+    assert holders["projects.read"] == holders["gl.accounts.read"] | {"PROJECT_MANAGER"}
+    for code, role_codes in holders.items():
+        if code.startswith("gl.") or code == "projects.read":
+            assert not role_codes & {"SYS_ADMIN", "EMPLOYEE"}, code
+    write = {"gl.journals.prepare", "gl.journals.approve", "gl.journals.post"}
+    assert not any("AUDITOR" in holders[code] for code in write)
+    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 107
+
+
+def test_the_general_ledger_starts_empty_after_seed(seeded):
+    for table in ("journal_headers", "journal_lines", "ledger_entries", "journal_sequences"):
+        assert seeded.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+
+
+def test_reset_works_on_a_database_with_posted_and_rejected_journals(engine, db_session):
+    run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
+    triggers_before = trigger_definitions(db_session)
+    assert len(triggers_before) == 7  # migration 0002 installs seven
+    post_journals_directly(db_session)
+    assert row_counts(db_session)["ledger_entries"] == 2
+    with pytest.raises(Exception, match="immutable"):  # the triggers really are active
+        db_session.execute(text("DELETE FROM ledger_entries"))
+    db_session.rollback()
+    report = run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=True)
+    assert report.ok
+    db_session.rollback()
+    assert row_counts(db_session) == EXPECTED_ROW_COUNTS
+    assert trigger_definitions(db_session) == triggers_before
+    first = dump_tables(db_session)
+    db_session.rollback()
+    post_journals_directly(db_session)
+    run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=True)
+    db_session.rollback()
+    assert dump_tables(db_session) == first
+    assert trigger_definitions(db_session) == triggers_before
+
+
+def test_triggers_still_refuse_changes_after_a_reset(engine, db_session):
+    run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
+    post_journals_directly(db_session)
+    run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=True)
+    db_session.rollback()
+    post_journals_directly(db_session)
+    with pytest.raises(Exception, match="immutable"):
+        db_session.execute(text("UPDATE ledger_entries SET debit_minor = 1"))
+    db_session.rollback()
+    with pytest.raises(Exception, match="cannot be changed"):
+        db_session.execute(
+            text("UPDATE journal_headers SET description = 'x' WHERE status = 'posted'")
+        )
+    db_session.rollback()
+
+
+def test_failed_reset_restores_journals_data_and_triggers(engine, db_session, monkeypatch):
+    run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
+    post_journals_directly(db_session)
+    before = dump_tables(db_session)
+    triggers_before = trigger_definitions(db_session)
+    db_session.rollback()
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("simulated failure after the triggers were dropped")
+
+    monkeypatch.setattr(companies, "insert_cost_centres", explode)
+    with pytest.raises(RuntimeError):
+        run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=True)
+    db_session.rollback()
+    assert trigger_definitions(db_session) == triggers_before
+    assert dump_tables(db_session) == before
+    assert row_counts(db_session)["ledger_entries"] == 2
+
+
+def test_cli_reset_twice_with_posted_journals_gives_identical_data(cli_env, db_session):
+    assert seed_module.main([]) == 0
+    post_journals_directly(db_session)
+    assert seed_module.main(["--reset"]) == 0
+    db_session.rollback()
+    first = dump_tables(db_session)
+    assert seed_module.main(["--reset"]) == 0
+    db_session.rollback()
+    assert dump_tables(db_session) == first
+    assert row_counts(db_session) == EXPECTED_ROW_COUNTS

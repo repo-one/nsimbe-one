@@ -64,7 +64,29 @@ def test_every_protected_endpoint_requires_a_session(client, world, method, path
 
 
 def test_protected_route_list_covers_the_contract():
-    assert len(_protected_routes()) == 10
+    day1 = {
+        (method.upper(), path)
+        for path, method in CONTRACT_PATHS.items()
+        if path not in PUBLIC_PATHS
+    }
+    journal = f"{API}/journals/{{journal_id}}"
+    day2 = {
+        ("GET", f"{API}/accounts"),
+        ("GET", f"{API}/projects"),
+        ("GET", f"{API}/journals"),
+        ("POST", f"{API}/journals"),
+        ("GET", journal),
+        ("PUT", journal),
+        ("POST", f"{journal}/submit"),
+        ("POST", f"{journal}/approve"),
+        ("POST", f"{journal}/reject"),
+        ("POST", f"{journal}/post"),
+        ("POST", f"{journal}/reverse"),
+        ("GET", f"{API}/ledger"),
+        ("GET", f"{API}/trial-balance"),
+    }
+    assert len(day1) == 10 and len(day2) == 13
+    assert set(_protected_routes()) == day1 | day2
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -84,7 +106,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0001_day1_foundation",
+        "migration_revision": "0002_day2_general_ledger",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",

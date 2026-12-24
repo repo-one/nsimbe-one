@@ -1,0 +1,67 @@
+bar_version: v2
+scenario_id: F
+title: "Project overrun"
+source_md: scenario-F.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 6", "Day 8", "Day 10"]
+tax: {vat: out_of_scope}
+inputs:
+  entity: {code: MCUK, functional_currency: GBP}
+  project:
+    code: BTH
+    name: "Birmingham Transport Hub"
+    contract: CT-UK-2024-011
+    customer: "West Midlands Transit Partnership"
+    customer_code: CUS-UK-WMTP
+  reporting_date: "2026-10-31"
+  contract_value_minor: 1150000000
+  contract_value_note: "no approved variations"
+  original_cost_budget_minor: 1000000000
+  actual_cost_to_date_minor: 720000000
+  actual_cost_breakdown:
+    materials_minor: 295000000
+    subcontract_minor: 340000000
+    labour_minor: 61000000
+    plant_and_preliminaries_minor: 24000000
+  open_commitments_minor: 310000000
+  open_commitments_note: "approved POs and subcontract orders, not yet received or invoiced"
+  open_commitments_breakdown:
+    subcontract_minor: 235000000
+    materials_minor: 75000000
+  uncommitted_estimate_to_complete_minor: 45000000
+  uncommitted_note: "PM forecast of cost not yet ordered"
+  billed_to_date_minor: 750000000
+  billed_to_date_note: "gross applications"
+  revenue_method: "Illustrative only, not a full IFRS 15 implementation. Cost-to-cost percentage of completion: % complete = actual cost / revised estimated total cost"
+  note: "Actual and committed cost are separate inputs and are never mixed; committed cost is not posted to the ledger."
+expected:
+  journals: []
+  figures:
+    contract_value_minor: 1150000000
+    original_budget_minor: 1000000000
+    original_margin_minor: 150000000
+    original_margin_pct: "13.04"
+    actual_cost_to_date_minor: 720000000
+    open_commitments_minor: 310000000
+    actual_plus_committed_minor: 1030000000
+    actual_plus_committed_over_original_budget_minor: 30000000
+    overrun_flag: true
+    uncommitted_estimate_to_complete_minor: 45000000
+    revised_estimated_total_cost_eac_minor: 1075000000
+    cost_to_complete_etc_minor: 355000000
+    forecast_overrun_vs_budget_minor: 75000000
+    forecast_overrun_pct_of_budget_pct: "7.50"
+    revised_forecast_margin_minor: 75000000
+    revised_margin_pct: "6.52"
+    margin_erosion_minor: 75000000
+    margin_erosion_pp: "6.52"
+    onerous_contract_provision_minor: 0
+    percent_complete_cost_to_cost_pct: "66.98"
+    earned_revenue_to_date_minor: 770232558
+    earned_margin_to_date_minor: 50232558
+    billed_to_date_minor: 750000000
+    contract_asset_under_billed_minor: 20232558

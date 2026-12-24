@@ -18,7 +18,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     id: 'record',
     label: 'Record and pay',
     destinations: [
-      { id: 'gl', label: 'General Ledger', live: false },
+      { id: 'gl', label: 'General Ledger', live: true },
       { id: 'ap', label: 'Accounts Payable', live: false },
       { id: 'ar', label: 'Accounts Receivable', live: false },
       { id: 'bank', label: 'Banking and Reconciliation', live: false },

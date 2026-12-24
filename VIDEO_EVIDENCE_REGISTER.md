@@ -49,20 +49,42 @@ Source items: PART 10.4 (show: Node.js and Python environments, project structur
 
 Overall Video 1 status: not ready to film until `setup.ps1` and `dev.ps1` have been rehearsed (two rows above) and the figures re-read from a fresh run.
 
+Day 2 note for Video 1: the rows above describe the Day 1 state. Since Day 2, General Ledger is a live destination, so the navigation rail has 11 "Not built yet" entries (not 12) and `06-navigation.spec.ts` was changed to match. Video 1 shots 20 and 21 and the narration "the other 12 destinations" are true only of the Day 1 build; before filming Video 1 from the current build, change that wording or film from the Day 1 state.
+
 ## Video 2: Accounting (Day 2)
 
-Production file: `docs/video-series/video-02-accounting.md` (not yet created). Not yet built: no chart of accounts, journal, posting, ledger or trial balance exists.
+Production file: `docs/video-series/video-02-accounting.md` (script written; **nothing has been recorded**).
 
-| Required item (PART 10.5) | Evidence | Verified how | Status |
+Source items: PART 10.5 (show: chart of accounts, journal, validation, posting, ledger, trial balance, invalid journal rejection; explain double-entry accounting), PART 9 Day 2 (demonstrate a 100,000 pound materials journal and an unbalanced journal rejection; enterprise comparison SAP S/4HANA and Oracle Fusion Cloud ERP) and PART 10.3 (actual application, code, database, architecture, test output, a clear engineering decision).
+
+Bar figures (frozen, v2; read them from the live screen and the bar YAML, `docs/financial-rules/bar/scenario-day2-materials-journal.yaml`, not from this register): `MJ-UK-2026-11-0001` Dr 5100 / Cr 2160, 10000000 minor each, posted; trial balance as at 2026-11-10 with two rows and equal totals; `MJ-UK-2026-11-0002` rejected, imbalance 100 minor, ledger and trial balance unchanged.
+
+How "ready" is used here: the features exist in the code and are covered by the tests named below, but no footage exists and the Day 2 browser evidence comes from piece P5. A row is `ready` only if everything it needs on screen exists now and its verification is stated. Rows that need screens or footage stay `not ready` until the evidence is captured. End-to-end evidence is expected in `docs/test-evidence/day-02/` (written by P5). At the time of writing that folder holds `run-info.json` and a `screenshots/` folder from a run in progress; this register has not read, verified or relied on any file in it. List its files and read its README before using any of it. Backend test figures: see the "P6 run" line at the end of this section.
+
+| Required item | Evidence (file / command / route / screenshot) | Verified how | Status |
 |---|---|---|---|
-| Chart of accounts | not yet built | not yet built | not ready |
-| Journal | not yet built | not yet built | not ready |
-| Validation | not yet built | not yet built | not ready |
-| Posting | not yet built | not yet built | not ready |
-| Ledger | not yet built | not yet built | not ready |
-| Trial balance | not yet built | not yet built | not ready |
-| Invalid journal rejection | not yet built | not yet built | not ready |
-| Explain double-entry accounting | not yet built | not yet built | not ready |
+| Chart of accounts | Route `/gl/accounts?entity=MCUK` (search and type filter); `GET /api/v1/accounts` (33 accounts); `backend/app/demo_data/gl_reference.py`; the 5100 and 2160 rows | `backend/tests/test_gl_chart.py` (`test_reference_data_matches_the_bar_exactly` parses the bar's section 8 table), `test_api_gl.py::test_accounts_and_projects`; Vitest `frontend/src/features/gl/Gl.test.tsx`. Screens: P5 e2e (`11-gl-screens.spec.ts`) and screenshots in `docs/test-evidence/day-02/`, not yet verified by this register. | not ready (footage and P5 evidence) |
+| Journal (draft, entry form, workflow) | Routes `/gl/journals`, `/gl/journals/new`, `/gl/journals/:id`; users `hannah.doyle` (prepares), `richard.ashworth` (approves, posts); API `POST /api/v1/journals` and the workflow calls | `backend/tests/test_gl_workflow.py`, `test_api_gl.py` (permissions per company, SoD, audit rows), `test_api_gl_bar.py::test_mj_0001_goes_draft_to_pending_to_approved_to_posted`; e2e `10-gl-bar-journey.spec.ts` (P5) | not ready (footage and P5 evidence) |
+| Validation | `backend/app/engines/ledger/validation.py` (`validate_journal`); form text "Balanced" / "Out of balance by 1.00" (`frontend/src/features/gl/journalForm.ts`); 422 `journal_rejected` body (`API_SPECIFICATION.md` 8.2) | `backend/tests/test_gl_validation.py` (every reason code), `test_api_gl.py::test_structural_errors_are_422_and_save_nothing`, `test_api_gl.py::test_closed_and_future_periods_reject_at_submit`; `frontend/src/features/gl/journalForm.test.ts` | not ready (footage) |
+| Posting | `POST /api/v1/journals/{id}/post`; `backend/app/engines/ledger/service.py::post`; `ledger_entries` rows | `test_gl_workflow.py::test_post_creates_one_entry_per_line_and_sets_posted`, `test_gl_bar.py::test_mj_0001_lines_and_ledger_entries_match_the_bar`, `test_gl_triggers.py` (posted records frozen) | not ready (footage) |
+| Ledger | Route `/gl/ledger?account=5100`; `GET /api/v1/ledger` | `test_api_gl.py::test_ledger_opening_running_and_closing_balances`, `test_api_gl_bar.py::test_rejected_journal_never_reaches_the_ledger` | not ready (footage and P5 evidence) |
+| Trial balance | Route `/gl/trial-balance?as_at=2026-11-10`; `GET /api/v1/trial-balance` | `test_gl_bar.py::test_trial_balance_equals_the_bar_exactly`, `test_api_gl_bar.py::test_trial_balance_equals_the_bar_exactly` (both load the YAML) | not ready (footage and P5 evidence) |
+| Invalid journal rejection | The second journal (credit 99,999.00) submitted by `hannah.doyle`; status Rejected, `MJ-UK-2026-11-0002`, reason with difference 1.00 (debits exceed credits), imbalance 100 minor | `test_gl_bar.py::test_mj_0002_is_rejected_for_the_bar_imbalance_and_changes_nothing`, `test_api_gl_bar.py::test_mj_0002_is_rejected_for_the_exact_imbalance`; e2e `10-gl-bar-journey.spec.ts` (P5) | not ready (footage and P5 evidence) |
+| Explain double-entry accounting | `docs/video-series/video-02-accounting.md` sections 3 and 9 (narration and technical explanation; T-account explainer card is shot 4, still to be made) | Manual: script text read against the bar's workings (`scenario-day2-materials-journal.md` section 2). The card does not exist yet. | ready (script text only) |
+| Approver differs from preparer (engineering decision) | `backend/app/engines/ledger/service.py::approve`, `backend/migrations/versions/0002_day2_general_ledger.py` (`ck_journal_headers_approver_not_preparer`), `backend/app/services/gl.py::allowed_actions` | `test_gl_workflow.py::test_the_preparer_cannot_approve_their_own_journal`, `test_gl_triggers.py::test_database_refuses_approver_equal_to_preparer`, `test_api_gl.py::test_preparer_cannot_approve_their_own_journal` | ready (code and tests); on-screen shot not recorded |
+| Immutability of posted records | Seven triggers: `docs/database/data-dictionary.md` "Day 2 triggers"; `0002_day2_general_ledger.py` | `backend/tests/test_gl_triggers.py` (ledger entries, posted lines, posted and rejected headers) | ready (code and tests); on-screen shot not recorded |
+| Database schema (footage) | `docs/database/erd.md` (Day 2 tables), `docs/database/data-dictionary.md`, `DATABASE_DESIGN.md` sections 1.2, 1.3, 2.10 to 2.13, 3.4 | Data dictionary generated from and compared with `PRAGMA table_info`, foreign keys, indexes and triggers of a temporary database migrated to head: 20 tables, 169 columns, 0 differences (P6 round 1; method in `DATABASE_DESIGN.md` section 8) | ready |
+| Actual code (PART 10.3) | `backend/app/engines/ledger/money.py`, `validation.py`, `service.py`, `queries.py`; `backend/migrations/versions/0002_day2_general_ledger.py`; `backend/app/api/gl.py` | Manual: files exist and were read for the P6 docs | ready |
+| Migration | Command `cd backend; .venv\Scripts\alembic current` (expected `0002_day2_general_ledger (head)`); `.\scripts\reset-db.ps1` | Upgrade, downgrade and upgrade from a Day 1 database with data are tested in `backend/tests/test_gl_migration.py`. The commands were not run on the demonstration database for this register. | not ready (rehearse on camera) |
+| Ledger starts empty | `reset-db.ps1` output (seed counts, "General ledger starts empty" check) | `backend/tests/test_data_quality.py`, `test_seed.py` (seed creates no journals) | ready (tests); terminal output not recorded |
+| Test output (PART 10.3) | Command `cd backend; .venv\Scripts\python -m pytest -n 6 -q -p no:warnings`; `cd frontend; npx vitest run`; `docs/test-evidence/day-02/` (P5, Playwright) | See "P6 run" below. Playwright figures come from P5 and are not quoted here. | ready (pytest and Vitest only, from the P6 run); not recorded |
+| Enterprise alternative | `docs/video-series/video-02-accounting.md` section 10: SAP S/4HANA and Oracle Fusion Cloud ERP, general capability categories only, no prices | The slide's lines have **not** been checked against current vendor documentation. The script states this and requires each line to be sourced or deleted before recording. | not ready |
+| Not-built features stated honestly (PART 8) | Script sections 3, 9 and 12; `KNOWN_LIMITATIONS.md`: foreign-currency journals, supplier and customer records, account maintenance, year-end roll-forward, multi-level approval | Manual: the script makes no claim for any of these. `API_SPECIFICATION.md` 8.1 and section 7 state the same limits. | ready |
+| Accessibility claim (only if mentioned) | `docs/test-evidence/day-02/` axe results, if P5 produces them | Not verified by this register | not ready |
+
+P6 run (2026-11-16, after the docs were written; at time of writing, re-read before filming): `cd backend; .venv\Scripts\python.exe -m pytest -n 6 -q` gave 481 passed, 0 failed (3 min 5 s); `cd frontend; npx vitest run` gave 11 test files and 132 tests passed. Playwright was not run by P6.
+
+Overall Video 2 status: **not ready to film.** The script exists; no shot has been recorded; the Day 2 browser evidence from P5 has not been verified; the enterprise slide is unchecked against vendor documentation; the figures in the narration's closing must be re-read from a fresh run.
 
 ## Video 3: AP, AR and contractors (Day 3)
 
@@ -154,13 +176,13 @@ Production file: `docs/video-series/video-08-reporting-fpa.md` (not yet created)
 
 ## Video 9: Controls (Day 9)
 
-Production file: `docs/video-series/video-09-audit-controls.md` (not yet created). Not yet built beyond Day 1 foundations: permissions and an authentication-only audit log exist (login success, login failure, logout), but there are no approvals, control tests or period close. Day 1 role-based access is read-only evidence, not the Video 9 deliverable.
+Production file: `docs/video-series/video-09-audit-controls.md` (not yet created). Not yet built beyond the Day 1 and Day 2 foundations: permissions, a journal approval step and an audit log exist (login success, login failure, logout and, from Day 2, journal created, updated, submitted, rejected, approved, posted and reversal created), but there is no approval matrix, no control tests and no period close. Day 1 and Day 2 role-based access and the journal audit trail are partial evidence, not the Video 9 deliverable.
 
 | Required item (PART 10.12) | Evidence | Verified how | Status |
 |---|---|---|---|
-| Permissions | Day 1 foundation exists (`backend/app/permissions/access.py`, `/admin/roles`) but the video needs the finished control set | Day 1: `04-restricted.spec.ts`, `03-admin.spec.ts`. Not the Day 9 feature. | not ready |
-| Approval | not yet built | not yet built | not ready |
-| Audit logs | Authentication events only (`audit_logs`: `auth.login.succeeded`, `auth.login.failed`, `auth.logout`); no data-change audit | Day 1 only: `backend/tests/test_auth.py`. Not sufficient for the video. | not ready |
+| Permissions | Day 1 foundation (`backend/app/permissions/access.py`, `/admin/roles`) plus the Day 2 per-company general-ledger permissions (`backend/app/demo_data/gl_access.py`); the video needs the finished control set | Day 1: `04-restricted.spec.ts`, `03-admin.spec.ts`; Day 2: `backend/tests/test_api_gl.py` (permission is judged in the target company). Not the Day 9 feature. | not ready |
+| Approval | Day 2 journal approval only (one approver, approver differs from preparer; no approval matrix) | `backend/tests/test_gl_workflow.py`, `test_api_gl.py`. Not the Day 9 feature. | not ready |
+| Audit logs | `audit_logs`: authentication events (`auth.login.succeeded`, `auth.login.failed`, `auth.logout`) and, from Day 2, `journal.created`, `journal.updated`, `journal.submitted`, `journal.rejected`, `journal.approved`, `journal.posted`, `journal.reversal_created`; the table is not tamper-proof | Day 1: `backend/tests/test_auth.py`; Day 2: `test_api_gl.py::test_every_workflow_step_writes_an_audit_row`, `test_gl_workflow.py::test_every_workflow_step_writes_an_audit_row`. Not sufficient for the video. | not ready |
 | Control tests | not yet built | not yet built | not ready |
 | Reconciliations | not yet built | not yet built | not ready |
 | Period close | not yet built (period status values exist; no close workflow) | not yet built | not ready |
@@ -168,13 +190,13 @@ Production file: `docs/video-series/video-09-audit-controls.md` (not yet created
 
 ## Video 10: Launch (Day 10)
 
-Production file: `docs/video-series/video-10-platform-launch.md` (not yet created). Not yet built: 12 of 14 destinations show "Not built yet".
+Production file: `docs/video-series/video-10-platform-launch.md` (not yet created). Not yet built: 11 of 14 destinations show "Not built yet" (Finance Home, General Ledger and Administration are live).
 
 | Required item (PART 10.13) | Evidence | Verified how | Status |
 |---|---|---|---|
-| All modules | not yet built (2 of 14 destinations live) | `06-navigation.spec.ts` confirms the 12 not-built destinations | not ready |
-| Desktop | not yet built (Day 1 screens only) | not yet built | not ready |
-| Mobile | not yet built (Day 1 screens only) | not yet built | not ready |
+| All modules | not yet built (3 of 14 destinations live) | `06-navigation.spec.ts` confirms the 11 not-built destinations | not ready |
+| Desktop | not yet built (Day 1 and Day 2 screens only) | not yet built | not ready |
+| Mobile | not yet built (Day 1 and Day 2 screens only) | not yet built | not ready |
 | Connected transaction journey | not yet built | not yet built | not ready |
 | Test results | not yet built (final run) | not yet built | not ready |
 | Architecture | `ARCHITECTURE.md` exists at Day 1 scope; needs the final version | Manual | not ready |

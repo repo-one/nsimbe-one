@@ -1,6 +1,167 @@
 {
   "components": {
     "schemas": {
+      "Account": {
+        "properties": {
+          "account_type": {
+            "enum": [
+              "asset",
+              "liability",
+              "equity",
+              "income",
+              "cost_of_sales",
+              "expense",
+              "finance"
+            ],
+            "title": "Account Type",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "control_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "customer",
+                  "supplier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Type"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_contra": {
+            "title": "Is Contra",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "normal_side": {
+            "enum": [
+              "Dr",
+              "Cr",
+              "either"
+            ],
+            "title": "Normal Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "account_type",
+          "normal_side",
+          "is_contra",
+          "control_type",
+          "description",
+          "is_active"
+        ],
+        "title": "Account",
+        "type": "object"
+      },
+      "AccountLedger": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "closing_balance_minor": {
+            "title": "Closing Balance Minor",
+            "type": "integer"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "opening_balance_minor": {
+            "title": "Opening Balance Minor",
+            "type": "integer"
+          },
+          "total_credit_minor": {
+            "title": "Total Credit Minor",
+            "type": "integer"
+          },
+          "total_debit_minor": {
+            "title": "Total Debit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "currency_code",
+          "account",
+          "date_from",
+          "date_to",
+          "opening_balance_minor",
+          "entries",
+          "total_debit_minor",
+          "total_credit_minor",
+          "closing_balance_minor"
+        ],
+        "title": "AccountLedger",
+        "type": "object"
+      },
       "Company": {
         "properties": {
           "code": {
@@ -319,6 +480,29 @@
         "title": "DepartmentRef",
         "type": "object"
       },
+      "DimensionRef": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "DimensionRef",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -480,6 +664,971 @@
         "title": "Health",
         "type": "object"
       },
+      "Journal": {
+        "properties": {
+          "allowed_actions": {
+            "items": {
+              "enum": [
+                "edit",
+                "submit",
+                "approve",
+                "reject",
+                "post",
+                "reverse"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "display_number": {
+            "title": "Display Number",
+            "type": "string"
+          },
+          "gl_date": {
+            "format": "date",
+            "title": "Gl Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imbalance_minor": {
+            "title": "Imbalance Minor",
+            "type": "integer"
+          },
+          "journal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Number"
+          },
+          "journal_type": {
+            "enum": [
+              "standard",
+              "accrual",
+              "prepayment",
+              "reclassification",
+              "correction",
+              "reversal"
+            ],
+            "title": "Journal Type",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/JournalPeriod"
+          },
+          "posted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
+          },
+          "posted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prepared_at": {
+            "format": "date-time",
+            "title": "Prepared At",
+            "type": "string"
+          },
+          "prepared_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejection_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/RejectionReason"
+            },
+            "title": "Rejection Reasons",
+            "type": "array"
+          },
+          "rejection_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "validation",
+                  "approver"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Source"
+          },
+          "reversal_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Reason"
+          },
+          "reversed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReversedByLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reverses": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "pending_approval",
+              "approved",
+              "posted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "total_credit_minor": {
+            "title": "Total Credit Minor",
+            "type": "integer"
+          },
+          "total_debit_minor": {
+            "title": "Total Debit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "journal_number",
+          "display_number",
+          "company_id",
+          "source",
+          "journal_type",
+          "gl_date",
+          "period",
+          "description",
+          "reference",
+          "currency_code",
+          "status",
+          "total_debit_minor",
+          "total_credit_minor",
+          "prepared_by",
+          "approved_by",
+          "posted_by",
+          "reverses",
+          "reversed_by",
+          "imbalance_minor",
+          "prepared_at",
+          "submitted_at",
+          "approved_at",
+          "posted_at",
+          "rejected_at",
+          "rejected_by",
+          "rejection_source",
+          "rejection_reasons",
+          "reversal_reason",
+          "lines",
+          "allowed_actions"
+        ],
+        "title": "Journal",
+        "type": "object"
+      },
+      "JournalInput": {
+        "properties": {
+          "company_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "gl_date": {
+            "format": "date",
+            "title": "Gl Date",
+            "type": "string"
+          },
+          "journal_type": {
+            "enum": [
+              "standard",
+              "accrual",
+              "prepayment",
+              "reclassification",
+              "correction"
+            ],
+            "title": "Journal Type",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLineInput"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          }
+        },
+        "required": [
+          "company_id",
+          "journal_type",
+          "gl_date",
+          "description",
+          "lines"
+        ],
+        "title": "JournalInput",
+        "type": "object"
+      },
+      "JournalLine": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/DimensionRef"
+          },
+          "cost_centre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DimensionRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counterparty_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Code"
+          },
+          "counterparty_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "customer",
+                  "supplier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Type"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "exchange_rate": {
+            "title": "Exchange Rate",
+            "type": "string"
+          },
+          "functional_amount_minor": {
+            "title": "Functional Amount Minor",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DimensionRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "side": {
+            "enum": [
+              "Dr",
+              "Cr"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "transaction_amount_minor": {
+            "title": "Transaction Amount Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "account",
+          "side",
+          "currency_code",
+          "transaction_amount_minor",
+          "exchange_rate",
+          "functional_amount_minor",
+          "description",
+          "project",
+          "cost_centre",
+          "counterparty_type",
+          "counterparty_code",
+          "reference"
+        ],
+        "title": "JournalLine",
+        "type": "object"
+      },
+      "JournalLineInput": {
+        "properties": {
+          "account_code": {
+            "pattern": "^[0-9]{4}$",
+            "title": "Account Code",
+            "type": "string"
+          },
+          "amount_minor": {
+            "maximum": 10000000000000.0,
+            "minimum": 1.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "cost_centre_code": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Centre Code"
+          },
+          "counterparty_code": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Code"
+          },
+          "counterparty_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "customer",
+                  "supplier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Type"
+          },
+          "currency_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency Code"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "side": {
+            "enum": [
+              "Dr",
+              "Cr"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_code",
+          "side",
+          "amount_minor"
+        ],
+        "title": "JournalLineInput",
+        "type": "object"
+      },
+      "JournalLink": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "journal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Number"
+          }
+        },
+        "required": [
+          "id",
+          "journal_number"
+        ],
+        "title": "JournalLink",
+        "type": "object"
+      },
+      "JournalPeriod": {
+        "properties": {
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_number": {
+            "title": "Period Number",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "fiscal_year",
+          "period_number",
+          "status"
+        ],
+        "title": "JournalPeriod",
+        "type": "object"
+      },
+      "JournalRejectedDetail": {
+        "properties": {
+          "code": {
+            "const": "journal_rejected",
+            "title": "Code",
+            "type": "string"
+          },
+          "imbalance_minor": {
+            "title": "Imbalance Minor",
+            "type": "integer"
+          },
+          "journal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Journal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/RejectionReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "reasons",
+          "imbalance_minor",
+          "journal"
+        ],
+        "title": "JournalRejectedDetail",
+        "type": "object"
+      },
+      "JournalRejectedResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/JournalRejectedDetail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "JournalRejectedResponse",
+        "type": "object"
+      },
+      "JournalSummary": {
+        "properties": {
+          "approved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "display_number": {
+            "title": "Display Number",
+            "type": "string"
+          },
+          "gl_date": {
+            "format": "date",
+            "title": "Gl Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "journal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Number"
+          },
+          "journal_type": {
+            "enum": [
+              "standard",
+              "accrual",
+              "prepayment",
+              "reclassification",
+              "correction",
+              "reversal"
+            ],
+            "title": "Journal Type",
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/JournalPeriod"
+          },
+          "posted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prepared_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "reversed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReversedByLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reverses": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "pending_approval",
+              "approved",
+              "posted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_credit_minor": {
+            "title": "Total Credit Minor",
+            "type": "integer"
+          },
+          "total_debit_minor": {
+            "title": "Total Debit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "journal_number",
+          "display_number",
+          "company_id",
+          "source",
+          "journal_type",
+          "gl_date",
+          "period",
+          "description",
+          "reference",
+          "currency_code",
+          "status",
+          "total_debit_minor",
+          "total_credit_minor",
+          "prepared_by",
+          "approved_by",
+          "posted_by",
+          "reverses",
+          "reversed_by"
+        ],
+        "title": "JournalSummary",
+        "type": "object"
+      },
+      "LedgerEntry": {
+        "properties": {
+          "counterparty_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Code"
+          },
+          "credit_minor": {
+            "title": "Credit Minor",
+            "type": "integer"
+          },
+          "debit_minor": {
+            "title": "Debit Minor",
+            "type": "integer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "gl_date": {
+            "format": "date",
+            "title": "Gl Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "journal_id": {
+            "title": "Journal Id",
+            "type": "integer"
+          },
+          "journal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Number"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "running_balance_minor": {
+            "title": "Running Balance Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "gl_date",
+          "journal_id",
+          "journal_number",
+          "line_number",
+          "description",
+          "project_code",
+          "counterparty_code",
+          "reference",
+          "debit_minor",
+          "credit_minor",
+          "running_balance_minor"
+        ],
+        "title": "LedgerEntry",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "password": {
@@ -613,6 +1762,152 @@
         "title": "MeUser",
         "type": "object"
       },
+      "ProjectRef": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "currency_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_type": {
+            "title": "Project Type",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "company_id",
+          "location",
+          "project_type",
+          "currency_code",
+          "status"
+        ],
+        "title": "ProjectRef",
+        "type": "object"
+      },
+      "RejectInput": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RejectInput",
+        "type": "object"
+      },
+      "RejectionReason": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RejectionReason",
+        "type": "object"
+      },
+      "ReverseInput": {
+        "properties": {
+          "gl_date": {
+            "format": "date",
+            "title": "Gl Date",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gl_date",
+          "reason"
+        ],
+        "title": "ReverseInput",
+        "type": "object"
+      },
+      "ReversedByLink": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "journal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Number"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "pending_approval",
+              "approved",
+              "posted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "journal_number",
+          "status"
+        ],
+        "title": "ReversedByLink",
+        "type": "object"
+      },
       "Role": {
         "properties": {
           "allows_group_scope": {
@@ -652,6 +1947,123 @@
           "user_count"
         ],
         "title": "Role",
+        "type": "object"
+      },
+      "TrialBalance": {
+        "properties": {
+          "as_at": {
+            "format": "date",
+            "title": "As At",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "is_balanced": {
+            "title": "Is Balanced",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TrialBalanceRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total_credit_minor": {
+            "title": "Total Credit Minor",
+            "type": "integer"
+          },
+          "total_debit_minor": {
+            "title": "Total Debit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "currency_code",
+          "as_at",
+          "rows",
+          "total_debit_minor",
+          "total_credit_minor",
+          "is_balanced"
+        ],
+        "title": "TrialBalance",
+        "type": "object"
+      },
+      "TrialBalanceRow": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "account_type": {
+            "enum": [
+              "asset",
+              "liability",
+              "equity",
+              "income",
+              "cost_of_sales",
+              "expense",
+              "finance"
+            ],
+            "title": "Account Type",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credit_minor": {
+            "title": "Credit Minor",
+            "type": "integer"
+          },
+          "debit_minor": {
+            "title": "Debit Minor",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "code",
+          "name",
+          "account_type",
+          "debit_minor",
+          "credit_minor"
+        ],
+        "title": "TrialBalanceRow",
+        "type": "object"
+      },
+      "UserRef": {
+        "properties": {
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_title": {
+            "title": "Job Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "job_title"
+        ],
+        "title": "UserRef",
         "type": "object"
       },
       "UserRoleSummary": {
@@ -799,6 +2211,90 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/accounts": {
+      "get": {
+        "description": "Group-wide chart by code; inactive accounts only with `include_inactive=true`.",
+        "operationId": "list_accounts_api_v1_accounts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Account"
+                  },
+                  "title": "Response List Accounts Api V1 Accounts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the chart of accounts",
+        "tags": [
+          "general-ledger"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Verifies the credentials and sets the HttpOnly `nsimbe_session` cookie. Unknown user, wrong password and inactive user all return the same 401.",
@@ -1535,6 +3031,1185 @@
         ]
       }
     },
+    "/api/v1/journals": {
+      "get": {
+        "description": "Journals of one company (required), newest GL date first. Needs `gl.journals.read` in that company.",
+        "operationId": "list_journals_api_v1_journals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "draft",
+                    "pending_approval",
+                    "approved",
+                    "posted",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fiscal_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fiscal Year"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JournalSummary"
+                  },
+                  "title": "Response List Journals Api V1 Journals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List journals",
+        "tags": [
+          "journals"
+        ]
+      },
+      "post": {
+        "description": "Needs `gl.journals.prepare` in the journal's company. Structural errors save nothing.",
+        "operationId": "create_journal_api_v1_journals_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRejectedResponse"
+                }
+              }
+            },
+            "description": "Validation failed: code `journal_rejected` with reasons, imbalance_minor and the recorded rejected journal (null when nothing was saved), or a structural error."
+          }
+        },
+        "summary": "Create a draft journal",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}": {
+      "get": {
+        "description": "One journal with lines, rejection reasons and the caller's `allowed_actions`.",
+        "operationId": "get_journal_api_v1_journals__journal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get a journal",
+        "tags": [
+          "journals"
+        ]
+      },
+      "put": {
+        "description": "Preparer only; the journal must be a draft (409 `invalid_status` otherwise).",
+        "operationId": "update_journal_api_v1_journals__journal_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRejectedResponse"
+                }
+              }
+            },
+            "description": "Validation failed: code `journal_rejected` with reasons, imbalance_minor and the recorded rejected journal (null when nothing was saved), or a structural error."
+          }
+        },
+        "summary": "Replace a draft journal",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}/approve": {
+      "post": {
+        "description": "Needs `gl.journals.approve` in the company; the approver must differ from the preparer (403 `segregation_of_duties`). The journal is re-validated; a failure rejects it.",
+        "operationId": "approve_journal_api_v1_journals__journal_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRejectedResponse"
+                }
+              }
+            },
+            "description": "Validation failed: code `journal_rejected` with reasons, imbalance_minor and the recorded rejected journal (null when nothing was saved), or a structural error."
+          }
+        },
+        "summary": "Approve a journal",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}/post": {
+      "post": {
+        "description": "Creates the immutable ledger entries. 409 `period_not_open` if the period closed since approval; the journal stays approved.",
+        "operationId": "post_journal_api_v1_journals__journal_id__post_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post an approved journal",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}/reject": {
+      "post": {
+        "description": "Approver only (not the preparer), with a reason of 3 to 500 characters.",
+        "operationId": "reject_journal_api_v1_journals__journal_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject a journal awaiting approval",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}/reverse": {
+      "post": {
+        "description": "Creates the reversal journal (sides swapped) in `pending_approval`. 409 `already_reversed` or `cannot_reverse_reversal`; invalid -> 422, nothing saved.",
+        "operationId": "reverse_journal_api_v1_journals__journal_id__reverse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRejectedResponse"
+                }
+              }
+            },
+            "description": "Validation failed: code `journal_rejected` with reasons, imbalance_minor and the recorded rejected journal (null when nothing was saved), or a structural error."
+          }
+        },
+        "summary": "Reverse a posted journal",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/journals/{journal_id}/submit": {
+      "post": {
+        "description": "Preparer only. A valid journal becomes `pending_approval` and is numbered; an invalid one is saved as `rejected` and returns 422 `journal_rejected`.",
+        "operationId": "submit_journal_api_v1_journals__journal_id__submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journal_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Journal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Wrong status for this action."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRejectedResponse"
+                }
+              }
+            },
+            "description": "Validation failed: code `journal_rejected` with reasons, imbalance_minor and the recorded rejected journal (null when nothing was saved), or a structural error."
+          }
+        },
+        "summary": "Submit a draft for approval",
+        "tags": [
+          "journals"
+        ]
+      }
+    },
+    "/api/v1/ledger": {
+      "get": {
+        "description": "Posted entries of one account with opening, running and closing balance (signed, debit positive). Needs `gl.ledger.read` in the company.",
+        "operationId": "get_ledger_api_v1_ledger_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_code",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}$",
+              "title": "Account Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLedger"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Account ledger",
+        "tags": [
+          "general-ledger"
+        ]
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "description": "Projects of one accessible company (required), by code.",
+        "operationId": "list_projects_api_v1_projects_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectRef"
+                  },
+                  "title": "Response List Projects Api V1 Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List a company's projects",
+        "tags": [
+          "general-ledger"
+        ]
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "description": "Roles with their permission codes and the number of users the caller can see who currently hold each role.",
@@ -1606,6 +4281,124 @@
         "summary": "List roles",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/trial-balance": {
+      "get": {
+        "description": "Balances from posted ledger entries as at a date (default: the demo date). Zero balances omitted unless `include_zero=true`. Needs `gl.ledger.read` in the company.",
+        "operationId": "get_trial_balance_api_v1_trial_balance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As At"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_zero",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Zero",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "nsimbe_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nsimbe Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialBalance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found or not accessible."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trial balance",
+        "tags": [
+          "general-ledger"
         ]
       }
     },

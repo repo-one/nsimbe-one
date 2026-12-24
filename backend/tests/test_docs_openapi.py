@@ -9,7 +9,10 @@ from app.main import create_app
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OPENAPI_FILE = REPO_ROOT / "docs" / "api" / "openapi.json"
-PLAN_FILE = REPO_ROOT / "docs" / "architecture" / "day-01-plan.md"
+PLAN_FILES = (
+    REPO_ROOT / "docs" / "architecture" / "day-01-plan.md",
+    REPO_ROOT / "docs" / "architecture" / "day-02-plan.md",
+)
 EXPORT_SCRIPT = REPO_ROOT / "scripts" / "export_openapi.py"
 API_PREFIX = "/api/v1"
 REGENERATE = r"backend\.venv\Scripts\python scripts\export_openapi.py"
@@ -18,11 +21,12 @@ REGENERATE = r"backend\.venv\Scripts\python scripts\export_openapi.py"
 def _plan_contract() -> set[tuple[str, str]]:
     """(METHOD, normalised path) for every row of the plan's API contract table."""
     pairs = set()
-    for line in PLAN_FILE.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"\|\s*(GET|POST|PUT|PATCH|DELETE)\s+(/[^\s?|]*)", line)
-        if match:
-            method, path = match.groups()
-            pairs.add((method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)))
+    for plan_file in PLAN_FILES:
+        for line in plan_file.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"\|\s*(GET|POST|PUT|PATCH|DELETE)\s+(/[^\s?|]*)", line)
+            if match:
+                method, path = match.groups()
+                pairs.add((method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)))
     return pairs
 
 
@@ -50,7 +54,8 @@ def test_committed_openapi_is_exactly_what_the_export_script_writes():
 
 def test_every_contract_endpoint_in_the_plan_is_in_the_spec():
     contract = _plan_contract()
-    assert len(contract) == 12, f"expected 12 endpoints in the plan table, parsed {len(contract)}"
+    # Day 1 table: 12 endpoints; Day 2 table: 13 (the same path may appear once per method).
+    assert len(contract) == 25, f"expected 25 endpoints in the plan tables, parsed {len(contract)}"
     spec = json.loads(OPENAPI_FILE.read_text(encoding="utf-8"))
     missing = sorted(contract - _spec_operations(spec))
     assert not missing, f"plan endpoints missing from docs/api/openapi.json: {missing}"

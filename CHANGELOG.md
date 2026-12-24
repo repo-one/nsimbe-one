@@ -1,5 +1,21 @@
 # Changelog
 
+## Day 2 — General ledger and accounting (2026-11-17)
+
+### Added
+- Migration `0002_day2_general_ledger`: `projects`, `chart_of_accounts`, `journal_sequences`, `journal_headers`, `journal_lines`, `ledger_entries`, with CHECKs (incl. approver <> preparer), a partial unique index (one live reversal per journal) and 7 SQLite triggers that make posted journals, their lines and ledger entries immutable.
+- Ledger engine `backend/app/engines/ledger/`: HALF_UP conversion, `validate_journal()` (double entry, per-currency balance, conversion check, control-account counterparty, dimensions, open-period rule), workflow (draft, submit, approve, reject, post, reverse) with segregation of duties, gapless `MJ-{UK|EU|ME}-YYYY-MM-NNNN` numbering, audit rows, trial balance and account ledger.
+- Seed `day02.1`: the 33 bar accounts (CONVENTIONS §8, 1110 "Contract asset – retentions"), 12 projects, 7 GL permissions with per-role grants (`gl_access.py`); the ledger starts empty. `--reset` works on a database with posted journals. New data-quality checks (chart, projects, exact grants, one role per user, empty ledger, period names, October start).
+- API: `/accounts`, `/projects`, `/journals` (list, get, create, update, submit, approve, reject, post, reverse), `/ledger`, `/trial-balance`; per-entity permissions; 422 `journal_rejected` with reasons and imbalance.
+- UI: General Ledger live — journals list, journal entry with live totals and imbalance text, journal detail with approval actions, chart of accounts, account ledger, trial balance.
+- Tests: engine, migration, triggers, workflow and API tests; the bar scenario at engine, API and browser level, all reading the frozen bar YAML; Playwright bar journey and GL screen checks at four viewports with axe.
+- Docs: Day 2 plan, data dictionary and ERD for the GL tables, API specification for the 13 endpoints, Video 2 script, round log and backlog.
+
+### Changed
+- `requirements.txt`: `pytest-xdist==3.8.0`, `PyYAML==6.0.3`. Day 1 tests that pinned migration head 0001, the protected-route list and navigation counts now include Day 2.
+- `docs/financial-rules/bar/` (frozen bar v2) is committed unchanged.
+
+
 ## Day 1 — Foundation and company infrastructure (2026-11-16)
 
 ### Added

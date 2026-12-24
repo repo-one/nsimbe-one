@@ -1,0 +1,121 @@
+bar_version: v2
+scenario_id: D
+title: "Bank reconciliation exception"
+source_md: scenario-D.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 4", "Day 9 (via H)", "Day 10"]
+tax:
+  vat: out_of_scope
+  cis: out_of_scope
+  corporation_tax: out_of_scope
+inputs:
+  account:
+    entity: MCUK
+    ledger_account: "1010"
+    ledger_account_name: "Bank – GBP operating account"
+    bank_account: BA-UK-GBP-01
+    currency: GBP
+    statement_period_start: "2026-10-01"
+    statement_period_end: "2026-10-31"
+  opening_balances:
+    date: "2026-09-30"
+    ledger_balance_minor: 125000000
+    bank_statement_balance_minor: 125000000
+    reconciling_items_brought_forward: none
+  ledger_lines:
+    - {id: L1, date: "2026-10-02", reference: "INV-UK-1187", description: "Receipt, Harbour Retail Ltd", amount_minor: 3600000}
+    - {id: L2, date: "2026-10-06", reference: "PAY-UK-3301", description: "Payment, Kestrel Scaffolding Ltd", amount_minor: -1845000}
+    - {id: L3, date: "2026-10-14", reference: "PAY-UK-3302", description: "Payment, Northgate Plant Hire Ltd", amount_minor: -732000}
+    - {id: L4, date: "2026-10-26", reference: "PAY-UK-3310", description: "Payment, Rheinstahl Baustoffe GmbH (scenario A)", amount_minor: -10875000}
+    - {id: L5, date: "2026-10-28", reference: "PAYROLL-UK-2026-10", description: "October net pay (scenario G)", amount_minor: -866287}
+    - {id: L6, date: "2026-10-30", reference: "PAY-UK-3312", description: "Payment, Okafor Site Services Ltd (scenario B)", amount_minor: -875000}
+    - {id: L7, date: "2026-10-30", reference: "INV-UK-1195", description: "Receipt, Thameside Developments Ltd (scenario C)", amount_minor: 47500000}
+    - {id: L8, date: "2026-10-30", reference: "PAY-UK-3315", description: "Payment, Apex Electrical Ltd", amount_minor: -1260000}
+    - {id: L9, date: "2026-10-31", reference: "INV-UK-1179", description: "Receipt, Harbour Retail Ltd", amount_minor: 980000}
+  statement:
+    stated_closing_balance_minor: 161139713
+    rows:
+      - {row: S01, bank_txn_id: BT-1001, date: "2026-10-02", reference: "HARBOUR RETAIL INV-UK-1187", amount_minor: 3600000}
+      - {row: S02, bank_txn_id: BT-1002, date: "2026-10-06", reference: "PAY-UK-3301 KESTREL SCAFFOLDING", amount_minor: -1845000}
+      - {row: S03, bank_txn_id: BT-1002, date: "2026-10-06", reference: "PAY-UK-3301 KESTREL SCAFFOLDING", amount_minor: -1845000}
+      - {row: S04, bank_txn_id: BT-1003, date: "2026-10-14", reference: "PAY-UK-3320 NORTHGATE PLANT", amount_minor: -732000}
+      - {row: S05, bank_txn_id: BT-1004, date: "2026-10-19", reference: "BACS CREDIT 77812", amount_minor: 240000}
+      - {row: S06, bank_txn_id: BT-1005, date: "2026-10-26", reference: "PAY-UK-3310 RHEINSTAHL EUR125000.00 FX0.8700", amount_minor: -10875000}
+      - {row: S07, bank_txn_id: BT-1006, date: "2026-10-26", reference: "INTL PAYMENT CHARGE PAY-UK-3310", amount_minor: -2500}
+      - {row: S08, bank_txn_id: BT-1007, date: "2026-10-28", reference: "PAYROLL-UK-2026-10 BACS", amount_minor: -866287}
+      - {row: S09, bank_txn_id: BT-1008, date: "2026-10-30", reference: "PAY-UK-3312 OKAFOR SITE SERVICES", amount_minor: -875000}
+      - {row: S10, bank_txn_id: BT-1009, date: "2026-10-30", reference: "THAMESIDE PROPERTY APP 7", amount_minor: 47500000}
+      - {row: S11, bank_txn_id: BT-1010, date: "2026-10-31", reference: "ACCOUNT MAINTENANCE FEE OCT", amount_minor: -4500}
+  matching_rules:
+    order: "applied in this order; deterministic"
+    R0: "Duplicate import. A row whose bank transaction ID equals an earlier row's ID is a duplicate: exclude it and raise exception duplicate_import. Check: opening + non-duplicate rows = stated closing balance."
+    R1: "Auto-match. One statement row to one ledger line when the amounts are equal (same sign), the dates are no more than 3 calendar days apart, and the ledger reference appears in the statement reference (case-insensitive, spaces collapsed)."
+    R2: "Reference mismatch. Amounts equal and dates <= 3 days apart but the ledger reference does not appear: raise reference_mismatch with the proposed pair. It needs a manual match with a reason; it is never auto-matched."
+    R3: "Bank fee. Remaining statement rows whose reference contains FEE or CHARGE: raise bank_fee; propose a journal Dr 6500 / Cr 1010."
+    R4: "Unmatched bank item. Any other remaining statement row: raise unmatched_bank; post to 2900 Suspense pending investigation."
+    R5: "Unmatched ledger item. Remaining ledger lines are timing differences: payments = unpresented_payment, receipts = deposit_in_transit. No journal."
+  manual_matches:
+    confirmed_by: reconciler
+    confirmed_on: "2026-10-31"
+    matches:
+      - {statement_row: S04, ledger_id: L3, reason: "bank reference transposed 3302→3320"}
+      - {statement_row: S10, ledger_id: L7, reason: "customer quoted its own application number; amount and date agree to INV-UK-1195"}
+expected:
+  journals:
+    - id: D-J1
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Bank charges"
+      lines:
+        - {line: 1, account: "6500", side: Dr, txn_currency: GBP, txn_amount_minor: 2500, rate: "1.0000", functional_amount_minor: 2500, dimensions: {bank_ref: BT-1006}}
+        - {line: 2, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 2500, rate: "1.0000", functional_amount_minor: 2500, dimensions: {bank_ref: BT-1006}}
+        - {line: 3, account: "6500", side: Dr, txn_currency: GBP, txn_amount_minor: 4500, rate: "1.0000", functional_amount_minor: 4500, dimensions: {bank_ref: BT-1010}}
+        - {line: 4, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 4500, rate: "1.0000", functional_amount_minor: 4500, dimensions: {bank_ref: BT-1010}}
+      totals: {dr_functional_minor: 7000, cr_functional_minor: 7000}
+    - id: D-J2
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Unidentified receipt to suspense"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 240000, rate: "1.0000", functional_amount_minor: 240000, dimensions: {bank_ref: BT-1004}}
+        - {line: 2, account: "2900", side: Cr, txn_currency: GBP, txn_amount_minor: 240000, rate: "1.0000", functional_amount_minor: 240000, dimensions: {bank_ref: BT-1004}}
+      totals: {dr_functional_minor: 240000, cr_functional_minor: 240000}
+  duplicates_excluded:
+    - {statement_row: S03, bank_txn_id: BT-1002, exception: duplicate_import}
+  auto_matches:
+    - [S01, L1]
+    - [S02, L2]
+    - [S06, L4]
+    - [S08, L5]
+    - [S09, L6]
+  reference_mismatches:
+    - {statement_row: S04, ledger_id: L3, manually_matched: true}
+    - {statement_row: S10, ledger_id: L7, manually_matched: true}
+  bank_fees:
+    - {statement_row: S07, bank_txn_id: BT-1006, amount_minor: -2500, journal: D-J1}
+    - {statement_row: S11, bank_txn_id: BT-1010, amount_minor: -4500, journal: D-J1}
+  unmatched_bank:
+    - {statement_row: S05, bank_txn_id: BT-1004, amount_minor: 240000, journal: D-J2}
+  unpresented_payments:
+    - {ledger_id: L8, amount_minor: -1260000}
+  deposits_in_transit:
+    - {ledger_id: L9, amount_minor: 980000}
+  figures:
+    - {figure: "Statement rows imported", value: "11", minor: null}
+    - {figure: "Duplicate rows excluded", value: "1 (S03, BT-1002)", minor: null}
+    - {figure: "Statement closing balance", value: "£1,611,397.13", minor: 161139713}
+    - {figure: "Ledger balance before adjustments", value: "£1,606,267.13", minor: 160626713}
+    - {figure: "Unadjusted difference (bank − ledger)", value: "£5,130.00", minor: 513000}
+    - {figure: "Auto-matched pairs", value: "5: S01-L1, S02-L2, S06-L4, S08-L5, S09-L6", minor: null}
+    - {figure: "Reference-mismatch exceptions", value: "2: S04-L3, S10-L7 (manually matched)", minor: null}
+    - {figure: "Bank fees", value: "2 rows, £70.00", minor: 7000}
+    - {figure: "Unmatched bank items to suspense", value: "1 row (S05), £2,400.00", minor: 240000}
+    - {figure: "Unpresented payments", value: "1 (L8), £12,600.00", minor: 1260000}
+    - {figure: "Deposits in transit", value: "1 (L9), £9,800.00", minor: 980000}
+    - {figure: "Adjusted ledger balance", value: "£1,608,597.13", minor: 160859713}
+    - {figure: "Reconciled bank balance", value: "£1,608,597.13", minor: 160859713}
+    - {figure: "Unreconciled difference", value: "£0.00", minor: 0}

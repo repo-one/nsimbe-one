@@ -44,8 +44,9 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
               )
             }
             const isHome = destination.id === 'home'
-            const to = isHome ? '/' : adminLandingPath(me.permissions)
-            const current = isHome ? pathname === '/' : pathname.startsWith('/admin')
+            const isGl = destination.id === 'gl'
+            const to = isHome ? '/' : isGl ? '/gl/journals' : adminLandingPath(me.permissions)
+            const current = isHome ? pathname === '/' : pathname.startsWith(isGl ? '/gl' : '/admin')
             return (
               <li key={destination.id}>
                 <Link

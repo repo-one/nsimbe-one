@@ -1,0 +1,225 @@
+"""General ledger request and response schemas (docs/architecture/day-02-plan.md)."""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, StrictInt
+
+AccountType = Literal[
+    "asset", "liability", "equity", "income", "cost_of_sales", "expense", "finance"
+]
+NormalSide = Literal["Dr", "Cr", "either"]
+ControlType = Literal["customer", "supplier"]
+Side = Literal["Dr", "Cr"]
+JournalStatus = Literal["draft", "pending_approval", "approved", "posted", "rejected"]
+InputJournalType = Literal["standard", "accrual", "prepayment", "reclassification", "correction"]
+JournalType = Literal[
+    "standard", "accrual", "prepayment", "reclassification", "correction", "reversal"
+]
+JournalAction = Literal["edit", "submit", "approve", "reject", "post", "reverse"]
+
+MIN_DATE = date(2000, 1, 1)
+MAX_DATE = date(2100, 12, 31)
+MAX_ID = 2**31 - 1
+MAX_AMOUNT_MINOR = 10**13
+
+
+class Account(BaseModel):
+    id: int
+    code: str
+    name: str
+    account_type: AccountType
+    normal_side: NormalSide
+    is_contra: bool
+    control_type: ControlType | None
+    description: str | None
+    is_active: bool
+
+
+class ProjectRef(BaseModel):
+    id: int
+    code: str
+    name: str
+    company_id: int
+    location: str
+    project_type: str
+    currency_code: str | None
+    status: str
+
+
+class UserRef(BaseModel):
+    id: int
+    full_name: str
+    job_title: str
+
+
+class DimensionRef(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class JournalPeriod(BaseModel):
+    id: int
+    name: str
+    fiscal_year: int
+    period_number: int
+    status: str
+
+
+class JournalLink(BaseModel):
+    id: int
+    journal_number: str | None
+
+
+class ReversedByLink(JournalLink):
+    status: JournalStatus
+
+
+class RejectionReason(BaseModel):
+    code: str
+    message: str
+
+
+class JournalSummary(BaseModel):
+    id: int
+    journal_number: str | None
+    display_number: str
+    company_id: int
+    source: str
+    journal_type: JournalType
+    gl_date: date
+    period: JournalPeriod
+    description: str
+    reference: str | None
+    currency_code: str
+    status: JournalStatus
+    total_debit_minor: int
+    total_credit_minor: int
+    prepared_by: UserRef
+    approved_by: UserRef | None
+    posted_by: UserRef | None
+    reverses: JournalLink | None
+    reversed_by: ReversedByLink | None
+
+
+class JournalLine(BaseModel):
+    id: int
+    line_number: int
+    account: DimensionRef
+    side: Side
+    currency_code: str
+    transaction_amount_minor: int
+    exchange_rate: str
+    functional_amount_minor: int
+    description: str | None
+    project: DimensionRef | None
+    cost_centre: DimensionRef | None
+    counterparty_type: ControlType | None
+    counterparty_code: str | None
+    reference: str | None
+
+
+class Journal(JournalSummary):
+    imbalance_minor: int
+    prepared_at: datetime
+    submitted_at: datetime | None
+    approved_at: datetime | None
+    posted_at: datetime | None
+    rejected_at: datetime | None
+    rejected_by: UserRef | None
+    rejection_source: Literal["validation", "approver"] | None
+    rejection_reasons: list[RejectionReason]
+    reversal_reason: str | None
+    lines: list[JournalLine]
+    allowed_actions: list[JournalAction]
+
+
+class JournalLineInput(BaseModel):
+    account_code: str = Field(pattern=r"^[0-9]{4}$")
+    side: Side
+    amount_minor: StrictInt = Field(ge=1, le=MAX_AMOUNT_MINOR)
+    currency_code: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    description: str | None = Field(default=None, max_length=200)
+    project_code: str | None = Field(default=None, max_length=20)
+    cost_centre_code: str | None = Field(default=None, max_length=30)
+    counterparty_type: ControlType | None = None
+    counterparty_code: str | None = Field(default=None, max_length=30)
+    reference: str | None = Field(default=None, max_length=50)
+
+
+class JournalInput(BaseModel):
+    company_id: StrictInt = Field(ge=1, le=MAX_ID)
+    journal_type: InputJournalType
+    gl_date: date = Field(ge=MIN_DATE, le=MAX_DATE)
+    description: str = Field(min_length=1, max_length=500)
+    reference: str | None = Field(default=None, max_length=50)
+    lines: list[JournalLineInput] = Field(min_length=1, max_length=200)
+
+
+class RejectInput(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ReverseInput(BaseModel):
+    gl_date: date = Field(ge=MIN_DATE, le=MAX_DATE)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class LedgerEntry(BaseModel):
+    id: int
+    gl_date: date
+    journal_id: int
+    journal_number: str | None
+    line_number: int
+    description: str | None
+    project_code: str | None
+    counterparty_code: str | None
+    reference: str | None
+    debit_minor: int
+    credit_minor: int
+    running_balance_minor: int
+
+
+class AccountLedger(BaseModel):
+    company_id: int
+    currency_code: str
+    account: Account
+    date_from: date | None
+    date_to: date | None
+    opening_balance_minor: int
+    entries: list[LedgerEntry]
+    total_debit_minor: int
+    total_credit_minor: int
+    closing_balance_minor: int
+
+
+class TrialBalanceRow(BaseModel):
+    account_id: int
+    code: str
+    name: str
+    account_type: AccountType
+    debit_minor: int
+    credit_minor: int
+
+
+class TrialBalance(BaseModel):
+    company_id: int
+    currency_code: str
+    as_at: date
+    rows: list[TrialBalanceRow]
+    total_debit_minor: int
+    total_credit_minor: int
+    is_balanced: bool
+
+
+class JournalRejectedDetail(BaseModel):
+    code: Literal["journal_rejected"]
+    message: str
+    reasons: list[RejectionReason]
+    imbalance_minor: int
+    journal: Journal | None
+
+
+class JournalRejectedResponse(BaseModel):
+    detail: JournalRejectedDetail

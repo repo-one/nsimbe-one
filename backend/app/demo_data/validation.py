@@ -14,20 +14,31 @@ from sqlalchemy.orm import Session
 
 from app.database.base import Base
 from app.demo_data import SEED_VERSION
+from app.demo_data.access import PERMISSIONS, ROLE_PERMISSIONS, ROLES
 from app.demo_data.companies import OWNER_EXCLUDED_ROLES
+from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
+from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
 from app.demo_data.periods import (
     FISCAL_YEARS,
+    MONTH_ABBREVIATIONS,
     current_period,
     fiscal_year_label,
     month_bounds,
     period_status,
 )
 from app.models import (
+    ChartOfAccount,
     Company,
     CostCentre,
     Currency,
     Department,
     FinancialPeriod,
+    JournalHeader,
+    JournalLine,
+    JournalSequence,
+    LedgerEntry,
+    Permission,
+    Project,
     Role,
     RolePermission,
     SystemSetting,
@@ -39,18 +50,24 @@ PASS = "PASS"
 FAIL = "FAIL"
 NOT_APPLICABLE = "NOT APPLICABLE"
 
-# Record counts promised by docs/architecture/day-01-plan.md.
+# Record counts promised by docs/architecture/day-01-plan.md and day-02-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 6,
-    "role_permissions": 62,
+    "permissions": 13,
+    "role_permissions": 107,
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
+    "chart_of_accounts": 33,
+    "projects": 12,
+    "journal_headers": 0,
+    "journal_lines": 0,
+    "ledger_entries": 0,
+    "journal_sequences": 0,
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -58,10 +75,13 @@ SYNTHETIC_EMAIL_DOMAIN = "@marrenby-construction.example"
 SYNTHETIC_REGISTRATION_PREFIX = "SYN-"
 ROOT_DEPARTMENT_CODE = "EXE"
 MAX_DETAILS_SHOWN = 20
+# CONVENTIONS s.2: the financial year runs 1 October to 30 September. Fixed by the bar, so the
+# period check never trusts the start month stored in the database.
+BAR_FISCAL_YEAR_START_MONTH = 10
 
 # (check name, why it cannot run yet). Reported NOT APPLICABLE, never PASS.
 NOT_APPLICABLE_CHECKS = (
-    ("Journal balancing", "no journal records exist before Day 2"),
+    ("Journal balancing", "no journal records exist at seed time (the ledger starts empty)"),
     ("Payment allocation", "no payment records exist before Day 3"),
     ("Scenario completeness", "no scenario records exist before Day 3"),
     ("Bank transaction integrity", "no bank transaction records exist before Day 4"),
@@ -307,15 +327,19 @@ def check_cost_centre_owners(session: Session) -> CheckResult:
     return _result("Cost-centre owner rules", len(rows), failures)
 
 
-def _period_failures(
-    company_code: str, period: FinancialPeriod, demo_date: date | None, start_month: int
-):
+def _period_failures(company_code: str, period: FinancialPeriod, demo_date: date | None):
     label = f"{company_code} {period.name}"
     failures = []
     if 1 <= period.period_number <= 12:
-        expected_dates = month_bounds(period.fiscal_year, period.period_number, start_month)
+        expected_dates = month_bounds(
+            period.fiscal_year, period.period_number, BAR_FISCAL_YEAR_START_MONTH
+        )
         if (period.start_date, period.end_date) != expected_dates:
             failures.append(f"{label}: dates {period.start_date}..{period.end_date} not one month")
+        first = expected_dates[0]
+        expected_name = f"{MONTH_ABBREVIATIONS[first.month - 1]} {first.year}"
+        if period.name != expected_name:
+            failures.append(f"{label}: name does not match its month, expected {expected_name}")
     if demo_date is not None:
         expected = period_status(period.start_date, demo_date)
         if period.status != expected:
@@ -334,6 +358,11 @@ def check_financial_periods(session: Session) -> CheckResult:
     companies = session.scalars(select(Company).order_by(Company.code)).all()
     checked = 0
     for company in companies:
+        if company.fiscal_year_start_month != BAR_FISCAL_YEAR_START_MONTH:
+            failures.append(
+                f"{company.code}: fiscal_year_start_month is {company.fiscal_year_start_month}, "
+                f"the bar requires {BAR_FISCAL_YEAR_START_MONTH} (financial year 1 Oct-30 Sep)"
+            )
         periods = session.scalars(
             select(FinancialPeriod)
             .where(FinancialPeriod.company_id == company.id)
@@ -344,7 +373,7 @@ def check_financial_periods(session: Session) -> CheckResult:
         for year in years:
             numbers = sorted(p.period_number for p in periods if p.fiscal_year == year)
             if numbers != list(range(1, 13)):
-                label = fiscal_year_label(year, company.fiscal_year_start_month)
+                label = fiscal_year_label(year, BAR_FISCAL_YEAR_START_MONTH)
                 failures.append(
                     f"{company.code} {label}: expected periods 1-12, found {len(numbers)} "
                     f"({numbers})"
@@ -356,9 +385,7 @@ def check_financial_periods(session: Session) -> CheckResult:
                     f"{later.name} starts {later.start_date} (gap or overlap)"
                 )
         for period in periods:
-            failures += _period_failures(
-                company.code, period, demo_date, company.fiscal_year_start_month
-            )
+            failures += _period_failures(company.code, period, demo_date)
         if demo_date is not None and current_period(session, company.id, demo_date) is None:
             failures.append(f"{company.code}: no open period contains demo date {demo_date}")
     return _result("Financial period consistency", checked, failures)
@@ -434,6 +461,145 @@ def check_settings_and_labelling(session: Session) -> CheckResult:
     return _result("System settings and synthetic labelling", checked, failures)
 
 
+def _compare(label: str, found: dict, expected: dict, failures: list[str]) -> None:
+    for field, wanted in expected.items():
+        if found[field] != wanted:
+            failures.append(f"{label}: {field} is {found[field]!r}, expected {wanted!r}")
+
+
+def check_chart_of_accounts(session: Session) -> CheckResult:
+    """The chart equals CHART_OF_ACCOUNTS (CONVENTIONS s.8) exactly: no gaps, extras or edits."""
+    failures: list[str] = []
+    expected = {row["code"]: {**row, "is_active": True} for row in CHART_OF_ACCOUNTS}
+    fields = tuple(next(iter(expected.values())))
+    found = {row.code: row for row in session.scalars(select(ChartOfAccount))}
+    failures += [f"account {code} is missing" for code in sorted(expected.keys() - found.keys())]
+    failures += [
+        f"account {code} is not in the bar chart of accounts"
+        for code in sorted(found.keys() - expected.keys())
+    ]
+    for code in sorted(expected.keys() & found.keys()):
+        row = found[code]
+        values = {field: getattr(row, field) for field in fields}
+        _compare(f"account {code}", values, expected[code], failures)
+    return _result("Chart of accounts", len(expected), failures)
+
+
+def check_projects(session: Session) -> CheckResult:
+    """The 12 projects equal PROJECTS: name, company, location, type and currency, all active."""
+    failures: list[str] = []
+    fields = ("name", "company", "location", "project_type", "currency_code")
+    expected = {
+        code: dict(zip(fields, (name, company, location, kind, currency), strict=True))
+        | {"status": "active"}
+        for code, name, company, location, kind, currency in PROJECTS
+    }
+    rows = session.execute(
+        select(Project, Company.code).outerjoin(Company, Company.id == Project.company_id)
+    ).all()
+    found = {
+        project.code: {
+            "name": project.name,
+            "company": company_code,
+            "location": project.location,
+            "project_type": project.project_type,
+            "currency_code": project.currency_code,
+            "status": project.status,
+        }
+        for project, company_code in rows
+    }
+    failures += [f"project {code} is missing" for code in sorted(expected.keys() - found.keys())]
+    failures += [
+        f"project {code} is not a bar project" for code in sorted(found.keys() - expected.keys())
+    ]
+    for code in sorted(expected.keys() & found.keys()):
+        _compare(f"project {code}", found[code], expected[code], failures)
+    return _result("Projects", len(expected), failures)
+
+
+def check_permission_grants(session: Session) -> CheckResult:
+    """Permission catalogue, role flags and every role's grants equal the Day 1 + Day 2 data."""
+    failures: list[str] = []
+    expected_permissions = {p["code"]: p["module"] for p in (*PERMISSIONS, *GL_PERMISSIONS)}
+    found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
+    failures += [
+        f"permission {code} is missing"
+        for code in sorted(expected_permissions.keys() - found_permissions.keys())
+    ]
+    failures += [
+        f"permission {code} is not in the catalogue"
+        for code in sorted(found_permissions.keys() - expected_permissions.keys())
+    ]
+    for code in sorted(expected_permissions.keys() & found_permissions.keys()):
+        if found_permissions[code] != expected_permissions[code]:
+            failures.append(
+                f"permission {code}: module is {found_permissions[code]!r}, "
+                f"expected {expected_permissions[code]!r}"
+            )
+    granted: dict[str, set[str]] = {}
+    for role_code, permission_code in session.execute(
+        select(Role.code, Permission.code)
+        .select_from(RolePermission)
+        .join(Role, Role.id == RolePermission.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+    ):
+        granted.setdefault(role_code, set()).add(permission_code)
+    role_scope = dict(session.execute(select(Role.code, Role.allows_group_scope)).all())
+    expected_roles = {role["code"]: role["allows_group_scope"] for role in ROLES}
+    failures += [
+        f"role {code} is missing" for code in sorted(expected_roles.keys() - role_scope.keys())
+    ]
+    failures += [
+        f"role {code} is not a defined role"
+        for code in sorted(role_scope.keys() - expected_roles.keys())
+    ]
+    for role_code in sorted(expected_roles):
+        if role_code in role_scope and role_scope[role_code] != expected_roles[role_code]:
+            failures.append(
+                f"role {role_code}: allows_group_scope is {role_scope[role_code]}, "
+                f"expected {expected_roles[role_code]}"
+            )
+        wanted = set(ROLE_PERMISSIONS.get(role_code, ())) | set(
+            GL_ROLE_PERMISSIONS.get(role_code, ())
+        )
+        have = granted.get(role_code, set())
+        if have != wanted:
+            failures.append(
+                f"role {role_code}: missing grants {sorted(wanted - have)}, "
+                f"unexpected grants {sorted(have - wanted)}"
+            )
+    return _result("Permission grants", len(expected_roles) + len(expected_permissions), failures)
+
+
+def check_one_role_per_user(session: Session) -> CheckResult:
+    """Every user holds exactly one role assignment."""
+    rows = session.execute(
+        select(User.username, func.count(UserRole.id))
+        .outerjoin(UserRole, UserRole.user_id == User.id)
+        .group_by(User.id)
+        .order_by(User.username)
+    ).all()
+    failures = [
+        f"user {username} holds {count} role assignments, expected exactly 1"
+        for username, count in rows
+        if count != 1
+    ]
+    return _result("One role per user", len(rows), failures)
+
+
+def check_general_ledger_starts_empty(session: Session) -> CheckResult:
+    """The seed creates no journals: the ledger starts empty, as the Day 2 bar requires."""
+    failures: list[str] = []
+    models = (JournalHeader, JournalLine, LedgerEntry, JournalSequence)
+    for model in models:
+        found = _count(session, model)
+        if found:
+            failures.append(
+                f"{model.__tablename__} holds {found} row(s); the ledger must start empty"
+            )
+    return _result("General ledger starts empty", len(models), failures)
+
+
 CHECKS: tuple[Callable[[Session], CheckResult], ...] = (
     check_entity_relationships,
     check_missing_references,
@@ -445,6 +611,11 @@ CHECKS: tuple[Callable[[Session], CheckResult], ...] = (
     check_department_hierarchy,
     check_counts,
     check_settings_and_labelling,
+    check_chart_of_accounts,
+    check_projects,
+    check_permission_grants,
+    check_one_role_per_user,
+    check_general_ledger_starts_empty,
 )
 
 
