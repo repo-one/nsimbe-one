@@ -1,0 +1,118 @@
+bar_version: v2
+scenario_id: A
+title: "International supplier invoice"
+source_md: scenario-A.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 3", "Day 4", "Day 5", "Day 10"]
+tax: {vat: out_of_scope}
+inputs:
+  buying_entity: {code: MCUK, name: "Marrenby Construction UK Ltd", functional_currency: GBP}
+  supplier: {name: "Rheinstahl Baustoffe GmbH", location: "Duisburg, Germany", code: SUP-DE-RHEIN, currency: EUR}
+  project: {code: LCT, name: "London Commercial Tower"}
+  purchase_order:
+    id: PO-UK-2026-0412
+    date: "2026-09-28"
+    lines:
+      - description: "reinforcing steel bar B500B"
+        quantity_tonnes: 200
+        unit_price_minor: 62500
+        unit_price_currency: EUR
+        line_total_minor: 12500000
+        line_total_currency: EUR
+  goods_received: {id: GRN-UK-2026-0791, date: "2026-10-02", quantity_tonnes: 200}
+  supplier_invoice:
+    id: RB-2026-88213
+    date: "2026-10-05"
+    quantity_tonnes: 200
+    unit_price_minor: 62500
+    amount_minor: 12500000
+    currency: EUR
+    terms: "30 days net"
+    due_date: "2026-11-04"
+  invoice_approval: {date: "2026-10-07", approver_differs_from_preparer: true}
+  invoice_gl_date: "2026-10-05"
+  rate_at_invoice_gl_date: "0.8650"
+  payment:
+    id: PAY-UK-3310
+    date: "2026-10-26"
+    from_account: "1010"
+    bank_conversion_rate: "0.8700"
+    eur_amount_minor: 12500000
+    note: "The bank converts EUR 125,000.00 to GBP at 0.8700 and debits GBP."
+  bank_statement_line:
+    id: BT-1005
+    date: "2026-10-26"
+    amount_minor: -10875000
+    currency: GBP
+    reference: "PAY-UK-3310 RHEINSTAHL EUR125000.00 FX0.8700"
+  separate_bank_charge: {id: BT-1006, amount_minor: -2500, currency: GBP, note: "international payment charge; handled in scenario D, not part of A"}
+  grni_note: "Goods receipt is a non-posting matching step in A; no GRNI accrual is posted because receipt and invoice fall in the same period"
+expected:
+  journals:
+    - id: A-J1
+      gl_date: "2026-10-05"
+      status: Posted
+      description: "Supplier invoice RB-2026-88213"
+      lines:
+        - line: 1
+          account: "5100"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 12500000
+          rate: "0.8650"
+          functional_amount_minor: 10812500
+          dimensions: {project: LCT}
+        - line: 2
+          account: "2100"
+          side: Cr
+          txn_currency: EUR
+          txn_amount_minor: 12500000
+          rate: "0.8650"
+          functional_amount_minor: 10812500
+          dimensions: {supplier: SUP-DE-RHEIN}
+      totals: {dr_functional_minor: 10812500, cr_functional_minor: 10812500}
+    - id: A-J2
+      gl_date: "2026-10-26"
+      status: Posted
+      description: "Payment PAY-UK-3310"
+      lines:
+        - line: 1
+          account: "2100"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 12500000
+          rate: "0.8650"
+          functional_amount_minor: 10812500
+          dimensions: {supplier: SUP-DE-RHEIN}
+        - line: 2
+          account: "7100"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 62500
+          rate: "1.0000"
+          functional_amount_minor: 62500
+          dimensions: {}
+        - line: 3
+          account: "1010"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 10875000
+          rate: "1.0000"
+          functional_amount_minor: 10875000
+          dimensions: {bank_ref: BT-1005}
+      totals: {dr_functional_minor: 10875000, cr_functional_minor: 10875000}
+  figures:
+    invoice_amount_eur_minor: 12500000
+    invoice_gbp_at_0_8650_minor: 10812500
+    project_lct_materials_cost_minor: 10812500
+    open_po_commitment_after_invoice_eur_minor: 0
+    gbp_paid_at_0_8700_minor: 10875000
+    realised_fx_minor: -62500
+    supplier_balance_after_payment_minor: 0
+    bank_reconciliation_bt_1005:
+      matched_to: PAY-UK-3310
+      difference_minor: 0

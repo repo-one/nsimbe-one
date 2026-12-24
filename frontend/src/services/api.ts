@@ -14,12 +14,15 @@ const BASE = '/api/v1'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** The raw `detail` object of the error envelope (e.g. reasons, imbalance_minor, journal), when there was one. */
+  readonly detail: Record<string, unknown> | null
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, detail: Record<string, unknown> | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.detail = detail
   }
 }
 
@@ -32,7 +35,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT'
   body?: unknown
   signal?: AbortSignal
   /** Login must show "invalid credentials" inline rather than redirect. */
@@ -53,7 +56,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   if (isRecord(payload) && isRecord(payload.detail)) {
     const { code, message } = payload.detail
     if (typeof code === 'string' && typeof message === 'string') {
-      return new ApiError(response.status, code, message)
+      return new ApiError(response.status, code, message, payload.detail)
     }
   }
   if (response.status === 422) {
@@ -66,7 +69,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   )
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, signal, skipUnauthorizedHandler = false } = options
   let response: Response
   try {
@@ -93,7 +96,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return (await response.json()) as T
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+export function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined) search.set(key, String(value))

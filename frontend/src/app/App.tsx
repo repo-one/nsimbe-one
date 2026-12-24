@@ -7,6 +7,13 @@ import { OrganisationPage } from '../features/admin/OrganisationPage'
 import { RolesPage } from '../features/admin/RolesPage'
 import { UsersPage } from '../features/admin/UsersPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { AccountsPage } from '../features/gl/AccountsPage'
+import { GlLayout } from '../features/gl/GlLayout'
+import { JournalDetailPage } from '../features/gl/JournalDetailPage'
+import { JournalEditPage, JournalNewPage } from '../features/gl/JournalFormPage'
+import { JournalsPage } from '../features/gl/JournalsPage'
+import { LedgerPage } from '../features/gl/LedgerPage'
+import { TrialBalancePage } from '../features/gl/TrialBalancePage'
 import { FinanceHome } from '../features/home/FinanceHome'
 import { AppShell } from '../layouts/AppShell'
 import { adminLandingPath } from './navigation'
@@ -18,6 +25,11 @@ function AdminIndex() {
   const me = useMe()
   const { search } = useLocation()
   return <Navigate to={`${adminLandingPath(me.permissions)}${search}`} replace />
+}
+
+function GlIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/gl/journals${search}`} replace />
 }
 
 function NotFound() {
@@ -44,6 +56,16 @@ export function App() {
             }
           >
             <Route index element={<FinanceHome />} />
+            <Route path="gl" element={<GlLayout />}>
+              <Route index element={<GlIndex />} />
+              <Route path="journals" element={<JournalsPage />} />
+              <Route path="journals/new" element={<JournalNewPage />} />
+              <Route path="journals/:id" element={<JournalDetailPage />} />
+              <Route path="journals/:id/edit" element={<JournalEditPage />} />
+              <Route path="accounts" element={<AccountsPage />} />
+              <Route path="ledger" element={<LedgerPage />} />
+              <Route path="trial-balance" element={<TrialBalancePage />} />
+            </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />
               <Route path="users" element={<UsersPage />} />

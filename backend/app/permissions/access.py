@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
 from sqlalchemy import or_, select
@@ -31,9 +31,22 @@ class AccessContext:
     permissions: frozenset[str]
     has_group_scope: bool
     accessible_company_ids: frozenset[int]
+    # Permissions granted by group-scope assignments (they apply in every company) and by
+    # company-scoped assignments, per company. `permissions` is the union of both.
+    group_permissions: frozenset[str] = frozenset()
+    company_permissions: dict[int, frozenset[str]] = field(default_factory=dict)
 
     def can_access(self, company_id: int) -> bool:
         return company_id in self.accessible_company_ids
+
+    def permissions_for(self, company_id: int) -> frozenset[str]:
+        """Permissions the caller holds in one company (group-scope grants count everywhere)."""
+        if not self.can_access(company_id):
+            return frozenset()
+        return self.group_permissions | self.company_permissions.get(company_id, frozenset())
+
+    def has_permission(self, company_id: int, code: str) -> bool:
+        return code in self.permissions_for(company_id)
 
 
 def valid_on(day: date):
@@ -59,18 +72,31 @@ def load_access(db: Session, session: UserSession, user: User) -> AccessContext:
         .order_by(Role.code, Company.code)
     ).all()
     assignments = tuple(RoleAssignment(*row) for row in rows)
-    permissions = frozenset(
-        db.scalars(
-            select(Permission.code)
-            .join(RolePermission, RolePermission.permission_id == Permission.id)
-            .join(UserRole, UserRole.role_id == RolePermission.role_id)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(UserRole.user_id == user.id, effective_assignment(), *valid_on(day))
-        )
-    )
+    grants = db.execute(
+        select(UserRole.company_id, Permission.code)
+        .join(RolePermission, RolePermission.role_id == UserRole.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == user.id, effective_assignment(), *valid_on(day))
+    ).all()
+    group_permissions = frozenset(code for company_id, code in grants if company_id is None)
+    by_company: dict[int, set[str]] = {}
+    for company_id, code in grants:
+        if company_id is not None:
+            by_company.setdefault(company_id, set()).add(code)
+    permissions = frozenset(code for _company_id, code in grants)
     has_group_scope = any(a.company_id is None for a in assignments)
     if has_group_scope:
         accessible = frozenset(db.scalars(select(Company.id)))
     else:
         accessible = frozenset(a.company_id for a in assignments)
-    return AccessContext(user, session, assignments, permissions, has_group_scope, accessible)
+    return AccessContext(
+        user,
+        session,
+        assignments,
+        permissions,
+        has_group_scope,
+        accessible,
+        group_permissions,
+        {company_id: frozenset(codes) for company_id, codes in by_company.items()},
+    )

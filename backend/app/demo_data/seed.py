@@ -1,4 +1,6 @@
-"""Seed orchestration and command line for the Day 1 demonstration data.
+"""Seed orchestration and command line for the demonstration data (Day 1 base + Day 2 GL setup).
+
+Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -22,7 +24,16 @@ from sqlalchemy.orm import Session
 from app.core.config import REPO_ROOT, Settings
 from app.database.base import Base
 from app.database.session import SessionLocal, create_db_engine
-from app.demo_data import SEED_TIMESTAMP, SEED_VERSION, access, companies, currencies, people
+from app.demo_data import (
+    SEED_TIMESTAMP,
+    SEED_VERSION,
+    access,
+    companies,
+    currencies,
+    gl_access,
+    gl_reference,
+    people,
+)
 from app.demo_data import periods as period_data
 from app.demo_data.validation import DataQualityReport, run_data_quality
 from app.models import SystemSetting
@@ -83,9 +94,35 @@ def tables_with_rows(session: Session) -> list[str]:
 
 
 def delete_all_rows(session: Session) -> None:
-    """Empty every Day 1 table, children before parents."""
+    """Empty every table, children before parents, including posted journals and the ledger.
+
+    Migration 0002 installs SQLite triggers that refuse to update or delete posted or rejected
+    journals, their lines and ledger entries. A development reset must still work on a database
+    where journals were posted through the app, so the reset, inside its own transaction:
+      1. opens the transaction with a no-op DML statement (the sqlite3 driver does not start a
+         transaction before DDL, and DROP TRIGGER must be rolled back with everything else),
+      2. reads every trigger's definition from sqlite_master and drops it,
+      3. deletes all rows, children before parents,
+      4. recreates the triggers from the saved definitions.
+    A failure anywhere rolls the whole transaction back: the data and the triggers are both
+    restored. The triggers are never left disabled after a commit or a rollback.
+    """
+    session.execute(text("DELETE FROM system_settings WHERE 0"))
+    triggers: list[tuple[str, str]] = []
+    if session.get_bind().dialect.name == "sqlite":
+        triggers = [
+            (name, sql)
+            for name, sql in session.execute(
+                text("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+            )
+            if sql
+        ]
+    for name, _sql in triggers:
+        session.execute(text(f'DROP TRIGGER "{name}"'))
     for table in reversed(Base.metadata.sorted_tables):
         session.execute(table.delete())
+    for _name, sql in triggers:
+        session.execute(text(sql))
 
 
 def insert_settings(session: Session, demo_date: date) -> None:
@@ -109,6 +146,9 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     companies.insert_companies(session)
     companies.insert_departments(session)
     access.insert_access(session)
+    gl_access.insert_gl_access(session)
+    gl_reference.insert_chart_of_accounts(session)
+    gl_reference.insert_projects(session)
     people.insert_users(session, password)
     companies.insert_cost_centres(session)
     period_data.insert_periods(session, demo_date)
@@ -159,7 +199,7 @@ def report_path(database_url: str) -> Path:
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m app.demo_data.seed",
-        description="Load the deterministic synthetic Day 1 demonstration data.",
+        description="Load the deterministic synthetic demonstration data (Day 1 + Day 2 setup).",
     )
     parser.add_argument(
         "--reset", action="store_true", help="delete all existing data first, then seed"

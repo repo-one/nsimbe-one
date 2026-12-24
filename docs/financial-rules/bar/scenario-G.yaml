@@ -1,0 +1,149 @@
+bar_version: v2
+scenario_id: G
+title: "Payroll adjustment"
+source_md: scenario-G.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 7", "Day 9 (via H)", "Day 10"]
+tax: {vat: out_of_scope, cis: out_of_scope}
+inputs:
+  scope_warning: "Statutory payroll is outside the validated scope of this demonstration. The tax, NIC and pension rules are illustrative flat rules, not HMRC tax tables."
+  run:
+    id: PAYROLL-UK-2026-10
+    entity: MCUK
+    pay_period_start: "2026-10-01"
+    pay_period_end: "2026-10-31"
+    pay_date: "2026-10-28"
+    gl_date: "2026-10-28"
+    net_pay_paid_from: "1010"
+    liabilities_note: "PAYE/NIC and pension liabilities are paid in November (outside October)."
+  employees:
+    - id: EMP-UK-0012
+      role: "Site Manager, LCT"
+      cost_centre: Operations
+      annual_salary_minor: 5400000
+      overtime_hours: 12.0
+      allowance: {name: "Site allowance", monthly_minor: 25000}
+      post_tax_deduction_minor: 0
+    - id: EMP-UK-0047
+      role: "Quantity Surveyor"
+      cost_centre: Commercial
+      annual_salary_minor: 4200000
+      overtime_hours: 0.0
+      allowance: {name: "Car allowance", monthly_minor: 40000}
+      post_tax_deduction: {name: "Season ticket loan repayment", minor: 15000}
+    - id: EMP-UK-0103
+      role: "Finance Assistant"
+      cost_centre: Finance
+      annual_salary_minor: 2850000
+      overtime_hours: 6.5
+      allowance: {name: none, monthly_minor: 0}
+      post_tax_deduction_minor: 0
+  illustrative_rules:
+    rounding: "each component computed per employee and rounded once with HALF_UP to the penny"
+    chaining: "a component that feeds another component is used at its rounded value (income tax uses the rounded employee pension; net pay uses rounded components)"
+    monthly_salary: "annual salary / 12"
+    hourly_rate: "annual salary / 1950 (52 weeks x 37.5 h); not rounded"
+    overtime: "overtime hours x 1.5 x hourly rate, rounded once"
+    gross_pay: "monthly salary + overtime + allowance"
+    employee_pension: {rate_pct: "5", basis: "gross pay (net pay arrangement: deducted before tax)"}
+    employer_pension: {rate_pct: "8", basis: "gross pay"}
+    income_tax: {rate_pct: "20", basis: "max(0, gross - employee pension - threshold)", threshold_minor: 104750}
+    employee_nic: {rate_pct: "8", basis: "max(0, gross - threshold)", threshold_minor: 104800}
+    employer_nic: {rate_pct: "15", basis: "max(0, gross - threshold)", threshold_minor: 41667}
+    other_deduction: "season ticket loan repayment, reduces 1190 Employee loans"
+    net_pay: "gross - employee pension - income tax - employee NIC - other deduction"
+    employer_cost: "gross + employer NIC + employer pension"
+expected:
+  per_employee:
+    EMP-UK-0012:
+      salary_minor: 450000
+      overtime_minor: 49846
+      allowances_minor: 25000
+      gross_pay_minor: 524846
+      employee_pension_minor: 26242
+      income_tax_minor: 78771
+      employee_nic_minor: 33604
+      other_deductions_minor: 0
+      net_pay_minor: 386229
+      employer_nic_minor: 72477
+      employer_pension_minor: 41988
+      employer_cost_minor: 639311
+    EMP-UK-0047:
+      salary_minor: 350000
+      overtime_minor: 0
+      allowances_minor: 40000
+      gross_pay_minor: 390000
+      employee_pension_minor: 19500
+      income_tax_minor: 53150
+      employee_nic_minor: 22816
+      other_deductions_minor: 15000
+      net_pay_minor: 279534
+      employer_nic_minor: 52250
+      employer_pension_minor: 31200
+      employer_cost_minor: 473450
+    EMP-UK-0103:
+      salary_minor: 237500
+      overtime_minor: 14250
+      allowances_minor: 0
+      gross_pay_minor: 251750
+      employee_pension_minor: 12588
+      income_tax_minor: 26882
+      employee_nic_minor: 11756
+      other_deductions_minor: 0
+      net_pay_minor: 200524
+      employer_nic_minor: 31512
+      employer_pension_minor: 20140
+      employer_cost_minor: 303402
+  totals:
+    salary_minor: 1037500
+    overtime_minor: 64096
+    allowances_minor: 65000
+    gross_pay_minor: 1166596
+    employee_pension_minor: 58330
+    income_tax_minor: 158803
+    employee_nic_minor: 68176
+    other_deductions_minor: 15000
+    net_pay_minor: 866287
+    employer_nic_minor: 156239
+    employer_pension_minor: 93328
+    employer_cost_minor: 1416163
+  journals:
+    - id: G-J1
+      gl_date: "2026-10-28"
+      status: Posted
+      description: "October payroll PAYROLL-UK-2026-10"
+      lines:
+        - {line: 1, account: "6000", side: Dr, txn_currency: GBP, txn_amount_minor: 1037500, rate: "1.0000", functional_amount_minor: 1037500, dimensions: {}}
+        - {line: 2, account: "6010", side: Dr, txn_currency: GBP, txn_amount_minor: 64096, rate: "1.0000", functional_amount_minor: 64096, dimensions: {}}
+        - {line: 3, account: "6020", side: Dr, txn_currency: GBP, txn_amount_minor: 65000, rate: "1.0000", functional_amount_minor: 65000, dimensions: {}}
+        - {line: 4, account: "6100", side: Dr, txn_currency: GBP, txn_amount_minor: 156239, rate: "1.0000", functional_amount_minor: 156239, dimensions: {}}
+        - {line: 5, account: "6110", side: Dr, txn_currency: GBP, txn_amount_minor: 93328, rate: "1.0000", functional_amount_minor: 93328, dimensions: {}}
+        - {line: 6, account: "2210", side: Cr, txn_currency: GBP, txn_amount_minor: 383218, rate: "1.0000", functional_amount_minor: 383218, dimensions: {}}
+        - {line: 7, account: "2220", side: Cr, txn_currency: GBP, txn_amount_minor: 151658, rate: "1.0000", functional_amount_minor: 151658, dimensions: {}}
+        - {line: 8, account: "1190", side: Cr, txn_currency: GBP, txn_amount_minor: 15000, rate: "1.0000", functional_amount_minor: 15000, dimensions: {}}
+        - {line: 9, account: "2230", side: Cr, txn_currency: GBP, txn_amount_minor: 866287, rate: "1.0000", functional_amount_minor: 866287, dimensions: {}}
+      totals: {dr_functional_minor: 1416163, cr_functional_minor: 1416163}
+    - id: G-J2
+      gl_date: "2026-10-28"
+      status: Posted
+      description: "Net pay"
+      lines:
+        - {line: 1, account: "2230", side: Dr, txn_currency: GBP, txn_amount_minor: 866287, rate: "1.0000", functional_amount_minor: 866287, dimensions: {}}
+        - {line: 2, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 866287, rate: "1.0000", functional_amount_minor: 866287, dimensions: {bank_ref: BT-1007}}
+      totals: {dr_functional_minor: 866287, cr_functional_minor: 866287}
+  figures:
+    gross_pay_minor: 1166596
+    overtime_minor: 64096
+    allowances_minor: 65000
+    total_employee_deductions_minor: 300309
+    net_pay_minor: 866287
+    employer_nic_minor: 156239
+    employer_pension_minor: 93328
+    total_employer_cost_minor: 1416163
+    paye_and_nic_payable_at_31_oct_minor: 383218
+    pension_payable_at_31_oct_minor: 151658
+    net_wages_payable_after_payment_minor: 0

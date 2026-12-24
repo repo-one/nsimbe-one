@@ -1,0 +1,293 @@
+bar_version: v2
+scenario_id: H
+title: "Month-end close, MCUK October 2026"
+source_md: scenario-H.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 8 (financial statements)", "Day 9", "Day 10"]
+tax:
+  vat: out_of_scope
+  cis: out_of_scope
+  corporation_tax: out_of_scope
+inputs:
+  period:
+    entity: MCUK
+    financial_year: "FY2026/27"
+    period: "01"
+    start: "2026-10-01"
+    end: "2026-10-31"
+    note: "The FY2025/26 year-end close at 30 Sep 2026 is complete, so income and expense accounts open at zero."
+  opening_trial_balance:
+    date: "2026-09-30"
+    rows:
+      - {account: "1010", dr_minor: 125000000, cr_minor: 0, detail: "agrees to bank statement"}
+      - {account: "1020", dr_minor: 21500000, cr_minor: 0, detail: "€250,000.00 at Sep closing 0.8600"}
+      - {account: "1100", dr_minor: 4580000, cr_minor: 0, detail: "Harbour Retail Ltd: INV-UK-1187 £36,000.00; INV-UK-1179 £9,800.00"}
+      - {account: "1190", dr_minor: 165000, cr_minor: 0, detail: "season ticket loan, EMP-UK-0047"}
+      - {account: "1200", dr_minor: 1350000, cr_minor: 0, detail: "annual insurance £18,000.00 paid for 1 Jul 2026–30 Jun 2027, 9 months unexpired"}
+      - {account: "1210", dr_minor: 240000, cr_minor: 0, detail: "site utility connection deposit, Midlands Grid Connections Ltd, refundable"}
+      - {account: "1500", dr_minor: 60000000, cr_minor: 0, detail: ""}
+      - {account: "1510", dr_minor: 0, cr_minor: 12000000, detail: ""}
+      - {account: "2100", dr_minor: 0, cr_minor: 3837000, detail: "Kestrel Scaffolding £18,450.00; Northgate Plant Hire £7,320.00; Apex Electrical £12,600.00"}
+      - {account: "3000", dr_minor: 0, cr_minor: 100000000, detail: ""}
+      - {account: "3100", dr_minor: 0, cr_minor: 96998000, detail: "balancing figure"}
+    totals: {dr_minor: 212835000, cr_minor: 212835000}
+    note: "September payroll liabilities were settled by 30 Sep 2026 (simplification); no opening accruals."
+  october_transactions:
+    - {ref: L1, date: "2026-10-02", item: "Receipt £36,000.00 from Harbour Retail for INV-UK-1187"}
+    - {ref: L2, date: "2026-10-06", item: "Payment £18,450.00 to Kestrel Scaffolding (PAY-UK-3301)"}
+    - {ref: L3, date: "2026-10-14", item: "Payment £7,320.00 to Northgate Plant Hire (PAY-UK-3302)"}
+    - {ref: L8, date: "2026-10-30", item: "Payment £12,600.00 to Apex Electrical (PAY-UK-3315)"}
+    - {ref: L9, date: "2026-10-31", item: "Receipt £9,800.00 from Harbour Retail for INV-UK-1179"}
+    - {ref: SC, date: "2026-10-29", item: "Subcontractor invoice MCS-2026-112, Midland Civil Subcontractors Ltd, October valuation on LCT, £880,000.00, due 2026-11-28 (unpaid at month end)"}
+    - {ref: BF, date: "2026-10-20", item: "Bayern Fertigteile GmbH invoice BF-2026-3317, precast units for LCT, €40,122.00 at 0.8680 = £34,825.90 (unpaid; see scenario E)"}
+    - {ref: H-J1, date: "2026-10-31", item: "Accrual: LCT site electricity for October, not yet billed, £3,200.00"}
+    - {ref: H-J2, date: "2026-10-31", item: "Prepayment release: insurance £18,000.00 ÷ 12 = £1,500.00"}
+    - {ref: H-J3, date: "2026-10-31", item: "Depreciation: straight line, £600,000.00 ÷ 60 months = £10,000.00"}
+    - {ref: H-J4, date: "2026-10-31", item: "WIP: surveyor's valuation of work done on LCT to 31 Oct exceeds work applied for by £64,000.00 → contract asset (illustrative revenue recognition)"}
+    - {ref: H-J5, date: "2026-10-31", item: "Suspense clearance: investigation identifies the £2,400.00 unidentified credit (BT-1004, scenario D) as the refund of the Midlands Grid Connections deposit → Dr 2900 / Cr 1210"}
+  eur_bank_statement_closing_eur_minor: 75000000
+  eur_bank_statement_account: BA-UK-EUR-01
+  eur_bank_statement_date: "2026-10-31"
+  close_controls:
+    - {id: CC1, control: "Every posted journal balances", pass_condition: "Dr = Cr per journal"}
+    - {id: CC2, control: "GBP bank reconciliation 1010", pass_condition: "unreconciled difference = 0, signed off"}
+    - {id: CC3, control: "EUR bank reconciliation 1020", pass_condition: "ledger EUR balance = statement EUR balance"}
+    - {id: CC4, control: "AP sub-ledger = 2100 control", pass_condition: "difference = 0"}
+    - {id: CC5, control: "AR sub-ledger = 1100 control", pass_condition: "difference = 0"}
+    - {id: CC6, control: "FX revaluation posted", pass_condition: "October revaluation journal status = Posted"}
+    - {id: CC7, control: "Payroll journal posted", pass_condition: "G-J1 posted"}
+    - {id: CC8, control: "Suspense cleared", pass_condition: "2900 balance = 0"}
+    - {id: CC9, control: "Trial balance balances", pass_condition: "total Dr = total Cr"}
+  close_sequence:
+    note: "Ledger state at each close attempt. Fixed input; tests must reproduce it."
+    before_attempt_1:
+      posted: [A-J1, A-J2, B-J1, B-J2, C-J1, C-J2, K-J1, K-J2, BF-J1, L1, L2, L3, L8, L9, SC-J1, G-J1, G-J2, D-J1, D-J2, H-J1, H-J2, H-J3, H-J4]
+      proposed_not_posted: [E-J1]
+      not_yet_created: [H-J5]
+    between_attempt_1_and_2:
+      - "E-J1 approved (approver differs from preparer) and posted"
+      - "H-J5 created, approved and posted"
+    after_attempt_2: "Period FY2026/27 P01 status Closed; any journal with a GL date in October 2026 is rejected"
+expected:
+  close_attempts:
+    attempt_1: {result: blocked, failing_controls: [CC6, CC8]}
+    attempt_2: {result: passed, period_status: Closed}
+  journals:
+    - id: L1
+      gl_date: "2026-10-02"
+      status: Posted
+      description: "Receipt from Harbour Retail for INV-UK-1187"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 3600000, rate: "1.0000", functional_amount_minor: 3600000, dimensions: {}}
+        - {line: 2, account: "1100", side: Cr, txn_currency: GBP, txn_amount_minor: 3600000, rate: "1.0000", functional_amount_minor: 3600000, dimensions: {customer: CUS-UK-HARBR, invoice: INV-UK-1187}}
+      totals: {dr_functional_minor: 3600000, cr_functional_minor: 3600000}
+    - id: L2
+      gl_date: "2026-10-06"
+      status: Posted
+      description: "Payment to Kestrel Scaffolding (PAY-UK-3301)"
+      lines:
+        - {line: 1, account: "2100", side: Dr, txn_currency: GBP, txn_amount_minor: 1845000, rate: "1.0000", functional_amount_minor: 1845000, dimensions: {supplier: SUP-UK-KESTR}}
+        - {line: 2, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 1845000, rate: "1.0000", functional_amount_minor: 1845000, dimensions: {}}
+      totals: {dr_functional_minor: 1845000, cr_functional_minor: 1845000}
+    - id: L3
+      gl_date: "2026-10-14"
+      status: Posted
+      description: "Payment to Northgate Plant Hire (PAY-UK-3302)"
+      lines:
+        - {line: 1, account: "2100", side: Dr, txn_currency: GBP, txn_amount_minor: 732000, rate: "1.0000", functional_amount_minor: 732000, dimensions: {supplier: SUP-UK-NORTH}}
+        - {line: 2, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 732000, rate: "1.0000", functional_amount_minor: 732000, dimensions: {}}
+      totals: {dr_functional_minor: 732000, cr_functional_minor: 732000}
+    - id: L8
+      gl_date: "2026-10-30"
+      status: Posted
+      description: "Payment to Apex Electrical (PAY-UK-3315)"
+      lines:
+        - {line: 1, account: "2100", side: Dr, txn_currency: GBP, txn_amount_minor: 1260000, rate: "1.0000", functional_amount_minor: 1260000, dimensions: {supplier: SUP-UK-APEX}}
+        - {line: 2, account: "1010", side: Cr, txn_currency: GBP, txn_amount_minor: 1260000, rate: "1.0000", functional_amount_minor: 1260000, dimensions: {}}
+      totals: {dr_functional_minor: 1260000, cr_functional_minor: 1260000}
+    - id: L9
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Receipt from Harbour Retail for INV-UK-1179"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 980000, rate: "1.0000", functional_amount_minor: 980000, dimensions: {}}
+        - {line: 2, account: "1100", side: Cr, txn_currency: GBP, txn_amount_minor: 980000, rate: "1.0000", functional_amount_minor: 980000, dimensions: {customer: CUS-UK-HARBR, invoice: INV-UK-1179}}
+      totals: {dr_functional_minor: 980000, cr_functional_minor: 980000}
+    - id: SC-J1
+      gl_date: "2026-10-29"
+      status: Posted
+      description: "Subcontractor invoice MCS-2026-112, Midland Civil Subcontractors Ltd"
+      lines:
+        - {line: 1, account: "5200", side: Dr, txn_currency: GBP, txn_amount_minor: 88000000, rate: "1.0000", functional_amount_minor: 88000000, dimensions: {project: LCT}}
+        - {line: 2, account: "2100", side: Cr, txn_currency: GBP, txn_amount_minor: 88000000, rate: "1.0000", functional_amount_minor: 88000000, dimensions: {supplier: SUP-UK-MIDCV, invoice: MCS-2026-112}}
+      totals: {dr_functional_minor: 88000000, cr_functional_minor: 88000000}
+    - id: BF-J1
+      gl_date: "2026-10-20"
+      status: Posted
+      description: "Bayern Fertigteile GmbH invoice BF-2026-3317, precast units for LCT"
+      lines:
+        - {line: 1, account: "5100", side: Dr, txn_currency: EUR, txn_amount_minor: 4012200, rate: "0.8680", functional_amount_minor: 3482590, dimensions: {project: LCT}}
+        - {line: 2, account: "2100", side: Cr, txn_currency: EUR, txn_amount_minor: 4012200, rate: "0.8680", functional_amount_minor: 3482590, dimensions: {supplier: SUP-DE-BAYRN, invoice: BF-2026-3317}}
+      totals: {dr_functional_minor: 3482590, cr_functional_minor: 3482590}
+    - id: H-J1
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Accrual: LCT site electricity for October, not yet billed"
+      lines:
+        - {line: 1, account: "6300", side: Dr, txn_currency: GBP, txn_amount_minor: 320000, rate: "1.0000", functional_amount_minor: 320000, dimensions: {project: LCT}}
+        - {line: 2, account: "2150", side: Cr, txn_currency: GBP, txn_amount_minor: 320000, rate: "1.0000", functional_amount_minor: 320000, dimensions: {}}
+      totals: {dr_functional_minor: 320000, cr_functional_minor: 320000}
+    - id: H-J2
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Prepayment release: insurance"
+      lines:
+        - {line: 1, account: "6700", side: Dr, txn_currency: GBP, txn_amount_minor: 150000, rate: "1.0000", functional_amount_minor: 150000, dimensions: {}}
+        - {line: 2, account: "1200", side: Cr, txn_currency: GBP, txn_amount_minor: 150000, rate: "1.0000", functional_amount_minor: 150000, dimensions: {}}
+      totals: {dr_functional_minor: 150000, cr_functional_minor: 150000}
+    - id: H-J3
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Depreciation: straight line"
+      lines:
+        - {line: 1, account: "6800", side: Dr, txn_currency: GBP, txn_amount_minor: 1000000, rate: "1.0000", functional_amount_minor: 1000000, dimensions: {}}
+        - {line: 2, account: "1510", side: Cr, txn_currency: GBP, txn_amount_minor: 1000000, rate: "1.0000", functional_amount_minor: 1000000, dimensions: {}}
+      totals: {dr_functional_minor: 1000000, cr_functional_minor: 1000000}
+    - id: H-J4
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "WIP: contract asset for work done on LCT exceeding work applied for"
+      lines:
+        - {line: 1, account: "1150", side: Dr, txn_currency: GBP, txn_amount_minor: 6400000, rate: "1.0000", functional_amount_minor: 6400000, dimensions: {project: LCT}}
+        - {line: 2, account: "4000", side: Cr, txn_currency: GBP, txn_amount_minor: 6400000, rate: "1.0000", functional_amount_minor: 6400000, dimensions: {project: LCT}}
+      totals: {dr_functional_minor: 6400000, cr_functional_minor: 6400000}
+    - id: H-J5
+      gl_date: "2026-10-31"
+      status: Posted
+      description: "Suspense clearance: refund of Midlands Grid Connections deposit (BT-1004)"
+      lines:
+        - {line: 1, account: "2900", side: Dr, txn_currency: GBP, txn_amount_minor: 240000, rate: "1.0000", functional_amount_minor: 240000, dimensions: {}}
+        - {line: 2, account: "1210", side: Cr, txn_currency: GBP, txn_amount_minor: 240000, rate: "1.0000", functional_amount_minor: 240000, dimensions: {}}
+      totals: {dr_functional_minor: 240000, cr_functional_minor: 240000}
+  journals_from_other_scenarios:
+    - {id: A-J1, scenario_file: scenario-A.yaml}
+    - {id: A-J2, scenario_file: scenario-A.yaml}
+    - {id: B-J1, scenario_file: scenario-B.yaml}
+    - {id: B-J2, scenario_file: scenario-B.yaml}
+    - {id: C-J1, scenario_file: scenario-C.yaml}
+    - {id: C-J2, scenario_file: scenario-C.yaml}
+    - {id: K-J1, scenario_file: scenario-day5-eur-2m-contract.yaml}
+    - {id: K-J2, scenario_file: scenario-day5-eur-2m-contract.yaml}
+    - {id: G-J1, scenario_file: scenario-G.yaml}
+    - {id: G-J2, scenario_file: scenario-G.yaml}
+    - {id: D-J1, scenario_file: scenario-D.yaml}
+    - {id: D-J2, scenario_file: scenario-D.yaml}
+    - {id: E-J1, scenario_file: scenario-E.yaml}
+  closing_trial_balance:
+    date: "2026-10-31"
+    rows:
+      - {account: "1010", name: "Bank – GBP operating", dr_minor: 160859713, cr_minor: 0}
+      - {account: "1020", name: "Bank – EUR account", dr_minor: 65437500, cr_minor: 0}
+      - {account: "1100", name: "Trade debtors", dr_minor: 26175000, cr_minor: 0}
+      - {account: "1110", name: "Contract asset – retentions", dr_minor: 2500000, cr_minor: 0}
+      - {account: "1150", name: "Contract asset – unbilled work", dr_minor: 6400000, cr_minor: 0}
+      - {account: "1190", name: "Employee loans", dr_minor: 150000, cr_minor: 0}
+      - {account: "1200", name: "Prepayments", dr_minor: 1200000, cr_minor: 0}
+      - {account: "1500", name: "Plant and equipment – cost", dr_minor: 60000000, cr_minor: 0}
+      - {account: "1510", name: "Accumulated depreciation", dr_minor: 0, cr_minor: 13000000}
+      - {account: "2100", name: "Trade creditors", dr_minor: 0, cr_minor: 91500645}
+      - {account: "2150", name: "Accruals", dr_minor: 0, cr_minor: 320000}
+      - {account: "2210", name: "PAYE and NIC payable", dr_minor: 0, cr_minor: 383218}
+      - {account: "2220", name: "Pension contributions payable", dr_minor: 0, cr_minor: 151658}
+      - {account: "3000", name: "Share capital", dr_minor: 0, cr_minor: 100000000}
+      - {account: "3100", name: "Retained earnings", dr_minor: 0, cr_minor: 96998000}
+      - {account: "4000", name: "Contract revenue", dr_minor: 0, cr_minor: 125680000}
+      - {account: "5100", name: "Direct materials", dr_minor: 14295090, cr_minor: 0}
+      - {account: "5200", name: "Subcontractor costs", dr_minor: 88875000, cr_minor: 0}
+      - {account: "6000", name: "Salaries", dr_minor: 1037500, cr_minor: 0}
+      - {account: "6010", name: "Overtime", dr_minor: 64096, cr_minor: 0}
+      - {account: "6020", name: "Allowances", dr_minor: 65000, cr_minor: 0}
+      - {account: "6100", name: "Employer NIC", dr_minor: 156239, cr_minor: 0}
+      - {account: "6110", name: "Employer pension contributions", dr_minor: 93328, cr_minor: 0}
+      - {account: "6300", name: "Utilities", dr_minor: 320000, cr_minor: 0}
+      - {account: "6500", name: "Bank charges", dr_minor: 7000, cr_minor: 0}
+      - {account: "6700", name: "Insurance", dr_minor: 150000, cr_minor: 0}
+      - {account: "6800", name: "Depreciation", dr_minor: 1000000, cr_minor: 0}
+      - {account: "7100", name: "Realised FX gains and losses", dr_minor: 0, cr_minor: 187500}
+      - {account: "7200", name: "Unrealised FX gains and losses", dr_minor: 0, cr_minor: 564445}
+    totals: {dr_minor: 428785466, cr_minor: 428785466}
+    zero_balance_accounts: ["1210", "2160", "2230", "2900"]
+  profit_and_loss:
+    - {line: "Contract revenue (4000)", amount_minor: 125680000}
+    - {line: "Direct materials (5100)", amount_minor: -14295090}
+    - {line: "Subcontractor costs (5200)", amount_minor: -88875000}
+    - {line: "Gross profit", amount_minor: 22509910}
+    - {line: "Payroll costs (6000, 6010, 6020, 6100, 6110)", amount_minor: -1416163}
+    - {line: "Utilities (6300)", amount_minor: -320000}
+    - {line: "Bank charges (6500)", amount_minor: -7000}
+    - {line: "Insurance (6700)", amount_minor: -150000}
+    - {line: "Depreciation (6800)", amount_minor: -1000000}
+    - {line: "Operating profit", amount_minor: 19616747}
+    - {line: "Realised FX gain (7100)", amount_minor: 187500}
+    - {line: "Unrealised FX gain (7200)", amount_minor: 564445}
+    - {line: "Profit before tax", amount_minor: 20368692}
+    - {line: "Tax (out of scope)", amount_minor: 0}
+    - {line: "Profit for the period", amount_minor: 20368692}
+  balance_sheet:
+    - {line: "Plant and equipment, net (600,000.00 − 130,000.00)", amount_minor: 47000000}
+    - {line: "Non-current assets", amount_minor: 47000000}
+    - {line: "Trade debtors", amount_minor: 26175000}
+    - {line: "Contract asset – retentions", note: "of which 1250000 minor due after more than one year", amount_minor: 2500000}
+    - {line: "Contract asset – unbilled work", amount_minor: 6400000}
+    - {line: "Employee loans", amount_minor: 150000}
+    - {line: "Prepayments", amount_minor: 1200000}
+    - {line: "Cash at bank (1,608,597.13 + 654,375.00)", amount_minor: 226297213}
+    - {line: "Current assets", amount_minor: 262722213}
+    - {line: "Total assets", amount_minor: 309722213}
+    - {line: "Trade creditors", amount_minor: -91500645}
+    - {line: "Accruals", amount_minor: -320000}
+    - {line: "PAYE and NIC payable", amount_minor: -383218}
+    - {line: "Pension contributions payable", amount_minor: -151658}
+    - {line: "Current liabilities", amount_minor: -92355521}
+    - {line: "Net assets", amount_minor: 217366692}
+    - {line: "Share capital", amount_minor: 100000000}
+    - {line: "Retained earnings brought forward", amount_minor: 96998000}
+    - {line: "Profit for the period", amount_minor: 20368692}
+    - {line: "Total equity", amount_minor: 217366692}
+  cash_flow:
+    - {line: "Profit for the period", amount_minor: 20368692}
+    - {line: "Add back depreciation", amount_minor: 1000000}
+    - {line: "Less unrealised FX gain on cash (shown below)", amount_minor: -387500}
+    - {line: "Increase in trade debtors (261,750.00 − 45,800.00)", amount_minor: -21595000}
+    - {line: "Increase in contract asset - retentions", amount_minor: -2500000}
+    - {line: "Increase in contract asset", amount_minor: -6400000}
+    - {line: "Decrease in employee loans", amount_minor: 15000}
+    - {line: "Decrease in prepayments", amount_minor: 150000}
+    - {line: "Decrease in deposits and other receivables", amount_minor: 240000}
+    - {line: "Increase in trade creditors (915,006.45 − 38,370.00)", amount_minor: 87663645}
+    - {line: "Increase in accruals", amount_minor: 320000}
+    - {line: "Increase in payroll liabilities (3,832.18 + 1,516.58)", amount_minor: 534876}
+    - {line: "Net cash from operating activities", amount_minor: 79409713}
+    - {line: "Investing activities", amount_minor: 0}
+    - {line: "Financing activities", amount_minor: 0}
+    - {line: "Net increase in cash before FX", amount_minor: 79409713}
+    - {line: "Effect of exchange rate changes on cash", amount_minor: 387500}
+    - {line: "Net increase in cash", amount_minor: 79797213}
+    - {line: "Cash at 1 Oct 2026 (1,250,000.00 + 215,000.00)", amount_minor: 146500000}
+    - {line: "Cash at 31 Oct 2026", amount_minor: 226297213}
+  figures:
+    - {figure: "Close attempt 1", value: "Blocked by CC6 and CC8", minor: null}
+    - {figure: "Close attempt 2", value: "Passed; period Closed", minor: null}
+    - {figure: "Closing TB total Dr = Cr", value: "£4,287,854.66", minor: 428785466}
+    - {figure: "Revenue", value: "£1,256,800.00", minor: 125680000}
+    - {figure: "Gross profit", value: "£225,099.10", minor: 22509910}
+    - {figure: "Operating profit", value: "£196,167.47", minor: 19616747}
+    - {figure: "Profit for the period", value: "£203,686.92", minor: 20368692}
+    - {figure: "Total assets", value: "£3,097,222.13", minor: 309722213}
+    - {figure: "Net assets = total equity", value: "£2,173,666.92", minor: 217366692}
+    - {figure: "Cash at 31 Oct", value: "£2,262,972.13", minor: 226297213}
+    - {figure: "Net increase in cash", value: "£797,972.13", minor: 79797213}

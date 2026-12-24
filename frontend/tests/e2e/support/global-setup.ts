@@ -26,6 +26,20 @@ export default async function globalSetup(_config: FullConfig) {
   const done = /Seed complete: demo date (\d{4}-\d{2}-\d{2}), seed version (\S+)\.\s*$/m.exec(seedOutput)
   if (!done) throw new Error(`The seed did not report completion:\n${seedOutput}`)
 
+  // The Day 2 bar journey reads its expected figures from the frozen bar at run time. PyYAML (backend\.venv)
+  // converts the YAML to JSON in the run folder; the bar file itself is only read, never written.
+  const barYaml = path.join(REPO_ROOT, 'docs', 'financial-rules', 'bar', 'scenario-day2-materials-journal.yaml')
+  execFileSync(
+    python,
+    [
+      '-c',
+      'import json, sys, yaml; data = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(data))',
+      barYaml,
+      path.join(dir, 'bar.json'),
+    ],
+    { cwd: backend, env, encoding: 'utf8' },
+  )
+
   // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
   const browser = await chromium.launch({ channel: 'msedge' })
   const edgeVersion = browser.version()
@@ -62,8 +76,14 @@ export default async function globalSetup(_config: FullConfig) {
     try {
       const files = readdirSync(axeDir).sort()
       if (files.length > 0) {
-        const results = files.map((file) => JSON.parse(readFileSync(path.join(axeDir, file), 'utf8')) as unknown)
-        writeFileSync(path.join(EVIDENCE_DIR, 'axe-results.json'), `${JSON.stringify(results, null, 2)}\n`)
+        const results = files.map(
+          (file) => JSON.parse(readFileSync(path.join(axeDir, file), 'utf8')) as { blocking_violations?: unknown[] },
+        )
+        const blocking = results.reduce((sum, result) => sum + (result.blocking_violations?.length ?? 0), 0)
+        writeFileSync(
+          path.join(EVIDENCE_DIR, 'axe-results.json'),
+          `${JSON.stringify({ scans: results.length, blocking_violations: blocking, results }, null, 2)}\n`,
+        )
       }
     } catch {
       // No axe tests ran in this invocation.

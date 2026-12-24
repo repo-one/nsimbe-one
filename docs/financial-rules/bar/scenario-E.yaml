@@ -1,0 +1,119 @@
+bar_version: v2
+scenario_id: E
+title: "FX revaluation"
+source_md: scenario-E.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 5", "Day 9 (via H)", "Day 10"]
+tax: {vat: out_of_scope, cis: out_of_scope}
+inputs:
+  entity: {code: MCUK, functional_currency: GBP}
+  revaluation_date: "2026-10-31"
+  period: "FY2026/27 P01"
+  closing_rate: "0.8725"
+  scope: "MCUK only. MIEG and MPME revaluations are not part of the bar. MCUK holds no USD or AED balances."
+  journal_status_on_generation: Proposed
+  journal_status_note: "requires approval before posting; approval and posting happen in scenario H"
+  open_foreign_currency_monetary_balances:
+    - item: E1
+      account: "1020"
+      account_name: "Bank - EUR account"
+      counterparty: BA-UK-EUR-01
+      eur_balance_minor: 75000000
+      eur_balance_side: Dr
+      gbp_carrying_minor: 65050000
+      gbp_carrying_side: Dr
+      how_arose: "EUR 250,000.00 opening at Sep closing rate 0.8600 = GBP 215,000.00, plus EUR 500,000.00 receipt on 2026-10-28 at 0.8710 = GBP 435,500.00 (EUR 2m contract)"
+      components:
+        - {description: "opening at Sep closing rate", eur_minor: 25000000, rate: "0.8600", gbp_minor: 21500000}
+        - {description: "receipt 2026-10-28", eur_minor: 50000000, rate: "0.8710", gbp_minor: 43550000}
+    - item: E2
+      account: "1100"
+      account_name: "Trade debtors"
+      counterparty: "Noordzee Energie B.V., INV-UK-1201 (EUR 2m contract milestone 1)"
+      eur_balance_minor: 30000000
+      eur_balance_side: Dr
+      gbp_carrying_minor: 25980000
+      gbp_carrying_side: Dr
+      how_arose: "EUR 800,000.00 invoiced 2026-10-15 at 0.8660 less EUR 500,000.00 cleared at 0.8660"
+    - item: E3
+      account: "2100"
+      account_name: "Trade creditors"
+      counterparty: "Bayern Fertigteile GmbH, invoice BF-2026-3317 dated 2026-10-20 (precast units, project LCT), due 2026-11-19"
+      eur_balance_minor: 4012200
+      eur_balance_side: Cr
+      gbp_carrying_minor: 3482590
+      gbp_carrying_side: Cr
+      how_arose: "EUR 40,122.00 at 0.8680, carrying amount GBP 34,825.90"
+      invoice_date_rate: "0.8680"
+  excluded: "Unbilled EUR 1,200,000.00 of the EUR 2m contract (see scenario-day5-eur-2m-contract.md); prepayments and plant (GBP, non-monetary)."
+expected:
+  journals:
+    - id: E-J1
+      gl_date: "2026-10-31"
+      status: Proposed
+      description: "October 2026 FX revaluation"
+      lines:
+        - line: 1
+          account: "1020"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 0
+          rate: "0.8725"
+          functional_amount_minor: 387500
+          dimensions: {source_item: "E1 BA-UK-EUR-01"}
+        - line: 2
+          account: "7200"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 387500
+          rate: "1.0000"
+          functional_amount_minor: 387500
+          dimensions: {source_item: E1}
+        - line: 3
+          account: "1100"
+          side: Dr
+          txn_currency: EUR
+          txn_amount_minor: 0
+          rate: "0.8725"
+          functional_amount_minor: 195000
+          dimensions: {source_item: E2, customer: CUS-NL-NOORD, invoice: INV-UK-1201}
+        - line: 4
+          account: "7200"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 195000
+          rate: "1.0000"
+          functional_amount_minor: 195000
+          dimensions: {source_item: E2}
+        - line: 5
+          account: "7200"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 18055
+          rate: "1.0000"
+          functional_amount_minor: 18055
+          dimensions: {source_item: E3}
+        - line: 6
+          account: "2100"
+          side: Cr
+          txn_currency: EUR
+          txn_amount_minor: 0
+          rate: "0.8725"
+          functional_amount_minor: 18055
+          dimensions: {source_item: E3, supplier: SUP-DE-BAYRN, invoice: BF-2026-3317}
+      totals: {dr_functional_minor: 600555, cr_functional_minor: 600555}
+  figures:
+    e1_revalued_minor: 65437500
+    e1_unrealised_fx_minor: 387500
+    e2_revalued_minor: 26175000
+    e2_unrealised_fx_minor: 195000
+    e3_revalued_minor: 3500645
+    e3_unrealised_fx_minor: -18055
+    net_unrealised_fx_7200_minor: 564445
+    journal_total_dr_eq_cr_minor: 600555
+    journal_status: Proposed
+    items_revalued: 3

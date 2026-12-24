@@ -1,12 +1,23 @@
 """Minimal fixture data for the API tests, built through the models (independent of the seed)."""
 
+import shutil
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from pathlib import Path
 
+import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.database.session import SessionLocal, create_db_engine, get_db
+from app.demo_data import access, companies, currencies, gl_access, gl_reference
+from app.demo_data import periods as period_data
+from app.demo_data.seed import ALEMBIC_INI
+from app.main import create_app
 from app.models import (
     Company,
     CostCentre,
@@ -278,3 +289,146 @@ def login_as(client: TestClient, username: str, password: str = PASSWORD):
     response = client.post(LOGIN_URL, json={"username": username, "password": password})
     assert response.status_code == 200, response.text
     return response
+
+
+# --- General ledger world (Day 2) ---------------------------------------------------------
+# A migrated database with the real chart of accounts, projects, roles and Day 2 grants, plus
+# named users. Built once per test module and copied per test.
+
+GL_USERS: dict[str, list[tuple[str, str | None]]] = {
+    "hannah.doyle": [("PROJECT_ACCOUNTANT", "MCUK")],
+    "richard.ashworth": [("FC", "MCUK")],
+    "second.fc": [("FC", "MCUK")],
+    "james.holloway": [("FM", "MCUK")],
+    "mieg.fc": [("FC", "MIEG")],
+    "mieg.pa": [("PROJECT_ACCOUNTANT", "MIEG")],
+    # FC in MIEG but only a Project Accountant in MCUK: the union holds approve, MCUK does not.
+    "split.user": [("FC", "MIEG"), ("PROJECT_ACCOUNTANT", "MCUK")],
+    "group.fd": [("GROUP_FD", None)],
+    "the.auditor": [("AUDITOR", None)],
+    "an.employee": [("EMPLOYEE", "MCUK")],
+    "sys.admin": [("SYS_ADMIN", None)],
+}
+
+
+@dataclass
+class GlEnv:
+    engine: object
+    app: object
+    company_ids: dict[str, int]
+    user_ids: dict[str, int]
+    clients: list = field(default_factory=list)
+
+    def client(self, username: str | None = None) -> TestClient:
+        """A separate TestClient (own cookie jar), signed in as `username` unless None."""
+        test_client = TestClient(self.app)
+        self.clients.append(test_client)
+        if username is not None:
+            response = test_client.post(
+                LOGIN_URL, json={"username": username, "password": PASSWORD}
+            )
+            assert response.status_code == 200, response.text
+        return test_client
+
+    def session(self) -> Session:
+        return SessionLocal(bind=self.engine)
+
+    def set_period_status(self, company: str, name: str, status: str) -> None:
+        with self.session() as db:
+            period = db.scalars(
+                select(FinancialPeriod).where(
+                    FinancialPeriod.company_id == self.company_ids[company],
+                    FinancialPeriod.name == name,
+                )
+            ).one()
+            period.status = status
+            db.commit()
+
+    def close(self) -> None:
+        for test_client in self.clients:
+            test_client.close()
+
+
+@pytest.fixture(scope="module")
+def gl_template(tmp_path_factory) -> Path:
+    path = tmp_path_factory.mktemp("gl_api") / "template.sqlite3"
+    url = f"sqlite:///{path.as_posix()}"
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    command.upgrade(config, "head")
+    engine = create_db_engine(url)
+    with Session(bind=engine) as db:
+        currencies.insert_currencies(db)
+        companies.insert_companies(db)
+        companies.insert_departments(db)
+        access.insert_access(db)
+        gl_access.insert_gl_access(db)
+        db.add_all(
+            [
+                SystemSetting(key="demo.date", value=DEMO_DATE.isoformat()),
+                SystemSetting(key="seed.version", value="test-gl-api"),
+            ]
+        )
+        period_data.insert_periods(db, DEMO_DATE)
+        gl_reference.insert_chart_of_accounts(db)
+        gl_reference.insert_projects(db)
+        company_ids = dict(db.execute(select(Company.code, Company.id)).all())
+        role_ids = dict(db.execute(select(Role.code, Role.id)).all())
+        department_id = db.scalars(select(Department.id)).first()
+        for company_code in ("MCUK", "MIEG"):
+            db.add(
+                CostCentre(
+                    code=f"CC-{company_code}",
+                    name=f"Cost centre {company_code}",
+                    company_id=company_ids[company_code],
+                    department_id=department_id,
+                )
+            )
+        start = today() - timedelta(days=400)
+        for username, assignments in GL_USERS.items():
+            user = User(
+                username=username,
+                email=f"{username}@marrenby-construction.example",
+                full_name=username.replace(".", " ").title(),
+                job_title="Test user",
+                home_company_id=company_ids["MCUK"],
+                department_id=department_id,
+                password_hash=_PASSWORD_HASH,
+            )
+            db.add(user)
+            db.flush()
+            for role_code, company_code in assignments:
+                db.add(
+                    UserRole(
+                        user_id=user.id,
+                        role_id=role_ids[role_code],
+                        company_id=company_ids[company_code] if company_code else None,
+                        valid_from=start,
+                    )
+                )
+        db.commit()
+    engine.dispose()
+    return path
+
+
+@pytest.fixture
+def gl_env(gl_template, tmp_path):
+    path = Path(shutil.copy(gl_template, tmp_path / "gl.sqlite3"))
+    engine = create_db_engine(f"sqlite:///{path.as_posix()}")
+    application = create_app()
+
+    def _get_test_db():
+        with SessionLocal(bind=engine) as session:
+            yield session
+
+    application.dependency_overrides[get_db] = _get_test_db
+    with Session(bind=engine) as db:
+        env = GlEnv(
+            engine=engine,
+            app=application,
+            company_ids=dict(db.execute(select(Company.code, Company.id)).all()),
+            user_ids=dict(db.execute(select(User.username, User.id)).all()),
+        )
+    yield env
+    env.close()
+    engine.dispose()

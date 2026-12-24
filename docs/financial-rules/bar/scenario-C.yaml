@@ -1,0 +1,112 @@
+bar_version: v2
+scenario_id: C
+title: "Customer retention"
+source_md: scenario-C.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 3", "Day 6", "Day 10"]
+tax: {vat: out_of_scope}
+inputs:
+  entity: {code: MCUK, functional_currency: GBP}
+  customer: {name: "Thameside Developments Ltd", code: CUS-UK-THAMES}
+  project: {code: TIU, name: "Thames Infrastructure Upgrade", contract: CT-UK-2025-004}
+  invoice:
+    id: INV-UK-1195
+    description: "interim application 7"
+    gl_date: "2026-10-09"
+    gross_value_minor: 50000000
+  retention:
+    rate_pct: "5"
+    basis: "gross invoice value, calculated per invoice, rounded HALF_UP to the penny"
+  payment_terms: {description: "30 days net on the amount due", due_date: "2026-11-08"}
+  receipt:
+    date: "2026-10-30"
+    amount_minor: 47500000
+    account: "1010"
+    bank_line: BT-1009
+    customer_reference: "THAMESIDE PROPERTY APP 7"
+    note: "does not quote INV-UK-1195; see scenario D"
+  retention_release_1:
+    trigger: "50% of retention held on the date the practical completion certificate is issued"
+    share_pct: "50"
+    certificate: PC-TIU-001
+    certificate_date: "2026-11-20"
+    release_invoice: INV-UK-1240
+    release_invoice_date: "2026-11-20"
+    received_date: "2026-12-18"
+  retention_release_2:
+    trigger: "Remaining 50% on the date the certificate of making good defects is issued at the end of the 12-month defects period"
+    share_pct: "50"
+    certificate: MGD-TIU-001
+    certificate_date: "2027-11-22"
+    release_invoice: INV-UK-1452
+    release_invoice_date: "2027-11-22"
+    received_date: "2027-12-20"
+  revenue_recognition: "Illustrative: revenue recognised at the gross application value when invoiced. Not a full IFRS 15 implementation."
+  retention_accounting: "Retention is a receivable held in 1110, separate from trade debtors 1100. On release it is reclassified to 1100 and then collected."
+expected:
+  journals:
+    - id: C-J1
+      gl_date: "2026-10-09"
+      status: Posted
+      description: "Invoice INV-UK-1195"
+      lines:
+        - {line: 1, account: "1100", side: Dr, txn_currency: GBP, txn_amount_minor: 47500000, rate: "1.0000", functional_amount_minor: 47500000, dimensions: {customer: CUS-UK-THAMES}}
+        - {line: 2, account: "1110", side: Dr, txn_currency: GBP, txn_amount_minor: 2500000, rate: "1.0000", functional_amount_minor: 2500000, dimensions: {customer: CUS-UK-THAMES, project: TIU}}
+        - {line: 3, account: "4000", side: Cr, txn_currency: GBP, txn_amount_minor: 50000000, rate: "1.0000", functional_amount_minor: 50000000, dimensions: {project: TIU}}
+      totals: {dr_functional_minor: 50000000, cr_functional_minor: 50000000}
+    - id: C-J2
+      gl_date: "2026-10-30"
+      status: Posted
+      description: "Receipt"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 47500000, rate: "1.0000", functional_amount_minor: 47500000, dimensions: {bank_ref: BT-1009}}
+        - {line: 2, account: "1100", side: Cr, txn_currency: GBP, txn_amount_minor: 47500000, rate: "1.0000", functional_amount_minor: 47500000, dimensions: {customer: CUS-UK-THAMES, invoice: INV-UK-1195}}
+      totals: {dr_functional_minor: 47500000, cr_functional_minor: 47500000}
+    - id: C-J3
+      gl_date: "2026-11-20"
+      status: Posted
+      description: "Release 1 (INV-UK-1240)"
+      lines:
+        - {line: 1, account: "1100", side: Dr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES}}
+        - {line: 2, account: "1110", side: Cr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES, project: TIU}}
+      totals: {dr_functional_minor: 1250000, cr_functional_minor: 1250000}
+    - id: C-J4
+      gl_date: "2026-12-18"
+      status: Posted
+      description: "Release 1 receipt"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {}}
+        - {line: 2, account: "1100", side: Cr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES, invoice: INV-UK-1240}}
+      totals: {dr_functional_minor: 1250000, cr_functional_minor: 1250000}
+    - id: C-J5
+      gl_date: "2027-11-22"
+      status: Posted
+      description: "Release 2 (INV-UK-1452)"
+      lines:
+        - {line: 1, account: "1100", side: Dr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES}}
+        - {line: 2, account: "1110", side: Cr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES, project: TIU}}
+      totals: {dr_functional_minor: 1250000, cr_functional_minor: 1250000}
+    - id: C-J6
+      gl_date: "2027-12-20"
+      status: Posted
+      description: "Release 2 receipt"
+      lines:
+        - {line: 1, account: "1010", side: Dr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {}}
+        - {line: 2, account: "1100", side: Cr, txn_currency: GBP, txn_amount_minor: 1250000, rate: "1.0000", functional_amount_minor: 1250000, dimensions: {customer: CUS-UK-THAMES, invoice: INV-UK-1452}}
+      totals: {dr_functional_minor: 1250000, cr_functional_minor: 1250000}
+  figures:
+    amount_invoiced_gross_minor: 50000000
+    retention_5pct_minor: 2500000
+    amount_due_inv_uk_1195_minor: 47500000
+    receipt_2026_10_30_minor: 47500000
+    trade_debtor_inv_uk_1195_after_receipt_minor: 0
+    retention_held_2026_10_31_minor: 2500000
+    release_1_2026_11_20_minor: 1250000
+    retention_held_after_release_1_minor: 1250000
+    release_2_2027_11_22_minor: 1250000
+    retention_held_after_release_2_minor: 0
+    total_cash_received_for_invoice_minor: 50000000

@@ -1,14 +1,32 @@
 import { expect, test } from '@playwright/test'
+import { DESTINATION_GROUPS } from '../../src/app/navigation'
 import { USERS, apiLogin, openNavigation, settled } from './support/helpers'
 
-test('the 12 not-built destinations are not links and say "Not built yet"', async ({ page }) => {
+/**
+ * The live and not-built destinations come from the navigation definition itself (B-P5-2), so the next
+ * destination to go live does not break this test. The honest counts are pinned as well: after Day 2 the
+ * General Ledger is live, which makes 3 live destinations and 11 not built, 14 in all (PART 7.4).
+ */
+const destinations = DESTINATION_GROUPS.flatMap((group) => group.destinations)
+const live = destinations.filter((destination) => destination.live)
+const notBuilt = destinations.filter((destination) => !destination.live)
+
+test('the navigation definition is the 14 destinations: 3 live (Day 2), 11 not built', () => {
+  expect(destinations).toHaveLength(14)
+  expect(live.map((destination) => destination.label)).toEqual(['Finance Home', 'General Ledger', 'Administration'])
+  expect(notBuilt).toHaveLength(11)
+})
+
+test('every not-built destination is not a link and says "Not built yet"; every live one is a link', async ({ page }) => {
   await apiLogin(page, USERS.groupFd)
   await page.goto('/?entity=GROUP')
   await settled(page)
   const nav = await openNavigation(page)
 
   const disabled = nav.locator('[aria-disabled="true"]')
-  await expect(disabled).toHaveCount(12)
+  await expect(disabled).toHaveCount(notBuilt.length)
+  const shown = (await disabled.all()).length
+  expect(shown).toBe(notBuilt.length)
   for (const item of await disabled.all()) {
     await expect(item).toContainText('Not built yet')
     const inert = await item.evaluate(
@@ -16,14 +34,29 @@ test('the 12 not-built destinations are not links and say "Not built yet"', asyn
     )
     expect(inert, `"${(await item.innerText()).split('\n')[0]}" is not focusable or linked`).toBe(true)
   }
+  for (const destination of notBuilt) {
+    await expect(nav.locator('[aria-disabled="true"]').filter({ hasText: destination.label })).toHaveCount(1)
+  }
 
-  // Only the two live destinations are links.
-  await expect(nav.getByRole('link')).toHaveCount(2)
-  await expect(nav.getByRole('link', { name: 'Finance Home', exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Administration', exact: true })).toBeVisible()
+  // Only the live destinations are links.
+  await expect(nav.getByRole('link')).toHaveCount(live.length)
+  for (const destination of live) {
+    await expect(nav.getByRole('link', { name: destination.label, exact: true })).toBeVisible()
+  }
 
   // Clicking a not-built item goes nowhere.
   const before = page.url()
   await disabled.first().click({ force: true })
   expect(page.url()).toBe(before)
+})
+
+test('General Ledger is live: its link opens the journals list and keeps the entity', async ({ page }) => {
+  await apiLogin(page, USERS.groupFd)
+  await page.goto('/?entity=GROUP')
+  await settled(page)
+  const nav = await openNavigation(page)
+  await nav.getByRole('link', { name: 'General Ledger', exact: true }).click()
+  await expect(page).toHaveURL(/\/gl\/journals/)
+  await expect(page).toHaveURL(/entity=GROUP/)
+  await expect(page.getByRole('heading', { level: 1, name: 'General Ledger' })).toBeVisible()
 })

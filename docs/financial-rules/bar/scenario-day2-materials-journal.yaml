@@ -1,0 +1,84 @@
+bar_version: v2
+scenario_id: day2-materials-journal
+title: "Day 2 - 100,000 GBP materials journal and unbalanced-journal rejection"
+source_md: scenario-day2-materials-journal.md
+conventions: CONVENTIONS.md
+entity: MCUK
+functional_currency: GBP
+rounding_rule: HALF_UP
+rate_convention: functional_per_1_transaction_unit
+bar_items: ["Day 2"]
+tax: {vat: out_of_scope}
+inputs:
+  entity: {code: MCUK, functional_currency: GBP}
+  journal:
+    id: MJ-UK-2026-11-0001
+    type: "manual journal, type Accrual"
+    gl_date: "2026-11-10"
+    period: "FY2026/27 P02, November 2026: open"
+    gl_date_note: "Deliberately outside October so it does not alter scenario H."
+    description: "Accrue structural steel delivered to Birmingham Transport Hub under GRN-UK-2026-0877; supplier invoice not yet received"
+    project: BTH
+    amount_minor: 10000000
+    preparer_approver: "Different users (approver differs from preparer)"
+  starting_ledger: "Empty ledger for MCUK (the trial balance below is the TB of this journal alone)"
+  rejection_case: {journal: MJ-UK-2026-11-0002, description: "same lines except the credit line is 99,999.00 GBP", credit_line_minor: 9999900}
+expected:
+  journals:
+    - id: MJ-UK-2026-11-0001
+      gl_date: "2026-11-10"
+      status: Posted
+      description: "Accrue structural steel delivered to Birmingham Transport Hub under GRN-UK-2026-0877; supplier invoice not yet received"
+      lines:
+        - line: 1
+          account: "5100"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 10000000
+          rate: "1.0000"
+          functional_amount_minor: 10000000
+          dimensions: {project: BTH, grn: GRN-UK-2026-0877}
+        - line: 2
+          account: "2160"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 10000000
+          rate: "1.0000"
+          functional_amount_minor: 10000000
+          dimensions: {grn: GRN-UK-2026-0877}
+      totals: {dr_functional_minor: 10000000, cr_functional_minor: 10000000}
+    - id: MJ-UK-2026-11-0002
+      gl_date: "2026-11-10"
+      status: Rejected
+      description: "Rejected (never posted): same lines as MJ-UK-2026-11-0001 except the credit line is 99,999.00 GBP"
+      lines:
+        - line: 1
+          account: "5100"
+          side: Dr
+          txn_currency: GBP
+          txn_amount_minor: 10000000
+          rate: "1.0000"
+          functional_amount_minor: 10000000
+          dimensions: {}
+        - line: 2
+          account: "2160"
+          side: Cr
+          txn_currency: GBP
+          txn_amount_minor: 9999900
+          rate: "1.0000"
+          functional_amount_minor: 9999900
+          dimensions: {}
+      totals: {dr_functional_minor: 10000000, cr_functional_minor: 9999900}
+  trial_balance:
+    - {account: "5100", dr_minor: 10000000, cr_minor: 0}
+    - {account: "2160", dr_minor: 0, cr_minor: 10000000}
+  figures:
+    mj_0001_total_debits_minor: 10000000
+    mj_0001_total_credits_minor: 10000000
+    mj_0001_final_status: Posted
+    tb_5100_dr_minor: 10000000
+    tb_2160_cr_minor: 10000000
+    tb_totals_dr_eq_cr_minor: 10000000
+    mj_0002_validation: "Rejected: unbalanced"
+    mj_0002_imbalance_dr_minus_cr_minor: 100
+    mj_0002_ledger_impact_minor: 0

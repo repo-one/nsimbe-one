@@ -34,6 +34,11 @@ PERIODS = "Financial period consistency"
 HIERARCHY = "Department hierarchy"
 COUNTS = "Record counts against plan"
 SETTINGS = "System settings and synthetic labelling"
+CHART = "Chart of accounts"
+PROJECTS = "Projects"
+GRANTS = "Permission grants"
+ONE_ROLE = "One role per user"
+GL_EMPTY = "General ledger starts empty"
 
 APPLICABLE_CHECKS = (
     ENTITY_RELATIONSHIPS,
@@ -46,6 +51,11 @@ APPLICABLE_CHECKS = (
     HIERARCHY,
     COUNTS,
     SETTINGS,
+    CHART,
+    PROJECTS,
+    GRANTS,
+    ONE_ROLE,
+    GL_EMPTY,
 )
 
 
@@ -118,7 +128,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "10 PASS, 0 FAIL, 5 NOT APPLICABLE"
+    assert report.summary == "15 PASS, 0 FAIL, 5 NOT APPLICABLE"
 
 
 def test_checks_without_day_one_data_are_not_applicable_never_pass(seeded):
@@ -133,11 +143,12 @@ def test_checks_without_day_one_data_are_not_applicable_never_pass(seeded):
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
-        assert reason.startswith("no ") and " exist before Day " in reason
+        assert reason.startswith("no ")
+        assert " exist before Day " in reason or name == "Journal balancing"
         assert not_applicable[name].checked == 0
     text_report = report.to_text()
     assert "NOT APPLICABLE" in text_report
-    assert "no journal records exist before Day 2" in text_report
+    assert "no journal records exist at seed time" in text_report
 
 
 def test_report_renders_failure_details(seeded, corrupt):
@@ -280,9 +291,36 @@ def test_period_check_fails_for_overlapping_periods(seeded, corrupt):
     assert_fails(seeded, PERIODS, "MIEG", "gap or overlap")
 
 
-def test_period_check_fails_when_period_one_is_not_in_the_start_month(seeded, corrupt):
+def test_period_check_fails_when_the_company_start_month_is_not_october(seeded, corrupt):
     corrupt("UPDATE companies SET fiscal_year_start_month = 1 WHERE id = 1")
-    assert_fails(seeded, PERIODS, "MCUK Oct 2026: dates 2026-10-01..2026-10-31 not one month")
+    assert_fails(seeded, PERIODS, "MCUK: fiscal_year_start_month is 1, the bar requires 10")
+
+
+def test_period_check_fails_on_a_consistent_rewrite_to_a_january_year(seeded, corrupt):
+    """B-P2-5: company and periods rewritten together to a calendar year must not pass."""
+    from app.demo_data.periods import MONTH_ABBREVIATIONS, month_bounds
+
+    statements = ["UPDATE companies SET fiscal_year_start_month = 1 WHERE id = 1"]
+    for fiscal_year in (2025, 2026, 2027):
+        for number in range(1, 13):
+            start, end = month_bounds(fiscal_year, number, 1)
+            name = f"{MONTH_ABBREVIATIONS[start.month - 1]} {start.year}"
+            statements.append(
+                f"UPDATE financial_periods SET start_date = '{start}', end_date = '{end}', "
+                f"name = '{name}' WHERE company_id = 1 AND fiscal_year = {fiscal_year} "
+                f"AND period_number = {number}"
+            )
+    corrupt(*statements)
+    assert_fails(seeded, PERIODS, "fiscal_year_start_month is 1", "not one month")
+
+
+def test_period_check_fails_when_the_name_does_not_match_the_month(seeded, corrupt):
+    """B-P2-4: a wrong label with correct dates must not pass."""
+    corrupt(
+        "UPDATE financial_periods SET name = 'Nov 2026' "
+        "WHERE company_id = 2 AND fiscal_year = 2026 AND period_number = 1"
+    )
+    assert_fails(seeded, PERIODS, "MIEG Nov 2026: name does not match its month, expected Oct 2026")
 
 
 def test_period_check_fails_for_wrong_status(seeded, corrupt):
@@ -372,3 +410,250 @@ def test_corrupting_one_area_does_not_fail_unrelated_checks(seeded, corrupt):
     report = run_data_quality(seeded)
     failing = {r.name for r in report.results if r.status == FAIL}
     assert failing == {CURRENCIES}
+
+
+# ---------------------------------------------------------------------------------------------
+# Day 2 checks: chart of accounts, projects, permission grants, one role per user, empty ledger.
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("statement", "fragment"),
+    [
+        ("UPDATE chart_of_accounts SET name = 'Bank' WHERE code = '1010'", "account 1010: name is"),
+        (
+            "UPDATE chart_of_accounts SET account_type = 'expense' WHERE code = '5100'",
+            "account 5100: account_type is 'expense'",
+        ),
+        (
+            "UPDATE chart_of_accounts SET normal_side = 'Cr' WHERE code = '1010'",
+            "account 1010: normal_side is 'Cr', expected 'Dr'",
+        ),
+        (
+            "UPDATE chart_of_accounts SET is_contra = 0 WHERE code = '1510'",
+            "account 1510: is_contra is False, expected True",
+        ),
+        (
+            "UPDATE chart_of_accounts SET is_contra = 1 WHERE code = '1010'",
+            "account 1010: is_contra is True",
+        ),
+        (
+            "UPDATE chart_of_accounts SET control_type = NULL WHERE code = '1100'",
+            "account 1100: control_type is None, expected 'customer'",
+        ),
+        (
+            "UPDATE chart_of_accounts SET control_type = 'customer' WHERE code = '2100'",
+            "account 2100: control_type is 'customer', expected 'supplier'",
+        ),
+        (
+            "UPDATE chart_of_accounts SET is_active = 0 WHERE code = '4000'",
+            "account 4000: is_active is False, expected True",
+        ),
+        (
+            "UPDATE chart_of_accounts SET description = 'tampered' WHERE code = '1100'",
+            "account 1100: description is 'tampered'",
+        ),
+        (
+            "UPDATE chart_of_accounts SET code = '1011' WHERE code = '1010'",
+            "account 1010 is missing",
+        ),
+        ("DELETE FROM chart_of_accounts WHERE code = '7200'", "account 7200 is missing"),
+        (
+            "INSERT INTO chart_of_accounts (code, name, account_type, normal_side, is_contra, "
+            "is_active) VALUES ('9999', 'Extra', 'expense', 'Dr', 0, 1)",
+            "account 9999 is not in the bar chart of accounts",
+        ),
+    ],
+)
+def test_chart_of_accounts_check_fails_on_any_deviation(seeded, corrupt, statement, fragment):
+    corrupt(statement)
+    assert_fails(seeded, CHART, fragment)
+
+
+@pytest.mark.parametrize(
+    ("statement", "fragment"),
+    [
+        (
+            "UPDATE projects SET company_id = 2 WHERE code = 'LCT'",
+            "project LCT: company is 'MIEG', expected 'MCUK'",
+        ),
+        (
+            "UPDATE projects SET currency_code = 'EUR' WHERE code = 'BTH'",
+            "project BTH: currency_code is 'EUR', expected 'GBP'",
+        ),
+        (
+            "UPDATE projects SET currency_code = 'GBP' WHERE code = 'CBE'",
+            "project CBE: currency_code is 'GBP', expected None",
+        ),
+        ("UPDATE projects SET name = 'Other' WHERE code = 'MRD'", "project MRD: name is 'Other'"),
+        (
+            "UPDATE projects SET location = 'Leeds' WHERE code = 'MRD'",
+            "project MRD: location is 'Leeds'",
+        ),
+        (
+            "UPDATE projects SET project_type = 'Energy' WHERE code = 'MRD'",
+            "project MRD: project_type is 'Energy'",
+        ),
+        (
+            "UPDATE projects SET status = 'completed' WHERE code = 'RIC'",
+            "project RIC: status is 'completed', expected 'active'",
+        ),
+        ("DELETE FROM projects WHERE code = 'ADA'", "project ADA is missing"),
+        (
+            "INSERT INTO projects (code, name, company_id, location, project_type, status) "
+            "VALUES ('ZZZ', 'Extra project', 1, 'Leeds', 'Commercial', 'active')",
+            "project ZZZ is not a bar project",
+        ),
+    ],
+)
+def test_projects_check_fails_on_any_deviation(seeded, corrupt, statement, fragment):
+    corrupt(statement)
+    assert_fails(seeded, PROJECTS, fragment)
+
+
+def _role_id(code: str) -> str:
+    return f"(SELECT id FROM roles WHERE code = '{code}')"
+
+
+def _permission_id(code: str) -> str:
+    return f"(SELECT id FROM permissions WHERE code = '{code}')"
+
+
+@pytest.mark.parametrize(
+    ("statements", "fragment"),
+    [
+        (  # a Day 2 grant moved to another role: the total count is unchanged
+            (
+                f"UPDATE role_permissions SET role_id = {_role_id('EMPLOYEE')} "
+                f"WHERE role_id = {_role_id('FM')} "
+                f"AND permission_id = {_permission_id('gl.journals.post')}",
+            ),
+            "role FM: missing grants ['gl.journals.post']",
+        ),
+        (  # AUDITOR gains a write permission
+            (
+                f"INSERT INTO role_permissions VALUES ({_role_id('AUDITOR')}, "
+                f"{_permission_id('gl.journals.approve')})",
+            ),
+            "role AUDITOR: missing grants [], unexpected grants ['gl.journals.approve']",
+        ),
+        (  # a Day 1 grant swapped for another Day 1 grant: count unchanged
+            (
+                f"UPDATE role_permissions SET permission_id = {_permission_id('users.read')} "
+                f"WHERE role_id = {_role_id('EMPLOYEE')} "
+                f"AND permission_id = {_permission_id('currencies.read')}",
+            ),
+            "role EMPLOYEE: missing grants ['currencies.read'], unexpected grants ['users.read']",
+        ),
+        (
+            ("UPDATE roles SET allows_group_scope = 1 WHERE code = 'FM'",),
+            "role FM: allows_group_scope is True, expected False",
+        ),
+        (
+            ("UPDATE roles SET allows_group_scope = 0 WHERE code = 'AUDITOR'",),
+            "role AUDITOR: allows_group_scope is False, expected True",
+        ),
+        (
+            ("UPDATE permissions SET module = 'projects' WHERE code = 'gl.ledger.read'",),
+            "permission gl.ledger.read: module is 'projects'",
+        ),
+        (
+            (
+                "INSERT INTO permissions (code, module, description) "
+                "VALUES ('gl.journals.delete', 'general_ledger', 'extra')",
+            ),
+            "permission gl.journals.delete is not in the catalogue",
+        ),
+        (
+            (
+                f"DELETE FROM role_permissions "
+                f"WHERE permission_id = {_permission_id('projects.read')}",
+                "DELETE FROM permissions WHERE code = 'projects.read'",
+            ),
+            "permission projects.read is missing",
+        ),
+        (
+            ("UPDATE roles SET code = 'FM2' WHERE code = 'FM'",),
+            "role FM is missing",
+        ),
+    ],
+)
+def test_permission_grants_check_fails_on_any_deviation(seeded, corrupt, statements, fragment):
+    corrupt(*statements)
+    assert_fails(seeded, GRANTS, fragment)
+
+
+def test_a_moved_grant_is_invisible_to_the_count_check_but_not_to_the_grants_check(seeded, corrupt):
+    corrupt(
+        f"UPDATE role_permissions SET role_id = {_role_id('EMPLOYEE')} "
+        f"WHERE role_id = {_role_id('FM')} "
+        f"AND permission_id = {_permission_id('gl.journals.post')}"
+    )
+    assert result_of(seeded, COUNTS).status == PASS
+    assert result_of(seeded, GRANTS).status == FAIL
+
+
+def test_one_role_per_user_fails_for_a_second_assignment(seeded, corrupt):
+    corrupt(
+        "INSERT INTO user_roles (user_id, role_id, company_id, valid_from) "
+        f"SELECT 1, {_role_id('EMPLOYEE')}, 1, '2025-01-01'"
+    )
+    assert_fails(seeded, ONE_ROLE, "holds 2 role assignments, expected exactly 1")
+
+
+def test_one_role_per_user_fails_for_a_user_without_a_role(seeded, corrupt):
+    corrupt("DELETE FROM user_roles WHERE user_id = 5")
+    assert_fails(seeded, ONE_ROLE, "holds 0 role assignments, expected exactly 1")
+
+
+_JOURNAL_HEADER = (
+    "INSERT INTO journal_headers (company_id, journal_type, source, gl_date, period_id, "
+    "description, currency_code, status, total_debit_minor, total_credit_minor, "
+    "prepared_by_user_id, prepared_at, created_at, updated_at) VALUES (1, 'accrual', 'manual', "
+    "'2026-11-10', 1, 'stray', 'GBP', 'draft', 100, 100, 1, '2026-11-10', '2026-11-10', "
+    "'2026-11-10')"
+)
+_JOURNAL_LINE = (
+    "INSERT INTO journal_lines (journal_id, line_number, account_id, side, currency_code, "
+    "transaction_amount_minor, exchange_rate, functional_amount_minor) "
+    "VALUES (1, 1, 1, 'Dr', 'GBP', 100, '1.0000', 100)"
+)
+_LEDGER_ENTRY = (
+    "INSERT INTO ledger_entries (company_id, journal_id, journal_line_id, account_id, period_id, "
+    "gl_date, debit_minor, credit_minor, currency_code, transaction_currency_code, "
+    "transaction_amount_minor, posted_at) VALUES (1, 1, 1, 1, 1, '2026-11-10', 100, 0, 'GBP', "
+    "'GBP', 100, '2026-11-10')"
+)
+_JOURNAL_SEQUENCE = (
+    "INSERT INTO journal_sequences (company_id, series, year, month, last_number) "
+    "VALUES (1, 'MJ', 2026, 11, 1)"
+)
+
+
+@pytest.mark.parametrize(
+    ("statements", "fragments"),
+    [
+        ((_JOURNAL_HEADER,), ("journal_headers holds 1 row(s)",)),
+        (
+            (_JOURNAL_HEADER, _JOURNAL_LINE),
+            ("journal_headers holds 1 row(s)", "journal_lines holds 1 row(s)"),
+        ),
+        (
+            (_JOURNAL_HEADER, _JOURNAL_LINE, _LEDGER_ENTRY),
+            ("ledger_entries holds 1 row(s); the ledger must start empty",),
+        ),
+        ((_JOURNAL_SEQUENCE,), ("journal_sequences holds 1 row(s)",)),
+    ],
+)
+def test_general_ledger_empty_check_fails_when_any_journal_data_exists(
+    seeded, corrupt, statements, fragments
+):
+    corrupt(*statements)
+    assert_fails(seeded, GL_EMPTY, *fragments)
+    assert result_of(seeded, COUNTS).status == FAIL  # the plan counts also see it
+
+
+def test_corrupting_the_chart_fails_only_the_chart_and_count_checks(seeded, corrupt):
+    corrupt("UPDATE chart_of_accounts SET name = 'Changed' WHERE code = '1010'")
+    failing = {r.name for r in run_data_quality(seeded).results if r.status == FAIL}
+    assert failing == {CHART}

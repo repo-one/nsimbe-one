@@ -23,6 +23,15 @@ DAY1_TABLES = {
     "users",
 }
 
+DAY2_TABLES = {
+    "chart_of_accounts",
+    "journal_headers",
+    "journal_lines",
+    "journal_sequences",
+    "ledger_entries",
+    "projects",
+}
+
 
 def _tables(database_url: str) -> set[str]:
     engine = create_db_engine(database_url)
@@ -32,15 +41,15 @@ def _tables(database_url: str) -> set[str]:
         engine.dispose()
 
 
-def test_upgrade_creates_exactly_the_day1_tables(database_url, alembic_config):
+def test_upgrade_creates_exactly_the_day1_and_day2_tables(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
-    assert _tables(database_url) == DAY1_TABLES | {"alembic_version"}
+    assert _tables(database_url) == DAY1_TABLES | DAY2_TABLES | {"alembic_version"}
 
 
-def test_upgrade_records_revision_0001(engine):
+def test_upgrade_records_the_head_revision(engine):
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0001_day1_foundation"
+    assert version == "0002_day2_general_ledger"
 
 
 def test_downgrade_to_base_removes_all_tables(database_url, alembic_config):

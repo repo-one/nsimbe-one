@@ -13,5 +13,17 @@ Only executed tests are reported as passing (PART 14.3). Every stage report quot
 | Browser journeys | Playwright (installed Edge) | `frontend/tests/e2e/` | real backend on a temp DB: login, entity switching, admin, restrictions, logout, keyboard, axe, overflow, screenshots at 1920x1080, 1440x900, 768x1024, 390x844 |
 | Accessibility | axe-core via Playwright | e2e | zero serious/critical violations required; others logged |
 
+Day 2 additions:
+
+| Layer | Tool | Where | Day 2 coverage |
+|---|---|---|---|
+| Ledger engine | Pytest | `backend/tests/test_gl_*.py` | HALF_UP, every validation reason, workflow, SoD, periods, reversal, numbering, audit, triggers, migration 0002 up/down, chart vs CONVENTIONS §8 parsed at run time, bar scenario at engine level from the YAML |
+| GL API | Pytest (TestClient) | `test_api_gl.py`, `test_api_gl_bar.py` | contract, per-company permissions, isolation, SoD, 409/422 codes, rejection commit, bar scenario through the API from the YAML |
+| Seed | Pytest + seed CLI | `test_seed.py`, `test_data_quality.py` | chart, projects, grants exact; ledger empty; reset with posted journals keeps triggers |
+| GL UI | Vitest | `frontend/src/features/gl/*.test.*`, `services/money.test.ts` | string-based money parsing, totals and imbalance text, actions from `allowed_actions`, rejection display, own-currency display |
+| Bar journey | Playwright | `frontend/tests/e2e/` (Day 2 spec) | the bar demo in the real UI on a fresh DB, expected figures read from the YAML |
+
+The full backend suite runs with `pytest -n 6` (pytest-xdist).
+
 Finance stages add calculation tests that load expected values from `docs/financial-rules/bar/*.yaml`
 and never copy figures into test code.
