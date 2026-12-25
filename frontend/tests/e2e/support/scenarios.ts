@@ -1,0 +1,119 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { runDir } from './paths'
+
+/**
+ * The frozen Day 3 bar (scenario-A/B/C.yaml in docs/financial-rules/bar), converted from YAML to JSON by global setup.
+ * Only the parts the journeys read are typed. Nothing here is a literal bar figure or identifier.
+ */
+export interface ScenarioLine {
+  line: number
+  account: string
+  side: 'Dr' | 'Cr'
+  txn_currency: string
+  txn_amount_minor: number
+  rate: string
+  functional_amount_minor: number
+  dimensions: Record<string, string>
+}
+
+export interface ScenarioJournal {
+  id: string
+  gl_date: string
+  status: string
+  description: string
+  lines: ScenarioLine[]
+  totals: { dr_functional_minor: number; cr_functional_minor: number }
+}
+
+export interface ScenarioA {
+  entity: string
+  functional_currency: string
+  inputs: {
+    supplier: { name: string; code: string; currency: string }
+    project: { code: string; name: string }
+    purchase_order: { id: string; date: string; lines: { description: string; quantity_tonnes: number; unit_price_minor: number; unit_price_currency: string; line_total_minor: number }[] }
+    goods_received: { id: string; date: string; quantity_tonnes: number }
+    supplier_invoice: { id: string; date: string; quantity_tonnes: number; unit_price_minor: number; amount_minor: number; currency: string; due_date: string }
+    rate_at_invoice_gl_date: string
+    payment: { id: string; date: string; from_account: string; bank_conversion_rate: string; eur_amount_minor: number }
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: {
+      invoice_amount_eur_minor: number
+      invoice_gbp_at_0_8650_minor: number
+      project_lct_materials_cost_minor: number
+      open_po_commitment_after_invoice_eur_minor: number
+      gbp_paid_at_0_8700_minor: number
+      realised_fx_minor: number
+      supplier_balance_after_payment_minor: number
+    }
+  }
+}
+
+export interface ScenarioB {
+  entity: string
+  inputs: {
+    contractor: { name: string; code: string }
+    assignment: { id: string; start_date: string; end_date: string }
+    rate: { hourly_rate_minor: number; currency: string }
+    timesheet: { id: string; period_start: string; period_end: string; weeks: number; submitted_date: string }
+    hours_submitted: number
+    approval_date: string
+    hours_approved: number
+    hours_disputed: number
+    dispute_reason: string
+    payable_document: { id: string; date: string }
+    payment: { id: string; date: string; from_account: string }
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: {
+      submitted_value_not_posted_minor: number
+      approved_hours_payable_minor: number
+      disputed_value_not_posted_minor: number
+      project_lct_subcontractor_cost_minor: number
+      amount_paid_minor: number
+      contractor_balance_after_payment_minor: number
+    }
+  }
+}
+
+export interface ScenarioC {
+  entity: string
+  inputs: {
+    customer: { name: string; code: string }
+    project: { code: string; name: string; contract: string }
+    invoice: { id: string; description: string; gl_date: string; gross_value_minor: number }
+    retention: { rate_pct: string }
+    payment_terms: { due_date: string }
+    receipt: { date: string; amount_minor: number; customer_reference: string }
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: {
+      amount_invoiced_gross_minor: number
+      retention_5pct_minor: number
+      amount_due_inv_uk_1195_minor: number
+      receipt_2026_10_30_minor: number
+      trade_debtor_inv_uk_1195_after_receipt_minor: number
+      retention_held_2026_10_31_minor: number
+    }
+  }
+}
+
+function load<T>(id: 'A' | 'B' | 'C'): T {
+  return JSON.parse(readFileSync(path.join(runDir(), `bar-${id}.json`), 'utf8')) as T
+}
+
+export const loadScenarioA = () => load<ScenarioA>('A')
+export const loadScenarioB = () => load<ScenarioB>('B')
+export const loadScenarioC = () => load<ScenarioC>('C')
+
+/** The journal with the given bar id ("A-J1"). Throws when the bar has none, so a renamed bar fails loudly. */
+export function journalOf(journals: ScenarioJournal[], id: string): ScenarioJournal {
+  const found = journals.find((journal) => journal.id === id)
+  if (!found) throw new Error(`The bar has no journal ${id}`)
+  return found
+}

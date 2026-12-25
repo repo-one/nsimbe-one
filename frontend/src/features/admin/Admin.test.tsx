@@ -32,7 +32,7 @@ describe('Administration: users', () => {
     renderApp('/admin?entity=MCUK')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Organisation' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/admin/organisation?entity=MCUK')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin/organisation?entity=MCUK'))
   })
 
   it('renders real users, 25 per page, with search and filters', async () => {

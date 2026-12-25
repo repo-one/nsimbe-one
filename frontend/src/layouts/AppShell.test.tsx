@@ -43,7 +43,7 @@ describe('entity selector', () => {
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Entity' }), 'MIEG')
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/?entity=MIEG')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/?entity=MIEG'))
     expect(window.localStorage.getItem('nsimbe.entity')).toBe('MIEG')
     expect(await screen.findByRole('region', { name: 'MIEG entity details' })).toBeInTheDocument()
     expect(server.calls).toContain('GET /companies/2/cost-centres')
@@ -82,7 +82,7 @@ describe('entity selector', () => {
 })
 
 describe('navigation', () => {
-  it('lists all 14 destinations; only Finance Home, General Ledger and Administration are links', async () => {
+  it('lists all 14 destinations; Finance Home, General Ledger, Accounts Payable, Accounts Receivable, Procurement and Administration are links', async () => {
     mockApi(shellRoutes())
     renderApp('/?entity=MCUK')
 
@@ -92,14 +92,11 @@ describe('navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Administration' })).toBeInTheDocument()
 
     const disabled = [
-      'Accounts Payable',
-      'Accounts Receivable',
       'Banking and Reconciliation',
       'FX and Treasury',
       'Project Finance',
       'Payroll',
       'Expenses',
-      'Procurement',
       'Reporting',
       'FP&A',
       'Audit and Controls',
@@ -111,8 +108,8 @@ describe('navigation', () => {
       expect(item).toHaveTextContent('Not built yet')
       expect(item).not.toHaveAttribute('tabindex')
     }
-    expect(within(nav).getAllByText('Not built yet')).toHaveLength(11)
-    expect(within(nav).getAllByRole('link')).toHaveLength(3)
+    expect(within(nav).getAllByText('Not built yet')).toHaveLength(8)
+    expect(within(nav).getAllByRole('link')).toHaveLength(6)
   })
 
   it('has a skip link, one main landmark and one h1', async () => {
@@ -140,7 +137,7 @@ describe('mobile navigation drawer', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     const close = within(dialog).getByRole('button', { name: 'Close menu' })
     expect(close).toHaveFocus()
-    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(11)
+    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(8)
 
     // Shift+Tab from the first control wraps to the last (Sign out); Tab wraps back.
     await user.tab({ shift: true })
@@ -184,7 +181,7 @@ describe('administration organisation page', () => {
     expect(rows[1]).toHaveTextContent('MIEG-FIN-100')
     expect(rows[2]).toHaveTextContent('FCT')
     expect(rows[2]).toHaveTextContent('Finance')
-    expect(screen.getByTestId('live-region')).toHaveTextContent('4 departments loaded')
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('4 departments loaded'))
   })
 
   it('asks only for the selected entity when one is chosen', async () => {

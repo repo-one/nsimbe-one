@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from api_factories import DEMO_DATE, login_as, populate
+from api_factories import DAY3_ROUTES, DEMO_DATE, login_as, populate
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -12,7 +12,10 @@ from app.main import create_app
 from app.models import SystemSetting
 
 API = "/api/v1"
-ME_KEYS = {"user", "roles", "permissions", "has_group_scope", "accessible_company_ids"}
+ME_KEYS = {
+    "user", "roles", "permissions", "has_group_scope", "accessible_company_ids",
+    "permissions_by_company",
+}  # fmt: skip
 CURRENCY_KEYS = {"code", "name", "symbol", "minor_units"}
 PERIOD_KEYS = {
     "id", "company_id", "fiscal_year", "period_number", "name", "start_date", "end_date", "status"
@@ -85,8 +88,9 @@ def test_protected_route_list_covers_the_contract():
         ("GET", f"{API}/ledger"),
         ("GET", f"{API}/trial-balance"),
     }
-    assert len(day1) == 10 and len(day2) == 13
-    assert set(_protected_routes()) == day1 | day2
+    day3 = {(method, f"{API}{path}") for method, path in DAY3_ROUTES}
+    assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75
+    assert set(_protected_routes()) == day1 | day2 | day3
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -106,7 +110,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0002_day2_general_ledger",
+        "migration_revision": "0003_day3_ap_ar_contractors",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",

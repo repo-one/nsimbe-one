@@ -432,3 +432,379 @@ def gl_env(gl_template, tmp_path):
     yield env
     env.close()
     engine.dispose()
+
+
+# --- Day 3 world ------------------------------------------------------------------------
+# The real seed (version day03.1: Day 3 permissions, the bar's synthetic EURGBP rates and master
+# data, the demo actors) in a migrated database, built once per test module and copied per test.
+# Every actor logs in as themselves with SEED_PASSWORD.
+
+SEED_PASSWORD = PASSWORD
+
+DAY3_ROUTES = {
+    ("GET", "/exchange-rates"),
+    ("GET", "/suppliers"),
+    ("GET", "/suppliers/{supplier_id}"),
+    ("POST", "/suppliers"),
+    ("PUT", "/suppliers/{supplier_id}"),
+    ("GET", "/customers"),
+    ("GET", "/customers/{customer_id}"),
+    ("POST", "/customers"),
+    ("PUT", "/customers/{customer_id}"),
+    ("GET", "/customers/{customer_id}/statement"),
+    ("GET", "/contractors"),
+    ("GET", "/contractors/{contractor_id}"),
+    ("POST", "/contractors"),
+    ("PUT", "/contractors/{contractor_id}"),
+    ("GET", "/contractor-assignments"),
+    ("GET", "/contractor-assignments/{assignment_id}"),
+    ("POST", "/contractor-assignments"),
+    ("PUT", "/contractor-assignments/{assignment_id}"),
+    ("GET", "/timesheets"),
+    ("GET", "/timesheets/{timesheet_id}"),
+    ("POST", "/timesheets"),
+    ("POST", "/timesheets/{timesheet_id}/approve"),
+    ("POST", "/timesheets/{timesheet_id}/reject"),
+    ("POST", "/timesheets/{timesheet_id}/self-bill"),
+    ("GET", "/purchase-orders"),
+    ("GET", "/purchase-orders/{po_id}"),
+    ("POST", "/purchase-orders"),
+    ("PUT", "/purchase-orders/{po_id}"),
+    ("POST", "/purchase-orders/{po_id}/submit"),
+    ("POST", "/purchase-orders/{po_id}/approve"),
+    ("POST", "/purchase-orders/{po_id}/reject"),
+    ("POST", "/purchase-orders/{po_id}/cancel"),
+    ("POST", "/purchase-orders/{po_id}/goods-receipts"),
+    ("GET", "/goods-receipts"),
+    ("GET", "/supplier-invoices"),
+    ("GET", "/supplier-invoices/{invoice_id}"),
+    ("POST", "/supplier-invoices"),
+    ("PUT", "/supplier-invoices/{invoice_id}"),
+    ("POST", "/supplier-invoices/{invoice_id}/submit"),
+    ("POST", "/supplier-invoices/{invoice_id}/approve"),
+    ("POST", "/supplier-invoices/{invoice_id}/reject"),
+    ("POST", "/supplier-invoices/{invoice_id}/cancel"),
+    ("GET", "/supplier-credit-notes"),
+    ("GET", "/supplier-credit-notes/{note_id}"),
+    ("POST", "/supplier-credit-notes"),
+    ("PUT", "/supplier-credit-notes/{note_id}"),
+    ("POST", "/supplier-credit-notes/{note_id}/submit"),
+    ("POST", "/supplier-credit-notes/{note_id}/approve"),
+    ("POST", "/supplier-credit-notes/{note_id}/reject"),
+    ("GET", "/payment-batches/proposal"),
+    ("GET", "/payment-batches"),
+    ("GET", "/payment-batches/{batch_id}"),
+    ("POST", "/payment-batches"),
+    ("POST", "/payment-batches/{batch_id}/submit"),
+    ("POST", "/payment-batches/{batch_id}/approve"),
+    ("POST", "/payment-batches/{batch_id}/reject"),
+    ("POST", "/payment-batches/{batch_id}/release"),
+    ("POST", "/payment-batches/{batch_id}/cancel"),
+    ("GET", "/customer-invoices"),
+    ("GET", "/customer-invoices/{invoice_id}"),
+    ("POST", "/customer-invoices"),
+    ("PUT", "/customer-invoices/{invoice_id}"),
+    ("POST", "/customer-invoices/{invoice_id}/submit"),
+    ("POST", "/customer-invoices/{invoice_id}/approve"),
+    ("POST", "/customer-invoices/{invoice_id}/reject"),
+    ("POST", "/customer-invoices/{invoice_id}/cancel"),
+    ("GET", "/customer-receipts"),
+    ("GET", "/customer-receipts/{receipt_id}"),
+    ("POST", "/customer-receipts"),
+    ("PUT", "/customer-receipts/{receipt_id}"),
+    ("POST", "/customer-receipts/{receipt_id}/submit"),
+    ("POST", "/customer-receipts/{receipt_id}/approve"),
+    ("POST", "/customer-receipts/{receipt_id}/reject"),
+    ("GET", "/debtor-ageing"),
+    ("GET", "/approvals"),
+}
+
+
+@pytest.fixture(scope="module")
+def d3_template(tmp_path_factory) -> Path:
+    from app.demo_data.seed import run_seed
+
+    path = tmp_path_factory.mktemp("d3_api") / "template.sqlite3"
+    url = f"sqlite:///{path.as_posix()}"
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    command.upgrade(config, "head")
+    engine = create_db_engine(url)
+    try:
+        run_seed(engine, DEMO_DATE, SEED_PASSWORD, reset=False)
+    finally:
+        engine.dispose()
+    return path
+
+
+def open_env(template: Path, directory: Path) -> GlEnv:
+    """A fresh copy of a template database behind its own app (close it with `env.close()`)."""
+    path = Path(shutil.copy(template, directory / "env.sqlite3"))
+    engine = create_db_engine(f"sqlite:///{path.as_posix()}")
+    application = create_app()
+
+    def _get_test_db():
+        with SessionLocal(bind=engine) as session:
+            yield session
+
+    application.dependency_overrides[get_db] = _get_test_db
+    with Session(bind=engine) as db:
+        return GlEnv(
+            engine=engine,
+            app=application,
+            company_ids=dict(db.execute(select(Company.code, Company.id)).all()),
+            user_ids=dict(db.execute(select(User.username, User.id)).all()),
+        )
+
+
+def close_env(env: GlEnv) -> None:
+    env.close()
+    env.engine.dispose()
+
+
+@pytest.fixture
+def d3_env(d3_template, tmp_path):
+    env = open_env(d3_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+# --- Day 3 API driver -------------------------------------------------------------------
+
+API = "/api/v1"
+
+
+def make_user(env: GlEnv, username: str, roles: list[tuple[str, str | None]]) -> None:
+    """A test user (password SEED_PASSWORD) holding roles as (role code, company code or None)."""
+    with env.session() as db:
+        company_ids = dict(db.execute(select(Company.code, Company.id)).all())
+        role_ids = dict(db.execute(select(Role.code, Role.id)).all())
+        user = User(
+            username=username,
+            email=f"{username}@marrenby-construction.example",
+            full_name=username.replace(".", " ").title(),
+            job_title="Test user",
+            home_company_id=company_ids["MCUK"],
+            department_id=db.scalars(select(Department.id)).first(),
+            password_hash=_PASSWORD_HASH,
+        )
+        db.add(user)
+        db.flush()
+        for role_code, company_code in roles:
+            db.add(
+                UserRole(
+                    user_id=user.id,
+                    role_id=role_ids[role_code],
+                    company_id=company_ids[company_code] if company_code else None,
+                    valid_from=today() - timedelta(days=400),
+                )
+            )
+        db.commit()
+        env.user_ids[username] = user.id
+
+
+class D3Api:
+    """Drives the Day 3 API as named users; the builders create documents through the endpoints."""
+
+    def __init__(self, env: GlEnv) -> None:
+        self.env = env
+        self._clients: dict[str, TestClient] = {}
+        self.mcuk = env.company_ids["MCUK"]
+        self.mieg = env.company_ids["MIEG"]
+
+    def c(self, user: str) -> TestClient:
+        if user not in self._clients:
+            self._clients[user] = self.env.client(user)
+        return self._clients[user]
+
+    def call(self, user, method, path, body=None, **params):
+        return self.c(user).request(method, f"{API}{path}", json=body, params=params or None)
+
+    def ok(self, user, method, path, body=None, expect=200, **params):
+        response = self.call(user, method, path, body, **params)
+        assert response.status_code == expect, f"{method} {path}: {response.text}"
+        return response.json()
+
+    def get(self, user, path, **params):
+        return self.ok(user, "GET", path, None, 200, **params)
+
+    def post(self, user, path, body=None, expect=200):
+        return self.ok(user, "POST", path, body, expect)
+
+    def err(self, user, method, path, body=None, expect=403, **params):
+        """The error code of a call that must fail with the given status."""
+        response = self.call(user, method, path, body, **params)
+        assert response.status_code == expect, f"{method} {path}: {response.text}"
+        detail = response.json()["detail"]
+        return detail["code"] if isinstance(detail, dict) else detail
+
+    # --- builders -----------------------------------------------------------------------
+
+    def po(self, *, supplier="SUP-DE-RHEIN", qty=20000, price=62500, approve=True, **extra):
+        body = {
+            "company_id": self.mcuk,
+            "supplier_code": supplier,
+            "order_date": "2026-09-28",
+            "lines": [
+                {
+                    "description": "reinforcing steel bar B500B",
+                    "account_code": "5100",
+                    "project_code": "LCT",
+                    "quantity_centi": qty,
+                    "unit": "tonne",
+                    "unit_price_minor": price,
+                }
+            ],
+            **extra,
+        }
+        po = self.post("hannah.doyle", "/purchase-orders", body, 201)
+        if approve:
+            self.post("hannah.doyle", f"/purchase-orders/{po['id']}/submit")
+            po = self.post("james.holloway", f"/purchase-orders/{po['id']}/approve")
+        return po
+
+    def receive(self, po, qty=20000, date="2026-10-02", **extra):
+        return self.post(
+            "michael.brennan",
+            f"/purchase-orders/{po['id']}/goods-receipts",
+            {
+                "receipt_date": date,
+                "lines": [{"line_number": 1, "quantity_received_centi": qty}],
+                **extra,
+            },
+            201,
+        )
+
+    def invoice_body(
+        self,
+        *,
+        number,
+        supplier="SUP-UK-KESTR",
+        date="2026-10-05",
+        po=None,
+        qty=20000,
+        price=62500,
+        amount=100000,
+        **extra,
+    ):
+        line = {"description": "supply", "account_code": "5100", "project_code": "LCT"}
+        if po is not None:
+            line.update(
+                purchase_order_line_id=po["lines"][0]["id"],
+                quantity_centi=qty,
+                unit_price_minor=price,
+            )
+        else:
+            line["amount_minor"] = amount
+        body = {
+            "company_id": self.mcuk,
+            "counterparty_code": supplier,
+            "supplier_invoice_number": number,
+            "invoice_date": date,
+            "lines": [line],
+            **extra,
+        }
+        if po is not None:
+            body["purchase_order_id"] = po["id"]
+        return body
+
+    def invoice(self, *, approve=False, submit=False, **kwargs):
+        invoice = self.post(
+            "sophie.hartley", "/supplier-invoices", self.invoice_body(**kwargs), 201
+        )
+        if approve or submit:
+            invoice = self.post("sophie.hartley", f"/supplier-invoices/{invoice['id']}/submit")
+        if approve:
+            invoice = self.post("james.holloway", f"/supplier-invoices/{invoice['id']}/approve")
+        return invoice
+
+    def batch(self, ids_by_party, payment_date="2026-10-26", stage="draft"):
+        """A batch for {counterparty: [invoice ids]} taken to `stage`: draft, submitted,
+        approved or released (sophie creates, richard approves, harriet releases)."""
+        batch = self.post(
+            "sophie.hartley",
+            "/payment-batches",
+            {
+                "company_id": self.mcuk,
+                "payment_date": payment_date,
+                "bank_account_code": "1010",
+                "payments": [
+                    {"counterparty_code": party, "invoice_ids": ids}
+                    for party, ids in ids_by_party.items()
+                ],
+            },
+            201,
+        )
+        steps = {
+            "submitted": [("sophie.hartley", "submit")],
+            "approved": [("sophie.hartley", "submit"), ("richard.ashworth", "approve")],
+            "released": [
+                ("sophie.hartley", "submit"),
+                ("richard.ashworth", "approve"),
+                ("harriet.lowe", "release"),
+            ],
+        }
+        for user, step in steps.get(stage, []):
+            batch = self.post(user, f"/payment-batches/{batch['id']}/{step}")
+        return batch
+
+    def customer_invoice_body(
+        self, *, number=None, customer="CUS-UK-THAMES", date="2026-10-09", amount=1000000,
+        retention="0", **extra,
+    ):  # fmt: skip
+        body = {
+            "company_id": self.mcuk,
+            "customer_code": customer,
+            "invoice_date": date,
+            "retention_rate": retention,
+            "project_code": "TIU",
+            "lines": [
+                {
+                    "description": "interim application",
+                    "project_code": "TIU",
+                    "amount_minor": amount,
+                }
+            ],
+            **extra,
+        }
+        if number:
+            body["number"] = number
+        return body
+
+    def customer_invoice(self, *, approve=True, **kwargs):
+        invoice = self.post(
+            "emma.whitfield", "/customer-invoices", self.customer_invoice_body(**kwargs), 201
+        )
+        if approve:
+            self.post("emma.whitfield", f"/customer-invoices/{invoice['id']}/submit")
+            invoice = self.post("james.holloway", f"/customer-invoices/{invoice['id']}/approve")
+        return invoice
+
+    def receipt(
+        self, invoice, *, amount=None, date="2026-10-30", approve=True,
+        customer="CUS-UK-THAMES", currency="GBP",
+    ):  # fmt: skip
+        amount = amount or invoice["outstanding_minor"]
+        receipt = self.post(
+            "emma.whitfield",
+            "/customer-receipts",
+            {
+                "company_id": self.mcuk,
+                "customer_code": customer,
+                "receipt_date": date,
+                "amount_minor": amount,
+                "currency_code": currency,
+                "payer_reference": "TEST PAYER",
+                "allocations": [{"invoice_id": invoice["id"], "amount_minor": amount}],
+            },
+            201,
+        )
+        if approve:
+            self.post("emma.whitfield", f"/customer-receipts/{receipt['id']}/submit")
+            receipt = self.post("richard.ashworth", f"/customer-receipts/{receipt['id']}/approve")
+        return receipt
+
+
+@pytest.fixture
+def api(d3_env) -> D3Api:
+    return D3Api(d3_env)

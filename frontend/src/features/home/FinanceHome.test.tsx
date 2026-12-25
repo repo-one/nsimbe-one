@@ -196,7 +196,7 @@ describe('Finance Home, group view', () => {
 
     await user.click(await screen.findByRole('link', { name: /MIEG/ }))
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/?entity=MIEG')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/?entity=MIEG'))
     expect(await screen.findByRole('region', { name: 'MIEG entity details' })).toBeInTheDocument()
     expect(screen.getByText('SYN-DE-0234235')).toBeInTheDocument()
   })

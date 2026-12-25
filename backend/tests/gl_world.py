@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import select
@@ -21,9 +22,20 @@ from app.demo_data import companies, currencies, gl_reference
 from app.demo_data import periods as period_data
 from app.demo_data.seed import ALEMBIC_INI
 from app.engines.ledger.service import JournalInput, LineInput
-from app.models import Company, CostCentre, Department, FinancialPeriod, Project, User
+from app.models import (
+    Company,
+    Contractor,
+    CostCentre,
+    Customer,
+    Department,
+    FinancialPeriod,
+    Project,
+    Supplier,
+    User,
+)
 
 DEMO_DATE = date(2026, 11, 16)
+BAR = Path(__file__).resolve().parents[2] / "docs" / "financial-rules" / "bar"
 USERNAMES = ("hannah.doyle", "richard.ashworth", "james.holloway", "oliver.grant")
 
 
@@ -48,6 +60,63 @@ class World:
     @property
     def poster(self) -> int:
         return self.user_ids["james.holloway"]
+
+
+def _bar_inputs(letter: str) -> dict:
+    return yaml.safe_load((BAR / f"scenario-{letter}.yaml").read_text(encoding="utf-8"))["inputs"]
+
+
+def insert_parties(session: Session, company_ids: dict[str, int]) -> None:
+    """Counterparty master data the ledger now checks against (Day 3): the bar's party codes read
+    from the YAML at run time, plus generic test parties in MCUK (and one supplier in MIEG)."""
+    supplier_a = _bar_inputs("A")["supplier"]
+    contractor_b = _bar_inputs("B")["contractor"]
+    customer_c = _bar_inputs("C")["customer"]
+    mcuk, mieg = company_ids["MCUK"], company_ids["MIEG"]
+    suppliers = [
+        (mcuk, supplier_a["code"], supplier_a["name"], supplier_a["currency"]),
+        (mcuk, "SUP-UK-TEST", "Test supplier UK", "GBP"),
+        (mcuk, "SUP-DE-TEST", "Test supplier DE", "EUR"),
+        (mieg, "SUP-IE-TEST", "Test supplier IE", "EUR"),
+    ]
+    for company_id, code, name, currency in suppliers:
+        session.add(
+            Supplier(
+                company_id=company_id,
+                code=code,
+                name=name,
+                country_code=code[4:6],
+                currency_code=currency,
+                payment_terms_days=30,
+                supplier_type="materials",
+            )
+        )
+    for code, name in ((customer_c["code"], customer_c["name"]), ("CUS-UK-TEST", "Test customer")):
+        session.add(
+            Customer(
+                company_id=mcuk,
+                code=code,
+                name=name,
+                country_code="GB",
+                currency_code="GBP",
+                payment_terms_days=30,
+            )
+        )
+    for code, name in (
+        (contractor_b["code"], contractor_b["name"]),
+        ("CON-UK-TEST", "Test contractor"),
+    ):
+        session.add(
+            Contractor(
+                company_id=mcuk,
+                code=code,
+                name=name,
+                engagement_type="limited_company",
+                currency_code="GBP",
+                payment_terms_days=30,
+            )
+        )
+    session.flush()
 
 
 @pytest.fixture(scope="module")
@@ -88,6 +157,7 @@ def world_template(tmp_path_factory) -> Path:
                     department_id=department_id,
                 )
             )
+        insert_parties(session, company_ids)
         session.commit()
     engine.dispose()
     return path

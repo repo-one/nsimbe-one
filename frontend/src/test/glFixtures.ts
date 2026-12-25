@@ -4,11 +4,30 @@ import { groupFinanceDirector } from './fixtures'
 
 export const GL_READ = ['gl.accounts.read', 'projects.read', 'gl.journals.read', 'gl.ledger.read']
 
-export function makeMe(id: number, username: string, fullName: string, permissions: string[], groupScope = false): Me {
+const BASE_PERMISSIONS = ['companies.read', 'org.read', 'periods.read', 'currencies.read']
+
+/**
+ * A signed-in user. `permissions` are held in every accessible company unless `byCompany` says otherwise
+ * (company id as text -> codes; it replaces the default for those companies only).
+ */
+export function makeMe(
+  id: number,
+  username: string,
+  fullName: string,
+  permissions: string[],
+  groupScope = false,
+  byCompany: Record<string, string[]> = {},
+): Me {
+  const all = [...BASE_PERMISSIONS, ...permissions]
+  const accessible = groupScope ? [1, 2, 3] : [1]
   return {
     ...groupFinanceDirector,
     user: { ...groupFinanceDirector.user, id, username, full_name: fullName },
-    permissions: ['companies.read', 'org.read', 'periods.read', 'currencies.read', ...permissions],
+    permissions: all,
+    permissions_by_company: {
+      ...Object.fromEntries(accessible.map((companyId) => [String(companyId), all])),
+      ...Object.fromEntries(Object.entries(byCompany).map(([key, codes]) => [key, [...BASE_PERMISSIONS, ...codes]])),
+    },
     has_group_scope: groupScope,
     accessible_company_ids: groupScope ? [1, 2, 3] : [1],
     roles: [{ role_code: 'X', role_name: 'Finance', company: null }],
@@ -79,6 +98,8 @@ export function makeJournal(
     display_number: numbered ? `MJ-UK-2026-11-000${id}` : `Draft D-${id}`,
     company_id: 1,
     source: 'manual',
+    source_reference: null,
+    source_document: null,
     journal_type: 'accrual',
     gl_date: '2026-11-10',
     period: { id: 1002, name: 'Nov 2026', fiscal_year: 2026, period_number: 2, status: 'open' },

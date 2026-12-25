@@ -74,6 +74,8 @@ function JournalForm({ company, data, existing }: JournalFormProps) {
   const base = useId()
   const [form, setForm] = useState<FormState>(() => (existing ? formFromJournal(existing, minorUnits) : emptyForm()))
   const [attempted, setAttempted] = useState(false)
+  // Counts every save attempt, so the error summary takes focus on each failed one (B2-P4-7).
+  const [attempts, setAttempts] = useState(0)
   const [saving, setSaving] = useState<'save' | 'submit' | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [rejection, setRejection] = useState<JournalRejection | null>(null)
@@ -88,10 +90,10 @@ function JournalForm({ company, data, existing }: JournalFormProps) {
   const showErrors = attempted && hasErrors(errors)
 
   useEffect(() => {
-    if (showErrors && summary.current) summary.current.focus()
-    // Only when the summary first appears for an attempt.
+    if (attempts > 0 && showErrors && summary.current) summary.current.focus()
+    // Once per attempt (not on every edit that changes the errors).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempted])
+  }, [attempts])
 
   // After "Add line", move focus to the new line's account field.
   const lineCount = form.lines.length
@@ -120,6 +122,7 @@ function JournalForm({ company, data, existing }: JournalFormProps) {
   /** Validates and saves; returns the saved journal or null when nothing was saved. */
   async function save(): Promise<Journal | null> {
     setAttempted(true)
+    setAttempts((value) => value + 1)
     setServerError(null)
     if (hasErrors(errors)) return null
     const input = buildInput(form, companyId, data.accounts, amounts)

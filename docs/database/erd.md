@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1 and Day 2)
+# Entity relationship diagram (Day 1, Day 2 and Day 3)
 
-Source: migrations `0001_day1_foundation` and `0002_day2_general_ledger`. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger` and `0003_day3_ap_ar_contractors`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -152,6 +152,355 @@ Notes on the Day 2 relationships: `currencies` is related to `journal_lines` and
 
 `system_settings` has no foreign keys and no relationships in this schema. `alembic_version` is Alembic's own table and is not shown.
 
+## Day 3 entities (revision 0003)
+
+21 new tables, 93 foreign keys (the count is checked against `PRAGMA foreign_key_list` by the script that generated these diagrams). Each diagram draws one domain; tables that belong to another diagram, to Day 1 or Day 2, appear as stubs showing only their primary key. Cardinality notation is as above; `||--o|` marks a nullable foreign key that is also UNIQUE (at most one child per parent).
+
+### Diagram 1: reference, parties, contractors and timesheets
+
+```mermaid
+erDiagram
+    exchange_rates {
+        INTEGER id PK
+        CHAR from_currency FK
+        CHAR to_currency FK
+    }
+    suppliers {
+        INTEGER id PK
+        INTEGER company_id FK
+        CHAR currency_code FK
+    }
+    customers {
+        INTEGER id PK
+        INTEGER company_id FK
+        CHAR currency_code FK
+    }
+    contractors {
+        INTEGER id PK
+        INTEGER company_id FK
+        CHAR currency_code FK
+    }
+    contractor_assignments {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER contractor_id FK
+        INTEGER project_id FK
+        CHAR currency_code FK
+        INTEGER approver_user_id FK
+    }
+    timesheets {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER assignment_id FK
+        INTEGER recorded_by_user_id FK
+        INTEGER approved_by_user_id FK
+    }
+    timesheet_lines {
+        INTEGER id PK
+        INTEGER timesheet_id FK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    currencies ||--o{ exchange_rates : "from_currency (NOT NULL)"
+    currencies ||--o{ exchange_rates : "to_currency (NOT NULL)"
+    companies ||--o{ suppliers : "company_id (NOT NULL)"
+    currencies ||--o{ suppliers : "currency_code (NOT NULL)"
+    companies ||--o{ customers : "company_id (NOT NULL)"
+    currencies ||--o{ customers : "currency_code (NOT NULL)"
+    companies ||--o{ contractors : "company_id (NOT NULL)"
+    currencies ||--o{ contractors : "currency_code (NOT NULL)"
+    companies ||--o{ contractor_assignments : "company_id (NOT NULL)"
+    contractors ||--o{ contractor_assignments : "contractor_id (NOT NULL)"
+    projects ||--o{ contractor_assignments : "project_id (NOT NULL)"
+    currencies ||--o{ contractor_assignments : "currency_code (NOT NULL)"
+    users ||--o{ contractor_assignments : "approver_user_id (NOT NULL)"
+    companies ||--o{ timesheets : "company_id (NOT NULL)"
+    contractor_assignments ||--o{ timesheets : "assignment_id (NOT NULL)"
+    users ||--o{ timesheets : "recorded_by_user_id (NOT NULL)"
+    users |o--o{ timesheets : "approved_by_user_id (nullable)"
+    timesheets ||--o{ timesheet_lines : "timesheet_id (NOT NULL)"
+```
+
+Tables drawn only as stubs (PK only) because they belong to another diagram or day: `companies`, `currencies`, `projects`, `users`.
+
+### Diagram 2: procurement and accounts payable
+
+```mermaid
+erDiagram
+    purchase_orders {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER supplier_id FK
+        CHAR currency_code FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    purchase_order_lines {
+        INTEGER id PK
+        INTEGER purchase_order_id FK
+        INTEGER account_id FK
+        INTEGER project_id FK
+    }
+    goods_receipts {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER purchase_order_id FK
+        INTEGER received_by_user_id FK
+    }
+    goods_receipt_lines {
+        INTEGER id PK
+        INTEGER goods_receipt_id FK
+        INTEGER purchase_order_line_id FK
+    }
+    supplier_invoices {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER supplier_id FK
+        INTEGER contractor_id FK
+        CHAR currency_code FK
+        INTEGER purchase_order_id FK
+        INTEGER timesheet_id FK
+        INTEGER possible_duplicate_of_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    supplier_invoice_lines {
+        INTEGER id PK
+        INTEGER supplier_invoice_id FK
+        INTEGER account_id FK
+        INTEGER project_id FK
+        INTEGER purchase_order_line_id FK
+    }
+    supplier_credit_notes {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER supplier_id FK
+        INTEGER contractor_id FK
+        INTEGER supplier_invoice_id FK
+        CHAR currency_code FK
+        INTEGER account_id FK
+        INTEGER project_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    payment_batches {
+        INTEGER id PK
+        INTEGER company_id FK
+        CHAR currency_code FK
+        INTEGER created_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER released_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    supplier_payments {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER payment_batch_id FK
+        INTEGER supplier_id FK
+        INTEGER contractor_id FK
+        CHAR currency_code FK
+        INTEGER journal_id FK
+    }
+    payment_batch_lines {
+        INTEGER id PK
+        INTEGER supplier_payment_id FK
+        INTEGER supplier_invoice_id FK
+        INTEGER supplier_credit_note_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    contractors {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    suppliers {
+        INTEGER id PK
+    }
+    timesheets {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ purchase_orders : "company_id (NOT NULL)"
+    suppliers ||--o{ purchase_orders : "supplier_id (NOT NULL)"
+    currencies ||--o{ purchase_orders : "currency_code (NOT NULL)"
+    users ||--o{ purchase_orders : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ purchase_orders : "approved_by_user_id (nullable)"
+    users |o--o{ purchase_orders : "rejected_by_user_id (nullable)"
+    purchase_orders ||--o{ purchase_order_lines : "purchase_order_id (NOT NULL)"
+    chart_of_accounts ||--o{ purchase_order_lines : "account_id (NOT NULL)"
+    projects |o--o{ purchase_order_lines : "project_id (nullable)"
+    companies ||--o{ goods_receipts : "company_id (NOT NULL)"
+    purchase_orders ||--o{ goods_receipts : "purchase_order_id (NOT NULL)"
+    users ||--o{ goods_receipts : "received_by_user_id (NOT NULL)"
+    goods_receipts ||--o{ goods_receipt_lines : "goods_receipt_id (NOT NULL)"
+    purchase_order_lines ||--o{ goods_receipt_lines : "purchase_order_line_id (NOT NULL)"
+    companies ||--o{ supplier_invoices : "company_id (NOT NULL)"
+    suppliers |o--o{ supplier_invoices : "supplier_id (nullable)"
+    contractors |o--o{ supplier_invoices : "contractor_id (nullable)"
+    currencies ||--o{ supplier_invoices : "currency_code (NOT NULL)"
+    purchase_orders |o--o{ supplier_invoices : "purchase_order_id (nullable)"
+    timesheets |o--o| supplier_invoices : "timesheet_id (nullable, UNIQUE)"
+    supplier_invoices |o--o{ supplier_invoices : "possible_duplicate_of_id (nullable)"
+    users ||--o{ supplier_invoices : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ supplier_invoices : "approved_by_user_id (nullable)"
+    users |o--o{ supplier_invoices : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| supplier_invoices : "journal_id (nullable, UNIQUE)"
+    supplier_invoices ||--o{ supplier_invoice_lines : "supplier_invoice_id (NOT NULL)"
+    chart_of_accounts ||--o{ supplier_invoice_lines : "account_id (NOT NULL)"
+    projects |o--o{ supplier_invoice_lines : "project_id (nullable)"
+    purchase_order_lines |o--o{ supplier_invoice_lines : "purchase_order_line_id (nullable)"
+    companies ||--o{ supplier_credit_notes : "company_id (NOT NULL)"
+    suppliers |o--o{ supplier_credit_notes : "supplier_id (nullable)"
+    contractors |o--o{ supplier_credit_notes : "contractor_id (nullable)"
+    supplier_invoices ||--o{ supplier_credit_notes : "supplier_invoice_id (NOT NULL)"
+    currencies ||--o{ supplier_credit_notes : "currency_code (NOT NULL)"
+    chart_of_accounts ||--o{ supplier_credit_notes : "account_id (NOT NULL)"
+    projects |o--o{ supplier_credit_notes : "project_id (nullable)"
+    users ||--o{ supplier_credit_notes : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ supplier_credit_notes : "approved_by_user_id (nullable)"
+    users |o--o{ supplier_credit_notes : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| supplier_credit_notes : "journal_id (nullable, UNIQUE)"
+    companies ||--o{ payment_batches : "company_id (NOT NULL)"
+    currencies ||--o{ payment_batches : "currency_code (NOT NULL)"
+    users ||--o{ payment_batches : "created_by_user_id (NOT NULL)"
+    users |o--o{ payment_batches : "approved_by_user_id (nullable)"
+    users |o--o{ payment_batches : "released_by_user_id (nullable)"
+    users |o--o{ payment_batches : "rejected_by_user_id (nullable)"
+    companies ||--o{ supplier_payments : "company_id (NOT NULL)"
+    payment_batches ||--o{ supplier_payments : "payment_batch_id (NOT NULL)"
+    suppliers |o--o{ supplier_payments : "supplier_id (nullable)"
+    contractors |o--o{ supplier_payments : "contractor_id (nullable)"
+    currencies ||--o{ supplier_payments : "currency_code (NOT NULL)"
+    journal_headers |o--o| supplier_payments : "journal_id (nullable, UNIQUE)"
+    supplier_payments ||--o{ payment_batch_lines : "supplier_payment_id (NOT NULL)"
+    supplier_invoices |o--o{ payment_batch_lines : "supplier_invoice_id (nullable)"
+    supplier_credit_notes |o--o{ payment_batch_lines : "supplier_credit_note_id (nullable)"
+```
+
+Tables drawn only as stubs (PK only) because they belong to another diagram or day: `chart_of_accounts`, `companies`, `contractors`, `currencies`, `journal_headers`, `projects`, `suppliers`, `timesheets`, `users`.
+
+### Diagram 3: accounts receivable
+
+```mermaid
+erDiagram
+    customer_invoices {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER customer_id FK
+        INTEGER project_id FK
+        CHAR currency_code FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    customer_invoice_lines {
+        INTEGER id PK
+        INTEGER customer_invoice_id FK
+        INTEGER account_id FK
+        INTEGER project_id FK
+    }
+    customer_receipts {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER customer_id FK
+        CHAR currency_code FK
+        INTEGER recorded_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    receipt_allocations {
+        INTEGER id PK
+        INTEGER customer_receipt_id FK
+        INTEGER customer_invoice_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    customers {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ customer_invoices : "company_id (NOT NULL)"
+    customers ||--o{ customer_invoices : "customer_id (NOT NULL)"
+    projects |o--o{ customer_invoices : "project_id (nullable)"
+    currencies ||--o{ customer_invoices : "currency_code (NOT NULL)"
+    users ||--o{ customer_invoices : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ customer_invoices : "approved_by_user_id (nullable)"
+    users |o--o{ customer_invoices : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| customer_invoices : "journal_id (nullable, UNIQUE)"
+    customer_invoices ||--o{ customer_invoice_lines : "customer_invoice_id (NOT NULL)"
+    chart_of_accounts ||--o{ customer_invoice_lines : "account_id (NOT NULL)"
+    projects ||--o{ customer_invoice_lines : "project_id (NOT NULL)"
+    companies ||--o{ customer_receipts : "company_id (NOT NULL)"
+    customers ||--o{ customer_receipts : "customer_id (NOT NULL)"
+    currencies ||--o{ customer_receipts : "currency_code (NOT NULL)"
+    users ||--o{ customer_receipts : "recorded_by_user_id (NOT NULL)"
+    users |o--o{ customer_receipts : "approved_by_user_id (nullable)"
+    users |o--o{ customer_receipts : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| customer_receipts : "journal_id (nullable, UNIQUE)"
+    customer_receipts ||--o{ receipt_allocations : "customer_receipt_id (NOT NULL)"
+    customer_invoices ||--o{ receipt_allocations : "customer_invoice_id (NOT NULL)"
+```
+
+Tables drawn only as stubs (PK only) because they belong to another diagram or day: `chart_of_accounts`, `companies`, `currencies`, `customers`, `journal_headers`, `projects`, `users`.
+
+Notes on the Day 3 relationships:
+
+- **Documents to the ledger, both ways.** Each posting document points at its journal through a nullable, UNIQUE `journal_id` (`supplier_invoices`, `supplier_credit_notes`, `supplier_payments`, `customer_invoices`, `customer_receipts`), so one journal belongs to at most one document. The journal points back by value, not by foreign key: `journal_headers.source` (`ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`) and `journal_headers.source_reference` (the document number). Payment batches have no journal of their own; each `supplier_payments` row has one.
+- **Counterparty codes are values, not foreign keys.** `journal_lines.counterparty_type` and `counterparty_code` still hold a type and a code. From Day 3 the engine requires the code to exist in `suppliers`, `customers` or `contractors` of the journal's company, but no FK exists (the same code column is also copied onto `supplier_invoices`, `supplier_credit_notes` and `supplier_payments` as `counterparty_code`; triggers keep that copy equal to the party row).
+- **Exactly one of two parents.** `supplier_invoices`, `supplier_credit_notes` and `supplier_payments` each have a nullable `supplier_id` and a nullable `contractor_id`; a CHECK requires exactly one. `payment_batch_lines` has a nullable `supplier_invoice_id` and a nullable `supplier_credit_note_id`; a CHECK requires exactly one.
+- **Self-bills.** `supplier_invoices.timesheet_id` is UNIQUE: one self-billed invoice per timesheet. `timesheets.approved_by_user_id` and `contractor_assignments.approver_user_id` are the people who decide hours; the three payment batch user columns are three different people.
+- **Triggers are not drawn.** The 78 Day 3 triggers (4 ledger hardening, 74 document integrity) are in `data-dictionary.md`.
+- **Not built:** `debtor_ageing`, `customer_statements`, `timesheet_approvals`, `purchase_approvals`, `requisitions`, `supplier_contacts`, `customer_contacts`, `contractor_contracts`, `customer_credit_notes` (computed on request, kept in `audit_logs`, or no consumer yet).
+
 ## Seed dependency order
 
 Derived from the FKs. A table must be loaded after every table it references.
@@ -173,5 +522,16 @@ Day 2 additions (the seed inserts `chart_of_accounts` and `projects`; the other 
 12. `journal_headers` after `companies`, `currencies`, `financial_periods` and `users`; a reversal row also needs the journal it reverses.
 13. `journal_lines` after `journal_headers`, `chart_of_accounts`, `currencies`, and `projects` and `cost_centres` where those are set.
 14. `ledger_entries` after `journal_lines` (and so after `journal_headers`), `financial_periods`, `projects` and `cost_centres`. Written only by posting.
+
+Day 3 additions (migration 0003). The seed (version `day03.1`) inserts `exchange_rates`, `suppliers`, `customers`, `contractors` and `contractor_assignments` only; everything else is written at runtime. Load order derived from the foreign keys (tables in the same row do not depend on each other):
+
+15. `contractors`, `customers`, `exchange_rates`, `payment_batches`, `suppliers`
+16. `contractor_assignments`, `customer_invoices`, `customer_receipts`, `purchase_orders`, `supplier_payments`
+17. `customer_invoice_lines`, `goods_receipts`, `purchase_order_lines`, `receipt_allocations`, `timesheets`
+18. `goods_receipt_lines`, `supplier_invoices`, `timesheet_lines`
+19. `supplier_credit_notes`, `supplier_invoice_lines`
+20. `payment_batch_lines`
+
+`seed --reset` deletes in reverse of this order; the Day 3 tables are emptied before the Day 2 tables because `journal_id` points at `journal_headers`.
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

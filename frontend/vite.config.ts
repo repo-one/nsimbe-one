@@ -20,5 +20,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.{ts,tsx}'],
     css: false,
+    // Heavy form tests (many fields, user-event typing) exceed 5 s when 19 jsdom workers share the machine.
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
 })

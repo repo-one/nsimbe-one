@@ -49,15 +49,18 @@ from app.models import (
     AuditLog,
     ChartOfAccount,
     Company,
+    Contractor,
     CostCentre,
+    Customer,
     FinancialPeriod,
     JournalHeader,
     JournalLine,
     JournalSequence,
     LedgerEntry,
     Project,
+    Supplier,
 )
-from app.models.ledger import JOURNAL_TYPES
+from app.models.ledger import COUNTERPARTY_TYPES, JOURNAL_TYPES
 
 SERIES = "MJ"
 # Entity prefix used in journal numbers MJ-{prefix}-YYYY-MM-NNNN.
@@ -124,6 +127,48 @@ def _fail(code: str, message: str, http_status: int, **extra) -> JournalError:
     return JournalError(code, message, http_status, extra)
 
 
+_COUNTERPARTY_MODELS = {"supplier": Supplier, "customer": Customer, "contractor": Contractor}
+
+
+def check_counterparty(
+    session: Session,
+    company_id: int,
+    number: int,
+    counterparty_type: str | None,
+    counterparty_code: str | None,
+) -> None:
+    """A line's counterparty code must exist in master data of the journal's company.
+
+    The code is looked up in `suppliers`, `customers` or `contractors` according to the line's
+    counterparty type, restricted to the journal's company. Raises 422 `unknown_counterparty`
+    (nothing saved) for an unknown code, a code of another type, another company's code, or a code
+    without a type. A line with no code is not checked here (validation decides whether a control
+    account needs one).
+    """
+    if not counterparty_code:
+        return
+    label = f"Line {number}"
+    model = _COUNTERPARTY_MODELS.get(counterparty_type or "")
+    if model is None:
+        raise _fail(
+            "unknown_counterparty",
+            f"{label}: counterparty code {counterparty_code!r} needs a counterparty type "
+            "(supplier, customer or contractor).",
+            422,
+            line=number,
+        )
+    found = session.scalars(
+        select(model.id).where(model.code == counterparty_code, model.company_id == company_id)
+    ).first()
+    if found is None:
+        raise _fail(
+            "unknown_counterparty",
+            f"{label}: {counterparty_type} {counterparty_code!r} does not exist in this company.",
+            422,
+            line=number,
+        )
+
+
 def _load_journal(session: Session, journal_id: int) -> JournalHeader:
     journal = session.get(JournalHeader, journal_id)
     if journal is None:
@@ -182,14 +227,14 @@ def _audit(
     )
 
 
-def _next_number(session: Session, company: Company, gl_date: date) -> str:
-    """Gapless MJ-{UK|EU|ME}-YYYY-MM-NNNN per company and calendar month of the GL date."""
+def _next_number(session: Session, company: Company, gl_date: date, series: str = SERIES) -> str:
+    """Gapless {MJ|AP|AR}-{UK|EU|ME}-YYYY-MM-NNNN per company, series and GL calendar month."""
     prefix = ENTITY_PREFIXES.get(company.code)
     if prefix is None:
         raise _fail("journal_series_missing", f"No journal prefix for {company.code}.", 500)
     key = (
         JournalSequence.company_id == company.id,
-        JournalSequence.series == SERIES,
+        JournalSequence.series == series,
         JournalSequence.year == gl_date.year,
         JournalSequence.month == gl_date.month,
     )
@@ -201,7 +246,7 @@ def _next_number(session: Session, company: Company, gl_date: date) -> str:
         session.add(
             JournalSequence(
                 company_id=company.id,
-                series=SERIES,
+                series=series,
                 year=gl_date.year,
                 month=gl_date.month,
                 last_number=1,
@@ -211,7 +256,7 @@ def _next_number(session: Session, company: Company, gl_date: date) -> str:
     last = session.execute(
         select(JournalSequence.last_number).where(*key).execution_options(populate_existing=True)
     ).scalar_one()
-    return f"{SERIES}-{prefix}-{gl_date.year}-{gl_date.month:02d}-{last:04d}"
+    return f"{series}-{prefix}-{gl_date.year}-{gl_date.month:02d}-{last:04d}"
 
 
 def _lines(session: Session, journal_id: int) -> list[JournalLine]:
@@ -326,6 +371,58 @@ def _reject_for_validation(
 # --- structural checks on input -----------------------------------------------------------
 
 
+def _lookup_references(session: Session, company: Company, line, number: int):
+    """Resolve a line's account, project and cost centre codes (structural errors, 422)."""
+    label = f"Line {number}"
+    account = session.scalars(
+        select(ChartOfAccount).where(ChartOfAccount.code == line.account_code)
+    ).first()
+    if account is None:
+        raise _fail(
+            "unknown_account",
+            f"{label}: account {line.account_code} does not exist.",
+            422,
+            line=number,
+        )
+    project = None
+    if line.project_code:
+        project = session.scalars(select(Project).where(Project.code == line.project_code)).first()
+        if project is None:
+            raise _fail(
+                "unknown_project",
+                f"{label}: project {line.project_code} does not exist.",
+                422,
+                line=number,
+            )
+        if project.company_id != company.id:
+            raise _fail(
+                "dimension_wrong_company",
+                f"{label}: project {line.project_code} belongs to another company.",
+                422,
+                line=number,
+            )
+    cost_centre = None
+    if line.cost_centre_code:
+        cost_centre = session.scalars(
+            select(CostCentre).where(CostCentre.code == line.cost_centre_code)
+        ).first()
+        if cost_centre is None:
+            raise _fail(
+                "unknown_cost_centre",
+                f"{label}: cost centre {line.cost_centre_code} does not exist.",
+                422,
+                line=number,
+            )
+        if cost_centre.company_id != company.id:
+            raise _fail(
+                "dimension_wrong_company",
+                f"{label}: cost centre {line.cost_centre_code} belongs to another company.",
+                422,
+                line=number,
+            )
+    return account, project, cost_centre
+
+
 def _resolve_input(session: Session, data: JournalInput):
     """Check the input and resolve codes to rows. Raises JournalError (nothing saved)."""
     company = session.get(Company, data.company_id)
@@ -372,10 +469,10 @@ def _resolve_input(session: Session, data: JournalInput):
                 422,
                 line=number,
             )
-        if line.counterparty_type not in (None, "customer", "supplier"):
+        if line.counterparty_type not in (None, *COUNTERPARTY_TYPES):
             raise _fail(
                 "invalid_counterparty_type",
-                f"{label}: counterparty type must be customer or supplier.",
+                f"{label}: counterparty type must be customer, supplier or contractor.",
                 422,
                 line=number,
             )
@@ -391,54 +488,10 @@ def _resolve_input(session: Session, data: JournalInput):
                     422,
                     line=number,
                 )
-        account = session.scalars(
-            select(ChartOfAccount).where(ChartOfAccount.code == line.account_code)
-        ).first()
-        if account is None:
-            raise _fail(
-                "unknown_account",
-                f"{label}: account {line.account_code} does not exist.",
-                422,
-                line=number,
-            )
-        project = None
-        if line.project_code:
-            project = session.scalars(
-                select(Project).where(Project.code == line.project_code)
-            ).first()
-            if project is None:
-                raise _fail(
-                    "unknown_project",
-                    f"{label}: project {line.project_code} does not exist.",
-                    422,
-                    line=number,
-                )
-            if project.company_id != company.id:
-                raise _fail(
-                    "dimension_wrong_company",
-                    f"{label}: project {line.project_code} belongs to another company.",
-                    422,
-                    line=number,
-                )
-        cost_centre = None
-        if line.cost_centre_code:
-            cost_centre = session.scalars(
-                select(CostCentre).where(CostCentre.code == line.cost_centre_code)
-            ).first()
-            if cost_centre is None:
-                raise _fail(
-                    "unknown_cost_centre",
-                    f"{label}: cost centre {line.cost_centre_code} does not exist.",
-                    422,
-                    line=number,
-                )
-            if cost_centre.company_id != company.id:
-                raise _fail(
-                    "dimension_wrong_company",
-                    f"{label}: cost centre {line.cost_centre_code} belongs to another company.",
-                    422,
-                    line=number,
-                )
+        check_counterparty(
+            session, company.id, number, line.counterparty_type, line.counterparty_code
+        )
+        account, project, cost_centre = _lookup_references(session, company, line, number)
         resolved.append((number, line, account, project, cost_centre, currency))
     return company, period, resolved
 
@@ -608,10 +661,27 @@ def post(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     """approved -> posted, creating one immutable ledger entry per line in the same transaction.
 
     The period is re-checked; if it is no longer open this raises 409 `period_not_open` and the
-    journal stays `approved` (nothing was changed, so the caller rolls back).
+    journal stays `approved` (nothing was changed, so the caller rolls back). An approver other
+    than the preparer must be on record (403 `segregation_of_duties` otherwise).
     """
     journal = _load_journal(session, journal_id)
     _require_status(journal, APPROVED)
+    return _post_approved(session, user_id, journal)
+
+
+def _post_approved(
+    session: Session, user_id: int, journal: JournalHeader, **audit_detail: object
+) -> JournalHeader:
+    """Shared by `post` and the sub-ledger entry point: approved -> entries -> posted."""
+    if (
+        journal.approved_by_user_id is None
+        or journal.approved_by_user_id == journal.prepared_by_user_id
+    ):
+        raise _fail(
+            "segregation_of_duties",
+            "A journal can only be posted when a user other than the preparer approved it.",
+            403,
+        )
     period = _fresh_period(session, journal.period_id)
     if period.status != "open":
         raise _fail(
@@ -644,10 +714,13 @@ def post(session: Session, user_id: int, journal_id: int) -> JournalHeader:
                 posted_at=posted_at,
             )
         )
+    # The database only accepts a ledger entry while its journal is `approved` (trigger), so the
+    # entries must reach the database BEFORE the status change: flush them first.
+    session.flush()
     journal.status = POSTED
     journal.posted_by_user_id = user_id
     journal.posted_at = posted_at
-    _audit(session, user_id, journal, "journal.posted")
+    _audit(session, user_id, journal, "journal.posted", **audit_detail)
     session.flush()
     return journal
 
@@ -662,6 +735,15 @@ def create_reversal(
     `state_changed=False` and saves nothing.
     """
     original = _load_journal(session, journal_id)
+    if original.source != "manual":
+        raise _fail(
+            "subledger_journal",
+            f"Journal {original.journal_number} comes from {original.source} "
+            f"{original.source_reference}; correct it through that document, not by reversal.",
+            409,
+            source=original.source,
+            source_reference=original.source_reference,
+        )
     _require_status(original, POSTED)
     if original.reverses_journal_id is not None:
         raise _fail("cannot_reverse_reversal", "A reversal journal cannot itself be reversed.", 409)
@@ -688,7 +770,7 @@ def create_reversal(
 
     reversal = JournalHeader(
         company_id=company.id,
-        source=original.source,
+        source="manual",
         journal_type="reversal",
         gl_date=gl_date,
         period_id=period.id,
@@ -773,6 +855,7 @@ __all__ = [
     "JournalInput",
     "LineInput",
     "approve",
+    "check_counterparty",
     "create_draft",
     "create_reversal",
     "imbalance_minor",

@@ -38,6 +38,24 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Per-company permissions | `AccessContext.permissions_for(company_id)` from each role assignment; group-scope roles apply to all entities | A user can be preparer in one entity and approver in another; write rights must follow the entity. |
 | Test tooling | `pytest-xdist` (full suite with `-n 6`, ~3 min instead of ~8), `PyYAML` (tests load the frozen bar YAML) | Faster gauntlet rounds; bar figures are read from the bar, never copied. |
 
+## Technology decisions (Day 3)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Sub-ledger posting | One entry point, `engines/ledger/subledger.py` `post_subledger_journal`, used by the AP and AR engines; series `AP`/`AR` in `journal_sequences` | Sub-ledgers cannot bypass the Day 2 validation, period and immutability rules; one place enforces them. |
+| Document engines | `engines/ap`, `engines/ar`, `engines/contractors`, plus shared `fx_rates`, `numbering`, `errors` | PART 6 engine functions are UI-agnostic and called by the API; the caller owns the transaction (release all-or-nothing by rollback). |
+| Database controls | Ledger tables rebuilt in 0003 (insert as draft only, legal transitions, ledger entry must equal an approved line); 74 document triggers (lines editable only in draft, approved documents frozen); SoD CHECKs incl. three different users per payment batch | Day 2 backlog B2-P1-1..4 closed; controls hold against stray SQL, not only through the API. |
+| Carrying amounts | Stored from the posted journal; clearing adds a transaction-0 adjustment line when needed | Sub-ledger and control accounts reconcile to the minor unit; the same shape serves Day 5 revaluation. |
+| Document numbers | Fixed formats per entity; next = highest used + 1; a user may enter a number continuing a previous system | The bar's identifiers (PO-UK-2026-0412, PAY-UK-3310, ...) are reproducible without seeding sequence positions. |
+| Seed | Master data only (180 suppliers, 35 customers, 120 contractors), no transactions | The Day 2 trial balance and scenario H start from an empty ledger; the bar journeys are created through the app. |
+| Frontend | Shared document kit (`features/documents`) for lists, details, actions and forms; per-entity gating from `Me.permissions_by_company` | One interaction model across AP, Procurement and AR; write controls follow the selected entity. |
+
+## Enterprise comparison (Day 3)
+
+Coupa, Tipalti and Basware are the comparison named by the build prompt (PART 9 Day 3). No vendor documentation
+was checked on Day 3, so no feature claim about them is made here; the Video 3 script flags the comparison as
+unsourced, to be sourced or cut before recording.
+
 ## Enterprise comparison (Day 2)
 
 SAP S/4HANA and Oracle Fusion Cloud ERP provide the same core ideas at enterprise scale: a configurable chart

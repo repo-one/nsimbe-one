@@ -5,8 +5,9 @@ import { EmptyState } from '../../components/DataState'
 import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, LockIcon, PencilIcon } from '../../components/icons'
 import { formatMoney, type CurrencyFormat } from '../../services/money'
 import type { Journal, JournalStatus, RejectionReason } from '../../types/gl'
+import { sourceDocumentLink } from '../documents/documentCommon'
 import { describeImbalance } from './journalForm'
-import { STATUS_LABEL, glLink } from './glCommon'
+import { SOURCE_LABEL, STATUS_LABEL, glLink, useCurrencyFor } from './glCommon'
 
 const STATUS_STYLE: Record<JournalStatus, { className: string; Icon: typeof CheckIcon }> = {
   draft: { className: 'status-closed', Icon: PencilIcon },
@@ -161,6 +162,9 @@ export function RejectionReasons({ reasons, imbalanceMinor, currency }: { reason
 }
 
 export function JournalLinesTable({ journal, currency }: { journal: Journal; currency: CurrencyFormat }) {
+  const currencyFor = useCurrencyFor()
+  // Sub-ledger journals can carry foreign-currency lines: show currency, transaction amount and rate beside the functional figures.
+  const showTransaction = journal.lines.some((line) => line.currency_code !== journal.currency_code)
   return (
     <div className="table-region" role="region" aria-label={`Lines of ${journal.display_number}`} tabIndex={0}>
       <table className="table">
@@ -175,6 +179,7 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
             <th scope="col" className="text-right">
               Credit
             </th>
+            {showTransaction ? <th scope="col">Transaction (currency, amount, rate)</th> : null}
             <th scope="col">Project</th>
             <th scope="col">Cost centre</th>
             <th scope="col">Counterparty</th>
@@ -195,6 +200,11 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
               <td className="text-right">
                 {line.side === 'Cr' ? <Money minor={line.functional_amount_minor} currency={currency} /> : null}
               </td>
+              {showTransaction ? (
+                <td className="whitespace-nowrap" data-testid={`transaction-${line.line_number}`}>
+                  <Money minor={line.transaction_amount_minor} currency={currencyFor(line.currency_code)} /> @ <span className="num">{line.exchange_rate}</span>
+                </td>
+              ) : null}
               <td>{line.project ? `${line.project.code} ${line.project.name}` : ''}</td>
               <td>{line.cost_centre ? line.cost_centre.code : ''}</td>
               <td>{line.counterparty_code ? `${line.counterparty_code} (${line.counterparty_type ?? ''})` : ''}</td>
@@ -214,11 +224,35 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
             <td className="px-3 py-1.5 text-right font-semibold">
               <Money minor={journal.total_credit_minor} currency={currency} />
             </td>
-            <td colSpan={5} />
+            <td colSpan={showTransaction ? 6 : 5} />
           </tr>
         </tfoot>
       </table>
     </div>
+  )
+}
+
+/**
+ * Where a journal came from: "Manual journal", or the sub-ledger document that posted it. The document links to its
+ * page (supplier or customer invoice, credit note, payment batch, receipt).
+ */
+export function JournalSource({ journal }: { journal: Pick<Journal, 'source' | 'source_reference' | 'source_document'> }) {
+  const { selection } = useEntity()
+  const label = SOURCE_LABEL[journal.source] ?? journal.source
+  const doc = journal.source_document
+  if (!doc) return <span data-testid="journal-source">{journal.source_reference ? `${label}: ${journal.source_reference}` : label}</span>
+  const target = sourceDocumentLink(doc.type, doc.id, doc.number)
+  return (
+    <span data-testid="journal-source">
+      {label}:{' '}
+      {target ? (
+        <Link to={glLink(selection, target.path, target.params)} className="code">
+          {doc.number}
+        </Link>
+      ) : (
+        <span className="code">{doc.number}</span>
+      )}
+    </span>
   )
 }
 

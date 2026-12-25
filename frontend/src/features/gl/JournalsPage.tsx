@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { useMe } from '../../app/session-context'
+import { useCan } from '../../app/permissions'
 import { EmptyState, ResourceView } from '../../components/DataState'
 import { PageHeader } from '../../components/PageHeader'
 import { PlusIcon } from '../../components/icons'
@@ -116,9 +116,9 @@ function JournalsBody() {
 
 export function JournalsPage() {
   const company = useGlCompany()
-  const me = useMe()
+  const can = useCan()
   const link = useGlLink()
-  const canPrepare = me.permissions.includes('gl.journals.prepare')
+  const canPrepare = can('gl.journals.prepare')
   return (
     <>
       <PageHeader title="Journals">

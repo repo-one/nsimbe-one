@@ -40,9 +40,50 @@ Bar: `CONVENTIONS.md` §3, §4, §6, §8 and `scenario-day2-materials-journal.*`
 - **Trial balance and ledger** come from posted ledger entries only, cumulative to the as-at date; drafts and
   rejected journals never count. Day 2 does not yet roll income and expense into retained earnings at year end
   (Day 9).
-- **Not yet in force:** foreign-currency manual journals and the rounding-residue rule (Day 5); sub-ledger
-  postings from AP/AR/bank/payroll (Days 3-7).
+- **Not yet in force:** foreign-currency manual journals (Day 5); sub-ledger postings from bank and payroll
+  (Days 4 and 7). AP/AR postings and the rounding-residue rule arrived on Day 3 (below).
+
+## Rules in force from Day 3 (AP, AR and contractors)
+Bar: `scenario-A`, `scenario-B`, `scenario-C` (`.md`/`.yaml`), `CONVENTIONS.md` §3-§7. Engines:
+`backend/app/engines/{ap,ar,contractors,fx_rates,numbering}` posting through `engines/ledger/subledger.py`.
+Plan: `docs/architecture/day-03-plan.md`.
+- **Sub-ledger journals.** Every approved supplier invoice, credit note, released supplier payment, approved
+  customer invoice and approved receipt posts one journal through the Day 2 engine (`validate_journal`, open
+  period, conversion check), numbered `AP-`/`AR-{UK|EU|ME}-YYYY-MM-NNNN`, walked draft -> awaiting approval ->
+  approved -> posted in one transaction. Preparer = document preparer, approver = document approver (must
+  differ), poster = approver or payment releaser. If validation fails nothing is saved. A sub-ledger journal is
+  corrected through its document (credit note), never by a manual reversal. Journal <-> document links both ways.
+- **Exchange rates.** Synthetic rates only (the 8 EURGBP rows of §4), functional per 1 transaction unit, 4 dp,
+  exact date: no rate for the document date means the document is refused (`rate_not_found`). The rate used is
+  stored on the document and every line.
+- **Supplier invoices.** Three-way match against PO and goods receipts with zero tolerance: any quantity or
+  price variance blocks submission. Exact duplicates (same supplier, normalised number) are refused; same
+  supplier, amount and date is flagged. Journal: one Dr per line, then Cr 2100 for the total (bar A-J1).
+- **Contractor payables.** Only through a self-billed invoice for the **approved hours** of an approved or
+  partially approved timesheet, at the assignment rate, on 5200 with the assignment's project. Disputed hours
+  are held on the timesheet as disputed value and never reach the ledger (bar B: 140 of 160 h, £8,750.00).
+  The timesheet approver is the assignment's named approver and differs from the recorder and from the
+  self-bill preparer.
+- **Customer invoices and retention.** Retention = HALF_UP(gross x rate / 100), rate 0-20 % per invoice; amount
+  due = gross - retention. Journal: Dr 1100 amount due, Dr 1110 retention (contract asset, IFRS 15.107),
+  Cr 4000 per line (bar C-J1). Release of retention is Day 6.
+- **Payments.** Batches are created, approved and released by three different users (engine, API, database
+  CHECKs). Release posts one journal per counterparty payment, all or nothing: Dr 2100 per document cleared at
+  its carrying amount, realised FX to 7100, Cr 1010 for the functional amount paid (bar A-J2, B-J2).
+  Foreign-currency documents are settled in full.
+- **Receipts.** Allocated exactly in full to open invoices of one customer, approved by a second user: Dr 1010,
+  Cr 1100 per invoice at carrying amount, realised FX to 7100 (bar C-J2).
+- **Realised FX** (§5): liability carrying cleared - functional paid; asset functional received - carrying
+  cleared; positive is a gain; not allocated to project cost. Carrying amount = what the document's posted
+  journal put on the control account (no revaluation before Day 5).
+- **Rounding residue** (§6): when separate line conversions leave a functional difference of at most half a
+  minor unit per foreign line, one transaction-0 line on the largest foreign-currency line's account balances
+  it. Clearing a document whose carrying amount differs from its converted amount adds a transaction-0
+  "Carrying amount adjustment" line on the control account, so sub-ledger and control account always agree.
+- **Debtor ageing** (not due, 1-30, 31-60, 61-90, over 90 days past due) on amount due less receipts as at a
+  date; retention is shown separately and not aged.
+- **Tax.** VAT and CIS out of scope (§7): no VAT or CIS lines; contractor payments shown gross.
 
 ## Added by later stages
-AP/AR/retention (Day 3), reconciliation (Day 4), FX (Day 5),
+Reconciliation (Day 4), FX (Day 5),
 project finance (Day 6), payroll (Day 7), reporting (Day 8), close (Day 9).

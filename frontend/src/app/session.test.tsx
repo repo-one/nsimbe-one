@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { groupFinanceDirector } from '../test/fixtures'
@@ -11,7 +11,7 @@ describe('session', () => {
     renderApp('/admin/roles?entity=MIEG')
 
     expect(await screen.findByRole('heading', { level: 1, name: /Sign in/ })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fadmin%2Froles%3Fentity%3DMIEG')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fadmin%2Froles%3Fentity%3DMIEG'))
   })
 
   it('redirects to /login when any request returns 401 mid-session', async () => {
@@ -19,7 +19,7 @@ describe('session', () => {
     renderApp('/admin/roles?entity=MCUK')
 
     expect(await screen.findByRole('heading', { level: 1, name: /Sign in/ })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fadmin%2Froles%3Fentity%3DMCUK')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fadmin%2Froles%3Fentity%3DMCUK'))
   })
 
   it('shows a retryable error, not the login page, when the session check itself fails', async () => {
@@ -53,7 +53,7 @@ describe('session', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: /Sign in/ })).toBeInTheDocument()
     expect(server.calls).toContain('POST /auth/logout')
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/)
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/))
   })
 
   it('shows the signed-in name, role and the synthetic-data label in the top bar', async () => {

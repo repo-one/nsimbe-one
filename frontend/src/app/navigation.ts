@@ -4,6 +4,13 @@ export interface Destination {
   label: string
   /** Only live destinations have a route. Everything else is shown as "Not built yet". */
   live: boolean
+  /**
+   * Where the destination opens, and the path prefix that marks it as the current one. Required when `live`.
+   * `exact` matches the path exactly (Finance Home is "/", a prefix of everything).
+   */
+  path?: (permissions: string[]) => string
+  prefix?: string
+  exact?: boolean
 }
 
 export interface DestinationGroup {
@@ -13,14 +20,14 @@ export interface DestinationGroup {
 }
 
 export const DESTINATION_GROUPS: DestinationGroup[] = [
-  { id: 'home', label: 'Home', destinations: [{ id: 'home', label: 'Finance Home', live: true }] },
+  { id: 'home', label: 'Home', destinations: [{ id: 'home', label: 'Finance Home', live: true, path: () => '/', prefix: '/', exact: true }] },
   {
     id: 'record',
     label: 'Record and pay',
     destinations: [
-      { id: 'gl', label: 'General Ledger', live: true },
-      { id: 'ap', label: 'Accounts Payable', live: false },
-      { id: 'ar', label: 'Accounts Receivable', live: false },
+      { id: 'gl', label: 'General Ledger', live: true, path: () => '/gl/journals', prefix: '/gl' },
+      { id: 'ap', label: 'Accounts Payable', live: true, path: () => '/ap/invoices', prefix: '/ap' },
+      { id: 'ar', label: 'Accounts Receivable', live: true, path: () => '/ar/invoices', prefix: '/ar' },
       { id: 'bank', label: 'Banking and Reconciliation', live: false },
     ],
   },
@@ -38,7 +45,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     destinations: [
       { id: 'payroll', label: 'Payroll', live: false },
       { id: 'expenses', label: 'Expenses', live: false },
-      { id: 'procurement', label: 'Procurement', live: false },
+      { id: 'procurement', label: 'Procurement', live: true, path: () => '/procurement/purchase-orders', prefix: '/procurement' },
     ],
   },
   {
@@ -50,7 +57,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
       { id: 'audit', label: 'Audit and Controls', live: false },
     ],
   },
-  { id: 'system', label: 'System', destinations: [{ id: 'admin', label: 'Administration', live: true }] },
+  { id: 'system', label: 'System', destinations: [{ id: 'admin', label: 'Administration', live: true, path: (permissions) => adminLandingPath(permissions), prefix: '/admin' }] },
 ]
 
 /** Administration opens on the first section the caller may use. */

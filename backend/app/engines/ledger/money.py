@@ -11,7 +11,11 @@ _PRECISION = 60  # far more digits than any amount x rate product needs; never r
 
 
 def parse_rate(rate: Decimal | str | int) -> Decimal:
-    """Parse a rate (functional per 1 transaction unit) to a positive Decimal at 4 dp, HALF_UP."""
+    """Parse a rate (functional per 1 transaction unit) to a positive Decimal at 4 dp.
+
+    A rate with more than 4 significant decimal places (1.23456) is refused, never rounded
+    silently; trailing zeros (1.23450) are fine. A rate that is zero or negative is refused.
+    """
     if (
         isinstance(rate, bool)
         or isinstance(rate, float)
@@ -24,11 +28,13 @@ def parse_rate(rate: Decimal | str | int) -> Decimal:
         raise ValueError(f"exchange rate {rate!r} is not a number") from error
     if not value.is_finite():
         raise ValueError(f"exchange rate {rate!r} is not a finite number")
+    if value <= 0:
+        raise ValueError(f"exchange rate {rate!r} must be greater than zero")
     with localcontext() as context:
         context.prec = _PRECISION
         quantised = value.quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
-    if quantised <= 0:
-        raise ValueError(f"exchange rate {rate!r} must be greater than zero")
+    if quantised != value:
+        raise ValueError(f"exchange rate {rate!r} has more than 4 decimal places")
     return quantised
 
 

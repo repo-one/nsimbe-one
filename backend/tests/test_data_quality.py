@@ -39,6 +39,11 @@ PROJECTS = "Projects"
 GRANTS = "Permission grants"
 ONE_ROLE = "One role per user"
 GL_EMPTY = "General ledger starts empty"
+PARTY_CODES = "Party codes valid and unique"
+PARTY_ATTRIBUTES = "Party company and currency"
+BAR_PARTIES = "Bar parties and assignment"
+ASSIGNMENTS = "Contractor assignments"
+RATES = "Exchange rates equal the bar"
 
 APPLICABLE_CHECKS = (
     ENTITY_RELATIONSHIPS,
@@ -56,6 +61,21 @@ APPLICABLE_CHECKS = (
     GRANTS,
     ONE_ROLE,
     GL_EMPTY,
+    PARTY_CODES,
+    PARTY_ATTRIBUTES,
+    BAR_PARTIES,
+    ASSIGNMENTS,
+    RATES,
+)
+# Day 3 sub-ledger integrity checks: real functions, NOT APPLICABLE on a fresh seed (no documents)
+SUBLEDGER_CHECKS = (
+    "Payment allocation",
+    "AP sub-ledger to control account 2100",
+    "AR sub-ledger to control account 1100",
+    "Retention held to control account 1110",
+    "Document and journal traceability",
+    "Timesheet hours identity",
+    "Journal balancing",
 )
 
 
@@ -128,24 +148,23 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "15 PASS, 0 FAIL, 5 NOT APPLICABLE"
+    assert report.summary == "20 PASS, 0 FAIL, 10 NOT APPLICABLE"
 
 
-def test_checks_without_day_one_data_are_not_applicable_never_pass(seeded):
+def test_checks_without_data_are_not_applicable_never_pass(seeded):
     report = run_data_quality(seeded)
     not_applicable = {r.name: r for r in report.results if r.status == NOT_APPLICABLE}
     assert set(not_applicable) == {
-        "Journal balancing",
-        "Payment allocation",
         "Scenario completeness",
         "Bank transaction integrity",
         "Project allocation integrity",
+        *SUBLEDGER_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
         assert reason.startswith("no ")
-        assert " exist before Day " in reason or name == "Journal balancing"
         assert not_applicable[name].checked == 0
+    assert all(not_applicable[name].checked == 0 for name in SUBLEDGER_CHECKS)
     text_report = report.to_text()
     assert "NOT APPLICABLE" in text_report
     assert "no journal records exist at seed time" in text_report
@@ -618,6 +637,10 @@ _JOURNAL_LINE = (
     "transaction_amount_minor, exchange_rate, functional_amount_minor) "
     "VALUES (1, 1, 1, 'Dr', 'GBP', 100, '1.0000', 100)"
 )
+_JOURNAL_APPROVED = (
+    "UPDATE journal_headers SET status = 'pending_approval'",
+    "UPDATE journal_headers SET status = 'approved', approved_by_user_id = 2",
+)
 _LEDGER_ENTRY = (
     "INSERT INTO ledger_entries (company_id, journal_id, journal_line_id, account_id, period_id, "
     "gl_date, debit_minor, credit_minor, currency_code, transaction_currency_code, "
@@ -639,7 +662,8 @@ _JOURNAL_SEQUENCE = (
             ("journal_headers holds 1 row(s)", "journal_lines holds 1 row(s)"),
         ),
         (
-            (_JOURNAL_HEADER, _JOURNAL_LINE, _LEDGER_ENTRY),
+            # A ledger entry is only accepted while its journal is approved (Day 3 trigger).
+            (_JOURNAL_HEADER, _JOURNAL_LINE, *_JOURNAL_APPROVED, _LEDGER_ENTRY),
             ("ledger_entries holds 1 row(s); the ledger must start empty",),
         ),
         ((_JOURNAL_SEQUENCE,), ("journal_sequences holds 1 row(s)",)),

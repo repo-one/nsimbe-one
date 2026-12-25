@@ -32,6 +32,8 @@ describe('parseMoney', () => {
     ['1.234', 'at most 2 decimal'],
     ['1,00', 'groups of three'],
     ['12,34,567', 'groups of three'],
+    ['0,001', 'groups of three'], // a leading 0 group is not a thousands separator (Day 2 backlog B2-P4-10)
+    ['00,100', 'groups of three'],
     ['1.2.3', 'digits only'],
     ['100000000000.01', 'too large'],
     ['99999999999999999999', 'too large'],

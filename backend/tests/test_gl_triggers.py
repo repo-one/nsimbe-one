@@ -96,6 +96,9 @@ def test_database_refuses_approver_equal_to_preparer(world):
 
 def test_ledger_entry_must_have_exactly_one_side(world):
     _posted(world)
+    # Trigger trg_ledger_entries_match_line (Day 3) refuses such an entry first; drop it (in this
+    # throwaway database) to prove the CHECK constraint stands on its own as well.
+    world.session.execute(text("DROP TRIGGER trg_ledger_entries_match_line"))
     with pytest.raises(IntegrityError, match="exactly_one_side"):
         world.session.execute(
             text(

@@ -67,9 +67,21 @@ class ValidationResult:
     imbalance_minor: int  # total debits minus total credits (functional); 0 when balanced
 
 
-def _is_revaluation(line: JournalLineInput) -> bool:
-    """Revaluation line: transaction amount 0, functional amount > 0 (CONVENTIONS s.6)."""
-    return line.transaction_amount_minor == 0 and line.functional_amount_minor > 0
+def _is_revaluation(line: JournalLineInput, functional_currency: str) -> bool:
+    """Revaluation line: transaction amount 0, functional amount > 0, in a FOREIGN currency.
+
+    CONVENTIONS s.6. A functional-currency line has no revaluation, so it never qualifies (B2-P1-1).
+    """
+    return (
+        line.currency_code != functional_currency
+        and line.transaction_amount_minor == 0
+        and line.functional_amount_minor > 0
+    )
+
+
+def _allowed_counterparty_types(control_type: str) -> tuple[str, ...]:
+    """1100 takes customers only; 2100 takes suppliers or contractors (Day 3)."""
+    return ("supplier", "contractor") if control_type == "supplier" else (control_type,)
 
 
 def _unbalanced_message(total_debit: int, total_credit: int) -> str:
@@ -103,14 +115,17 @@ def _line_reasons(
     reasons: list[Reason] = []
     label = f"Line {line.line_number}"
 
-    if line.functional_amount_minor <= 0:
+    revaluation = _is_revaluation(line, functional_currency)
+    if line.functional_amount_minor <= 0 or (
+        line.transaction_amount_minor <= 0 and not revaluation
+    ):
         reasons.append(
             Reason(
                 "zero_amount", f"{label}: the amount must be greater than zero.", line.line_number
             )
         )
 
-    if not _is_revaluation(line):
+    if not revaluation:
         try:
             expected = convert_half_up(line.transaction_amount_minor, line.exchange_rate)
         except (TypeError, ValueError):
@@ -172,15 +187,17 @@ def _line_reasons(
                     Reason(
                         "counterparty_required",
                         f"{label}: control account {line.account_code} requires a "
-                        f"{account.control_type} counterparty.",
+                        f"{' or '.join(_allowed_counterparty_types(account.control_type))} "
+                        "counterparty.",
                         line.line_number,
                     )
                 )
-            elif line.counterparty_type != account.control_type:
+            elif line.counterparty_type not in _allowed_counterparty_types(account.control_type):
+                wanted = " or ".join(_allowed_counterparty_types(account.control_type))
                 reasons.append(
                     Reason(
                         "counterparty_type_mismatch",
-                        f"{label}: account {line.account_code} requires a {account.control_type} "
+                        f"{label}: account {line.account_code} requires a {wanted} "
                         f"counterparty, not a {line.counterparty_type}.",
                         line.line_number,
                     )

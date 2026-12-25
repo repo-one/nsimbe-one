@@ -24,7 +24,12 @@ function routes(me: Me, extra: Record<string, Handler> = {}): Record<string, Han
 
 const named = { journal_number: 'MJ-UK-2026-11-0005', display_number: 'MJ-UK-2026-11-0005' }
 const eur = (id: number, status: Parameters<typeof makeJournal>[1], allowed: Parameters<typeof makeJournal>[2]): Journal =>
-  makeJournal(id, status, allowed, 10000000, { company_id: 2, currency_code: 'EUR' })
+  // A journal in the EUR functional currency has EUR lines too (rate 1.0000), so it shows no foreign-currency column.
+  makeJournal(id, status, allowed, 10000000, {
+    company_id: 2,
+    currency_code: 'EUR',
+    lines: makeJournal(id, status, allowed).lines.map((line) => ({ ...line, currency_code: 'EUR' })),
+  })
 
 describe('journal belongs to another entity', () => {
   it('detail: shows an honest state, offers no actions and no amounts', async () => {
@@ -174,7 +179,7 @@ describe('journal actions: results and failures', () => {
     await user.click(await screen.findByRole('button', { name: 'Post to ledger' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Post to ledger' }))
     expect(await screen.findByRole('link', { name: /View trial balance as at 10 Nov 2026/ })).toBeInTheDocument()
-    expect(screen.getByTestId('live-region')).toHaveTextContent('Journal MJ-UK-2026-11-0005 posted to the ledger.')
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('Journal MJ-UK-2026-11-0005 posted to the ledger.'))
   })
 
   it('shows the 409 period_not_open message in the dialog and leaves the journal as it was', async () => {
@@ -244,7 +249,7 @@ describe('journal actions: results and failures', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText(reason)).toBeInTheDocument()
     expect(screen.getByTestId('imbalance')).toHaveTextContent('Difference: £1.00 — debits exceed credits')
-    expect(screen.getByTestId('live-region')).toHaveTextContent('rejected by validation')
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('rejected by validation'))
   })
 
   it('shows the reasons of a failed reversal in the dialog', async () => {
@@ -274,5 +279,35 @@ describe('journal actions: results and failures', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create reversal' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Period Sep 2026 is closed.')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+})
+
+describe('Day 2 backlog B2-P4-7 and B2-P4-8', () => {
+  it('B2-P4-7: the journal form error summary takes focus on every failed attempt, not only the first', async () => {
+    mockApi(routes(preparer))
+    const user = userEvent.setup()
+    renderApp('/gl/journals/new?entity=MCUK')
+    await screen.findByLabelText('Line 1 account')
+    await user.click(screen.getByRole('button', { name: 'Submit for approval' }))
+    const summary = await screen.findByRole('alert')
+    expect(summary).toHaveFocus()
+    ;(screen.getByLabelText('Description') as HTMLElement).focus()
+    expect(summary).not.toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Submit for approval' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus())
+  })
+
+  it('B2-P4-8: a too-short reject reason marks the textarea invalid, and it is described by its requirement', async () => {
+    mockApi(routes(approver, { 'GET /journals/5': ok(makeJournal(5, 'pending_approval', ['approve', 'reject'], 10000000, named)) }))
+    const user = userEvent.setup()
+    renderApp('/gl/journals/5?entity=MCUK')
+    await user.click(await screen.findByRole('button', { name: 'Reject' }))
+    const dialog = screen.getByRole('dialog')
+    const reason = within(dialog).getByLabelText('Reason')
+    expect(reason).not.toHaveAttribute('aria-invalid')
+    expect(reason).toHaveAccessibleDescription('Required: 3 to 500 characters.')
+    await user.click(within(dialog).getByRole('button', { name: 'Reject journal' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give a reason of 3 to 500 characters.')
+    expect(reason).toHaveAttribute('aria-invalid', 'true')
   })
 })

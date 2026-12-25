@@ -1,6 +1,11 @@
-"""Seed orchestration and command line for the demonstration data (Day 1 base + Day 2 GL setup).
+"""Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
+Day 3 master data).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
+Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
+rates, 180 suppliers, 35 customers, 120 contractors and their assignments. It seeds no
+transactions (no POs, invoices, receipts, timesheets, payments or journals): the ledger stays
+empty, as the Day 2 trial balance and scenario H require.
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -29,10 +34,15 @@ from app.demo_data import (
     SEED_VERSION,
     access,
     companies,
+    contractors,
     currencies,
+    customers,
+    day3_access,
+    exchange_rates,
     gl_access,
     gl_reference,
     people,
+    suppliers,
 )
 from app.demo_data import periods as period_data
 from app.demo_data.validation import DataQualityReport, run_data_quality
@@ -147,11 +157,16 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     companies.insert_departments(session)
     access.insert_access(session)
     gl_access.insert_gl_access(session)
+    day3_access.insert_day3_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     people.insert_users(session, password)
     companies.insert_cost_centres(session)
     period_data.insert_periods(session, demo_date)
+    exchange_rates.insert_exchange_rates(session)
+    suppliers.insert_suppliers(session)
+    customers.insert_customers(session)
+    contractors.insert_contractors(session, demo_date)
     insert_settings(session, demo_date)
 
 
@@ -199,7 +214,7 @@ def report_path(database_url: str) -> Path:
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m app.demo_data.seed",
-        description="Load the deterministic synthetic demonstration data (Day 1 + Day 2 setup).",
+        description="Load the deterministic synthetic demonstration data (master data only).",
     )
     parser.add_argument(
         "--reset", action="store_true", help="delete all existing data first, then seed"

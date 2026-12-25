@@ -1,7 +1,9 @@
-# Database design (Day 1 and Day 2)
+# Database design (Day 1, Day 2 and Day 3)
 
-Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation` and
-`0002_day2_general_ledger`, as it exists after Day 2. This is a design document: it explains the
+Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
+`0002_day2_general_ledger` and `0003_day3_ap_ar_contractors`, as it exists after Day 3 (41 tables
+including `alembic_version`, 85 triggers). Sections 1 to 8 are the Day 1 and Day 2 design, updated where Day 3
+changes them; section 9 is the Day 3 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -13,17 +15,17 @@ repeated here; see:
   the financial-period status rule and the data-quality checks.
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
-The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py` and
-`0002_day2_general_ledger.py` (schema and triggers), `backend/app/models/` (ORM),
+The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
+`0002_day2_general_ledger.py` and `0003_day3_ap_ar_contractors.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
-engine that writes the Day 2 tables), `backend/app/demo_data/` (seed and validation).
+engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/demo_data/` (seed and validation).
 
 All data in the database is synthetic. `system_settings` holds `data.classification = synthetic`.
 
 ## 1. Domain map
 
-Day 1 builds 13 tables and Day 2 adds 6 (plus Alembic's own `alembic_version`): 19 application
-tables in all. PART 5.2 says to implement domains progressively rather than create unused empty
+Day 1 builds 13 tables, Day 2 adds 6 and Day 3 adds 21 (plus Alembic's own `alembic_version`): 40 application
+tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). PART 5.2 says to implement domains progressively rather than create unused empty
 tables, so everything else is deliberately absent.
 
 ### 1.1 Day 1 tables
@@ -56,13 +58,14 @@ header, an account, a project and a cost centre; `ledger_entries` point at the h
 
 ### 1.3 Deliberately not built
 
-Not built on Day 1 or Day 2 (each arrives with the day that has a consumer for it):
+Not built on Day 1 or Day 2 (each arrives with the day that has a consumer for it). Day 3 has since built
+`exchange_rates` and the AP, procurement, AR and contractor slices (section 9); what is still not built after Day 3 is
+listed in 9.10.
 
-- In the Company and organisation domain: `subsidiaries` (see decision 2.7) and `exchange_rates`
-  (exchange rates are Day 5; the Day 2 API refuses non-functional currencies, see 2.10).
-- Whole domains: People and relationships; Projects and contracts (beyond the minimal `projects`);
-  AP and procurement; AR; Banking and reconciliation; FX and treasury; Payroll and expenses;
-  Reporting and FP&A.
+- In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
+  (synthetic bar rates only; rate maintenance, closing rates and revaluation are Day 5).
+- Whole domains: People and relationships (beyond the Day 3 `contractors`); Projects and contracts (beyond the
+  minimal `projects`); Banking and reconciliation; FX and treasury; Payroll and expenses; Reporting and FP&A.
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
 - Remaining Infrastructure tables (`import_jobs`, `export_jobs`, `notifications`, `attachments`,
@@ -210,9 +213,11 @@ Timestamps are naive UTC `DATETIME` values written by the application (`utc_now(
 - `projects` holds the 12 projects of the plan. CBE (Cross-Border Energy) is booked in MCUK with a
   NULL `currency_code` (multi-currency).
 - Counterparty on a journal line is a type plus a free-text code (`counterparty_type`,
-  `counterparty_code`) because suppliers and customers do not exist as tables until Day 3. Day 2
-  checks that a control account line carries a counterparty of the right type, not that the code
-  refers to a real supplier or customer.
+  `counterparty_code`) because suppliers and customers did not exist as tables on Day 2. Day 2
+  checked that a control account line carries a counterparty of the right type, not that the code
+  refers to a real supplier or customer. From Day 3 the engine also requires the code to exist in
+  `suppliers`, `customers` or `contractors` of the journal's company (no foreign key: the column stays a
+  type plus a code, see 9.4).
 - Manual journals are in the company's functional currency only: the API refuses another currency
   with 422 `foreign_currency_not_supported`. `journal_lines` and `ledger_entries` nevertheless carry
   transaction currency, rate and functional amount so the schema does not change when foreign
@@ -239,7 +244,9 @@ INSERT, UPDATE or DELETE of a `journal_lines` row whose parent journal is not `d
 a `journal_headers` row whose status is `posted` or `rejected`; and DELETE of a header that is not a
 draft. Consequences: a draft is freely editable and deletable; once submitted its lines are frozen;
 a rejected journal is a permanent record; a posted journal is permanent and is corrected only by a
-reversal journal. The triggers are created by raw SQL in the migration (they are not expressible in
+reversal journal (a sub-ledger journal is corrected through its document). Day 3 adds four more triggers on the same tables, so a
+pending or approved journal can change only its workflow columns and a ledger entry can only be a copy of a line of an approved
+journal (9.5). The triggers are created by raw SQL in the migration (they are not expressible in
 the ORM models) and removed by `downgrade`. Tested in `backend/tests/test_gl_triggers.py`.
 
 ### 2.13 Balances are computed, not stored
@@ -345,8 +352,12 @@ means a constraint or trigger that applies to every writer; "engine" means
 | Correct a posted journal only by reversal; one live reversal per journal; a reversal cannot be reversed | Partial UNIQUE index on `reverses_journal_id` for non-rejected rows | Sides swapped, same amounts and dimensions, `reverses_journal_id` set; `already_reversed`, `cannot_reverse_reversal` | 409 for both; the reversal itself goes through approval and posting |
 | Drafts, pending and rejected journals never reach the ledger or the trial balance | `ledger_entries` is written only at posting | Queries read `ledger_entries` only | Read-only endpoints |
 
-Known gaps in the database layer, all unreachable through the application paths and logged in
-`docs/stage-reports/day-02-backlog.md` (B2-P1-2, B2-P1-3, B2-P1-4):
+Known gaps in the database layer on Day 2, all unreachable through the application paths and logged in
+`docs/stage-reports/day-02-backlog.md` (B2-P1-2, B2-P1-3, B2-P1-4). **Day 3 closed the first two** (migration 0003:
+CHECKs `ck_journal_headers_approved_has_distinct_approver` and `ck_journal_headers_posted_has_poster`, and the four
+ledger-hardening triggers, see 9.5) **and `parse_rate` now refuses more than four decimal places** (B2-P1-4). Still
+open: nothing in the database checks that header totals equal the sum of the lines, or that a posted journal
+balances. The list as it stood on Day 2:
 
 - The approver CHECK passes when `approved_by_user_id` is NULL, and no CHECK ties status
   `approved` or `posted` to a non-NULL approver.
@@ -360,12 +371,13 @@ Known gaps in the database layer, all unreachable through the application paths 
 
 ## 4. Migration procedure
 
-Two revisions exist, in a linear chain:
+Three revisions exist, in a linear chain:
 
 | Revision | Down revision | Creates |
 |---|---|---|
 | `0001_day1_foundation` | none | the 13 Day 1 tables; `downgrade` drops them in reverse dependency order |
 | `0002_day2_general_ledger` | `0001_day1_foundation` | `chart_of_accounts`, `journal_sequences`, `projects`, `journal_headers`, `journal_lines`, `ledger_entries`, their indexes and the 7 triggers; `downgrade` drops the triggers, then the tables in reverse order |
+| `0003_day3_ap_ar_contractors` | `0002_day2_general_ledger` | rebuilds `journal_headers`, `journal_lines`, `ledger_entries` (new CHECKs, `source_reference`), 4 ledger-hardening triggers, 21 new tables, their indexes and 74 document-integrity triggers; behaviour of `upgrade` and `downgrade` in 9.9 |
 
 Alembic config: `backend/alembic.ini`; scripts in `backend/migrations/`; `render_as_batch=True`. The
 database URL is `NSIMBE_DATABASE_URL`, default `data/db/nsimbe.sqlite3` under the repo root (the
@@ -379,8 +391,9 @@ From the repo root, in PowerShell:
 ```powershell
 cd backend
 .venv\Scripts\alembic upgrade head      # create or upgrade the schema
-.venv\Scripts\alembic current           # shows 0002_day2_general_ledger (head)
-.venv\Scripts\alembic downgrade -1      # undo Day 2 only: drops the GL tables and triggers
+.venv\Scripts\alembic current           # shows 0003_day3_ap_ar_contractors (head)
+.venv\Scripts\alembic downgrade -1      # undo Day 3 only: refuses if any Day 3 row exists (9.9)
+.venv\Scripts\alembic downgrade 0001_day1_foundation   # undo Day 2 as well: drops the GL tables and triggers
 .venv\Scripts\alembic downgrade base    # drops every table (destroys the data)
 ```
 
@@ -396,7 +409,7 @@ applied to a database someone cares about. Tests migrate a fresh temp-file datab
 
 ## 5. Seed: dependency order and reset
 
-The seed (`backend/app/demo_data/seed.py`, seed version `day02.1`) inserts in a fixed order so that
+The seed (`backend/app/demo_data/seed.py`, seed version `day03.1`) inserts in a fixed order so that
 parents precede children and row ids are the same on every run:
 
 1. `currencies`
@@ -410,6 +423,12 @@ parents precede children and row ids are the same on every run:
 9. `cost_centres` (needs `companies`, `departments`; `owner_user_id` needs `users`)
 10. `financial_periods` (needs `companies`)
 11. `system_settings`
+
+Day 3 inserts (`seed.py` `insert_all`), after the periods and before the settings: the Day 3 permissions and grants
+(`day3_access.py`, after the Day 2 access data), `exchange_rates` (the eight EURGBP rows of the bar), `suppliers` (180),
+`customers` (35), `contractors` (120) with one `contractor_assignments` row each. Master data only: the seed creates
+no purchase orders, goods receipts, invoices, credit notes, payments, receipts or timesheets, so the ledger stays
+empty (the bar's starting points hold). See `DEMO_DATA_SPECIFICATION.md`.
 
 `user_sessions` and `audit_logs` are never seeded; the API writes them. `journal_sequences`,
 `journal_headers`, `journal_lines` and `ledger_entries` are never seeded either: the general ledger
@@ -429,8 +448,9 @@ $env:NSIMBE_DEMO_PASSWORD = "<choose-a-local-demo-password>"
 
 Reset procedure: `--reset` deletes all rows from every table (children before parents, including
 `user_sessions`, `audit_logs` and any journals and ledger entries that were posted) and reloads, in one
-transaction. The Day 2 triggers would refuse to delete posted journals and ledger entries, so
-inside that same transaction the reset reads the trigger definitions from `sqlite_master`, drops
+transaction. The triggers (11 on the ledger tables and, from Day 3, 74 more on the document tables) would refuse to delete posted
+journals, ledger entries, approved documents and goods receipts, so
+inside that same transaction the reset reads every trigger definition from `sqlite_master`, drops
 them, deletes the rows, and recreates them from the saved definitions. If anything fails, including
 a failing data-quality check, the transaction rolls back: the previous data remains and the triggers
 are restored, never left disabled. After a reset every active session is gone, so signed-in browsers
@@ -447,7 +467,10 @@ covers are listed in `DEMO_DATA_SPECIFICATION.md` and summarised in section 3.3.
 command to run the report against a database without re-seeding it; it is exercised by
 `backend/tests/test_data_quality.py` (each check is shown to FAIL on deliberately corrupted data) and
 `backend/tests/test_seed.py`. The Day 2 integrity rules are exercised by `backend/tests/test_gl_*.py`
-(migration, constraints, triggers, engine, bar) and `test_api_gl*.py`.
+(migration, constraints, triggers, engine, bar) and `test_api_gl*.py`. The Day 3 checks live in
+`backend/app/demo_data/validation_day3.py` (party codes, bar parties, assignments, exchange rates, and the sub-ledger
+integrity checks that report NOT APPLICABLE on a seed with no transactions) and are exercised by
+`test_data_quality_day3.py` and `test_seed_day3.py`; the checks are listed in `DEMO_DATA_SPECIFICATION.md`.
 
 ## 7. Backup and restore: not built
 
@@ -479,3 +502,259 @@ every journal.
    default and primary-key flag; every foreign key (name, referenced table and column, and count);
    every named index and constraint; every CHECK expression; and all 7 trigger names. Result: 0
    differences over 169 columns.
+
+**Day 3 (P9)** repeated the method for all 41 tables:
+
+1. A temporary SQLite file in a scratch folder was migrated with `NSIMBE_DATABASE_URL=sqlite:///<temp>.sqlite3
+   backend\.venv\Scripts\python.exe -m alembic upgrade head` (never the development database), giving
+   `alembic_version` `0003_day3_ap_ar_contractors`.
+2. A generator script read `PRAGMA table_info` for type, nullability, default and primary key; the table DDL in
+   `sqlite_master` for constraint names, CHECK expressions, UNIQUE and FK constraints (a parser that splits the DDL
+   at top-level commas); `PRAGMA index_info` and `sqlite_master` for the 58 named indexes (partial-index WHERE
+   clauses included); and `sqlite_master` for the 85 triggers (table, event and the `RAISE(ABORT, ...)` message). It
+   wrote the 21 Day 3 table sections and the two Day 3 trigger tables. Only the meanings (purposes and column
+   descriptions) are hand-written. The rebuilt ledger tables' changes were applied to the existing sections by hand.
+3. A separate comparison script parsed the finished markdown and compared it with the database. It was checked to
+   detect errors by deliberately corrupting a copy (a changed type, a changed CHECK, a changed trigger event: 3 of 3
+   found). Result on the finished file: 0 differences over 41 tables, 480 columns, 134 foreign keys, 142 CHECK constraints, 49 UNIQUE constraints, 41 primary keys, 58 indexes and 85 triggers (the Day 1 and Day 2 sections included).
+4. The scripts are scratch files, not part of the repository. To repeat the check, regenerate a temporary database and
+   compare the Type, Null, Default, PK, FK, UNIQUE, CHECK, index and trigger cells by hand or with a script of your own.
+
+## 9. Day 3: accounts payable, procurement, accounts receivable, contractors, and ledger hardening (revision 0003)
+
+Source: `backend/migrations/versions/0003_day3_ap_ar_contractors.py`, `backend/app/models/{fx,parties,procurement,payables,receivables,contractors,checks}.py`,
+`backend/app/engines/{ap,ar,contractors}/`, `fx_rates.py`, `numbering.py`, `engines/ledger/subledger.py`. Column-level detail is in
+`docs/database/data-dictionary.md`; the diagrams are in `docs/database/erd.md`; the endpoints are in `API_SPECIFICATION.md`
+section 10. All data is synthetic, and so are the exchange rates.
+
+### 9.1 What Day 3 adds
+
+| Domain | Tables | Role |
+|---|---|---|
+| Reference | `exchange_rates` | Synthetic daily rates, one row per currency pair and date, exact-date lookup. |
+| Parties | `suppliers`, `customers`, `contractors`, `contractor_assignments` | Counterparties per company with group-unique codes; assignments tie a contractor to a project, a rate, dates and a named timesheet approver. |
+| Procurement | `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines` | Orders, and immutable evidence of delivery against approved orders. |
+| Accounts payable | `supplier_invoices`, `supplier_invoice_lines`, `supplier_credit_notes`, `payment_batches`, `supplier_payments`, `payment_batch_lines` | Invoices (standard and self-billed), credit notes, and three-person payment batches with one payment per counterparty. |
+| Accounts receivable | `customer_invoices`, `customer_invoice_lines`, `customer_receipts`, `receipt_allocations` | Invoices with retention, receipts, and their allocation to invoices. |
+| Contractors | `timesheets`, `timesheet_lines` | Weekly hours submitted, approved and disputed. |
+| Ledger (rebuilt) | `journal_headers`, `journal_lines`, `ledger_entries` | New `source_reference`, sub-ledger sources, contractor counterparty type, new CHECKs and triggers. |
+
+21 new tables, 93 foreign keys from them, 78 new triggers (4 on the ledger tables, 74 on the document tables) and the
+indexes listed in the dictionary. Counterparty codes on journal lines are still not foreign keys (9.4).
+
+Relationships in outline (diagrams in `erd.md`): every party and document points at `companies`; `suppliers`,
+`customers` and `contractors` point at `currencies`; an assignment points at a contractor, a project and a user (the
+approver); a timesheet points at an assignment, a recorder and an approver; a purchase order points at a supplier and
+has lines; a goods receipt points at an approved order and has lines pointing at order lines; a supplier invoice
+points at exactly one of a supplier or a contractor, optionally at an order and a timesheet, and at a journal; a credit
+note points at one invoice; a payment batch has payments, a payment has batch lines naming exactly one invoice or one
+credit note; a customer invoice, receipt and allocation follow the same pattern; every posting document points at
+`journal_headers` through a unique `journal_id`.
+
+### 9.2 Money, quantities and rates (additions to 2.1)
+
+- Money is still integer minor units (`*_minor`). Quantities and hours are integer hundredths (`*_centi`): 200.00 t is
+  20000, 160.00 h is 16000. Line value is `HALF_UP(quantity_centi x unit_price_minor / 100)`, and the CHECK
+  `amount_matches` on order, supplier invoice and customer invoice lines enforces it in integer arithmetic
+  (`(q * p + 50) / 100`) when quantity and price are present. Those lines may also be value-only (quantity and price
+  both NULL, a CHECK keeps the pair together).
+- Exchange rates are 4 dp text (`rate`, `exchange_rate`, `payment_rate`, `receipt_rate`), enforced by a GLOB CHECK
+  (digits, one dot, exactly four decimals, greater than zero). The rate on a document is copied from `exchange_rates`
+  at the document date and stored with it, never looked up again. Same-currency documents carry `1.0000`.
+- Percentages (`customer_invoices.retention_rate`) are text with up to two decimals between 0 and 20, enforced by a
+  GLOB CHECK; retention is `HALF_UP(gross x rate / 100)`, and `amount_due_minor = gross_minor - retention_minor` is a
+  CHECK.
+- Realised FX is stored signed in functional minor units (`supplier_payments.realised_fx_minor`,
+  `customer_receipts.realised_fx_minor`): positive is a gain.
+- No float is used anywhere in the money path. SQLite `CAST(... AS REAL)` appears only inside the rate and percentage range CHECKs.
+
+### 9.3 The carrying-amount rule
+
+A document's stored functional carrying amount is the net functional amount its posted journal put on the control
+account (1100, 1110 or 2100), a rounding-residue line included: `supplier_invoices.functional_total_minor`,
+`supplier_credit_notes.functional_amount_minor`, `customer_invoices.functional_amount_due_minor` and
+`functional_retention_minor`. A payment or receipt clears each document at that carrying amount, not at `amount x rate`:
+the normal control-account line (document amount, document rate, converted functional amount) plus, when the two
+differ, a `Carrying amount adjustment` line on the same account (transaction amount 0, the document's currency and rate,
+functional amount the difference). The cleared carrying amounts are stored on `payment_batch_lines.carrying_minor`,
+`receipt_allocations.carrying_minor` and rolled up in `supplier_payments.carrying_amount_minor` and
+`customer_receipts.carrying_amount_minor`. Realised FX is the carrying amount cleared less the functional amount paid
+(liability) or the functional amount received less the carrying amount cleared (asset). Before Day 5 there is no
+revaluation, so the carrying amount is the posted amount; Day 5 will use the last revalued amount in the same shape.
+Foreign-currency documents are settled in full by one payment or receipt; part-settlement is allowed only for
+functional-currency documents (engine rule, not a database rule). Open balances are never stored: open amount is
+derived from approved credit notes and released payments or approved receipts.
+
+### 9.4 Counterparties and identifiers
+
+- Party codes `SUP-{CC}-{X}`, `CUS-{CC}-{X}`, `CON-{CC}-{X}` (CC two upper-case letters, X 2 to 12 of A-Z0-9) are enforced
+  by a CHECK per table (`code_format`) and are `UNIQUE` on the party table, so a code is unique group-wide across its
+  own table, and the three prefixes keep the three kinds apart. A party belongs to one company; names are
+  unique within the company for suppliers and customers.
+- `journal_lines.counterparty_type` accepts `contractor` as well as `customer` and `supplier` (CHECK on `journal_lines`
+  and, new on Day 3, on `ledger_entries`). Account 2100 accepts a supplier or a contractor and 1100 a customer (engine
+  rule). From Day 3 the ledger engine refuses a counterparty code that is not in the master data of the journal's
+  company with that type (422 `unknown_counterparty`), for manual and sub-ledger journals alike. This is not a foreign
+  key, because the same two columns carry three party kinds.
+- `supplier_invoices`, `supplier_credit_notes` and `supplier_payments` carry either `supplier_id` or `contractor_id`
+  (CHECK `exactly_one_party`) and a copy `counterparty_code`. Triggers (`trg_*_party_insert`, `trg_*_party_update`)
+  keep the copy equal to the party row and the party in the document's company; the copy is the journal counterparty
+  and the key of the duplicate check.
+- Organisation-issued document numbers are unique per table (`po_number`, `grn_number`, `batch_number`,
+  `payment_number`, `invoice_number`, `receipt_number`, `assignment_number`, `timesheet_number`) and have fixed formats
+  (`PO-UK-YYYY-NNNN` and so on, in `API_SPECIFICATION.md` 10.1); the format and year are enforced by the engine
+  (`engines/numbering.py`), the uniqueness by the database. The next number is 1 + the highest used in the series, read
+  from the table, so there is no counter table (unlike `journal_sequences`). A self-billed invoice number lives in
+  `supplier_invoices.supplier_invoice_number` with `invoice_type = 'self_billed'`.
+- Supplier invoice and credit note numbers are the supplier's own. `normalised_number` (upper case; spaces, hyphens,
+  slashes and dots removed) with company and counterparty is UNIQUE, so the same invoice cannot be entered twice. The
+  engine's duplicate check ignores cancelled and rejected invoices and reports a live duplicate as 409
+  `duplicate_invoice`; the number of a cancelled or rejected invoice stays held by the UNIQUE key and is refused as 409
+  `number_in_use`, so a rejected invoice has to be re-entered under a new number (a known limitation). A possible duplicate (same supplier, amount and date) is flagged in `possible_duplicate_of_id`, not
+  blocked.
+
+### 9.5 Ledger hardening and the journal tables
+
+Closes Day 2 backlog B2-P1-1 to B2-P1-4. Changes to the three Day 2 ledger tables (SQLite cannot alter a CHECK in
+place, so 0003 rebuilds them, see 9.9):
+
+- `journal_headers` gains `source_reference` (String 50, NULL) and the `source` CHECK allows `manual`, `ap_invoice`,
+  `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`. Two new CHECKs: `approved_has_distinct_approver` (an
+  `approved` or `posted` journal has an approver who is not the preparer, closing the NULL-approver gap) and
+  `posted_has_poster` (a `posted` journal has `posted_by_user_id` and `posted_at`).
+- `journal_lines.counterparty_type` and `ledger_entries.counterparty_type` accept `contractor`.
+- Four new triggers (the Day 2 seven are recreated unchanged): `trg_journal_headers_insert_draft_only`,
+  `trg_journal_headers_workflow_columns_only` (a pending or approved journal may change only its workflow columns),
+  `trg_journal_headers_status_transitions` (draft to pending or rejected, pending to approved or rejected, approved to
+  posted) and `trg_ledger_entries_match_line` (a ledger entry may be inserted only as a copy of a line of an approved
+  journal: same journal, line, company, GL date, period, account, side and functional amount). The engine writes the
+  entries while the journal is `approved` and sets `posted` last.
+- Engine changes with no schema effect: the revaluation exemption (transaction amount 0 with a functional amount above
+  0) applies only to foreign-currency lines, so a functional-currency line with transaction 0 fails `zero_amount`;
+  `parse_rate` refuses more than four decimal places and rates not above zero; `post()` asserts an approver other than
+  the preparer exists.
+- Sub-ledger journals are posted through `post_subledger_journal` (`engines/ledger/subledger.py`) inside the caller's
+  transaction: validated by `validate_journal()`, numbered `AP-{UK|EU|ME}-YYYY-MM-NNNN` or `AR-...` from
+  `journal_sequences` (series `AP` and `AR`), walked draft, pending, approved, posted. They are never saved if validation
+  fails. They cannot be reversed through the journal reverse endpoint; the correction goes through the document.
+  When every transaction currency balances and the functional totals differ only by conversion rounding, one extra line
+  (`Rounding residue (CONVENTIONS section 6)`, transaction amount 0) is added to the foreign-currency line with the
+  largest functional amount; a larger difference is refused as `unbalanced`. No bar journal triggers it.
+- Document-to-journal traceability is two-way by value and by key: the document's `journal_id` is a UNIQUE foreign key
+  to `journal_headers`; the journal's `source` and `source_reference` name the document (supplier invoice number, credit
+  note number, payment number, customer invoice number, receipt number).
+
+### 9.6 Segregation of duties in the database
+
+CHECK constraints (each passes while the approver column is NULL, so each is paired with an "approved has approver"
+CHECK or a status rule):
+
+| Table | CHECK | Rule |
+|---|---|---|
+| `journal_headers` | `approver_not_preparer`, `approved_has_distinct_approver` | approver is not the preparer; approved or posted needs an approver |
+| `purchase_orders` | `approver_not_preparer`, `approved_has_approver` | as above |
+| `supplier_invoices`, `supplier_credit_notes`, `customer_invoices` | `approver_not_preparer`, `approved_has_approver_and_journal` | approver is not the preparer; approved needs an approver and a journal |
+| `customer_receipts` | `approver_not_recorder`, `approved_has_approver_and_journal` | approver is not the recorder |
+| `timesheets` | `approver_not_recorder`, `decided_hours_add_up` | the deciding user is not the recorder |
+| `payment_batches` | `approver_not_creator`, `releaser_not_creator`, `releaser_not_approver`, `approved_has_approver`, `released_has_releaser` | creator, approver and releaser are three different users |
+
+Rules the database does not enforce, only the engine and API do: that the timesheet approver is the named approver of
+the assignment (`contractor_assignments.approver_user_id`), that the self-bill preparer is not the timesheet approver,
+that each user holds the permission in the document's company, and that an approver does not reject their own
+document. These are in `API_SPECIFICATION.md` 10.1.
+
+### 9.7 The 78 Day 3 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md`
+("Day 3 triggers: ledger hardening" and "Day 3 triggers: document integrity"). What they enforce, by group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Ledger hardening (9.5) | 4 | Journal headers inserted only as drafts; submitted journals change only workflow columns; legal status transitions; ledger entries equal a line of an approved journal. |
+| Draft-only child tables | 18 | `purchase_order_lines`, `supplier_invoice_lines`, `customer_invoice_lines`, `receipt_allocations`, `supplier_payments`, `payment_batch_lines` change (insert, update, delete) only while the parent document is a draft. Exception: at release, `supplier_payments.journal_id` may be set once on a payment of an approved batch and nothing else may change. |
+| Draft-only headers | 12 | The six header tables (orders, supplier invoices, credit notes, customer invoices, receipts, payment batches) are inserted only as drafts and deleted only while drafts. |
+| Frozen once approved or released | 6 | An approved supplier invoice, credit note, customer invoice or receipt, and a released payment batch, cannot change in any column but `updated_at`; an approved or closed purchase order can change only `status`, `closed_at`, `cancelled_at` and `updated_at`. |
+| Totals on submission | 6 | When a draft becomes pending or approved, the header total equals the sum of its lines and is above zero (order, supplier invoice, customer invoice, receipt, payment batch), and a batch's `payment_count` equals its payments. |
+| Party and company | 12 | The party of a document is in the document's company; for supplier invoices, credit notes and payments the copied `counterparty_code` equals the party row. |
+| Goods receipts | 7 | Receipts and their lines are insert-only; a receipt needs an approved order of the same company; a line belongs to the receipt's order; received quantity never exceeds ordered. |
+| Timesheets | 8 | Inserted only as `submitted`; a decided timesheet is frozen and cannot be deleted; at decision the hours equal the lines (every line has approved hours); line hours never change and approved hours change only while submitted. |
+| Payment batch lines | 4 | A document is in one live (not rejected or cancelled) batch only; a payment line names an approved document of the payment's counterparty, currency and company. |
+| Purchase order status | 1 | An approved order can only move to closed or cancelled; a closed order stays closed. |
+
+The counts add up to 4 + 74 = 78 (18 + 12 + 6 + 6 + 12 + 7 + 8 + 4 + 1 = 74). Triggers are raw SQL in the migration
+(`_subledger_triggers()`), not expressible in the ORM. They apply to every writer, including the seed (whose reset
+saves and recreates all 85) and raw SQL.
+
+### 9.8 Other CHECK constraints
+
+Beyond SoD and the money rules above: status value sets on every workflow table; `exactly_one_party` and
+`exactly_one_document` pairs; `exchange_rates.pair_differs` (from and to currency differ) and one rate per pair and
+date; due date not before invoice date (supplier and customer invoices); `retention_needs_project`
+(`retention_minor = 0 OR project_id IS NOT NULL`); `self_bill_needs_contractor_timesheet` and
+`standard_has_no_timesheet` on supplier invoices (a self-bill has a contractor and a timesheet, and a timesheet is used
+by at most one invoice because `timesheet_id` is UNIQUE); `rejected_has_reason` on workflow tables; payment batch
+`bank_account` is `1010`; `decided_hours_add_up`, `approved_has_no_dispute`, `partial_has_both`,
+`rejected_has_no_approved_hours` and `dispute_reason_required` (5 to 500 characters) on timesheets; `credit_limit`
+non-negative on customers; assignment `end_after_start` and `hourly_rate_positive`. Rules that are not in the database:
+that an order line's account is a cost-of-sales or expense account, that a project belongs to the document's company,
+that a credit note is not more than the invoice's open amount, that allocations sum to the receipt amount (checked by
+the engine, and for the header total by the submission trigger), that the document date lies in an open period, and
+the three-way match.
+
+### 9.9 Migration 0003: upgrade and downgrade behaviour
+
+`upgrade()` runs `_upgrade_ledger()` then `_upgrade_subledger()`.
+
+- **Ledger rebuild.** Opens an explicit transaction (`BEGIN`; pysqlite starts none for DDL and Alembic does not for
+  SQLite) and sets `PRAGMA defer_foreign_keys = ON` (it works inside a transaction; `foreign_keys = OFF` does not). It
+  drops all triggers on the three tables, copies each table to a scratch table (`CREATE TABLE _old_x AS SELECT`),
+  drops `ledger_entries`, `journal_lines` and `journal_headers` (children first), creates the new tables with the same
+  column, index, partial-index and constraint names, copies the rows back in id order, drops the scratch tables and
+  recreates the seven Day 2 triggers and the four Day 3 triggers. A failure (for example a Day 2 row that breaks a new
+  CHECK, such as an approved journal with no approver) rolls the whole rebuild back and leaves the Day 2 tables
+  untouched (`test_a_failed_upgrade_rolls_back_completely`).
+- **Sub-ledger section.** Creates the 21 tables from `CREATE TABLE` text compiled from the models and frozen in the
+  migration (a migration does not follow later model edits), then the indexes, then the 74 triggers. A test checks the
+  models and the migration agree (`alembic check` finds no drift).
+- **Upgrade of a database that holds data.** A seeded Day 2 database with posted journals upgrades with its journals,
+  lines and ledger entries intact, and the new tables empty (`test_gl_migration_day3.py`,
+  `test_d3_schema.py::test_a_populated_day2_database_upgrades_with_empty_day3_tables_and_downgrades_back`).
+- **`downgrade()`** first calls `_check_downgrade_allowed()` (refuses if any journal has a source other than `manual`, or
+  any journal line or ledger entry has the `contractor` counterparty type) and `_check_subledger_tables_empty()`
+  (refuses if any of the 21 Day 3 tables holds a row, naming the tables and counts), both before anything changes; it
+  raises `RuntimeError` with the message "Cannot downgrade 0003_day3_ap_ar_contractors to 0002_day2_general_ledger ...
+  Restore a Day 2 backup instead." On a database with no Day 3 rows it drops the 74 triggers, the 21 tables (children
+  first) and rebuilds the ledger tables to their Day 2 shape (dropping `source_reference`, which only manual journals
+  can lack), keeping the manual journals. Downgrade is therefore a development convenience, not a rollback for a
+  database in use: there is no backup procedure (section 7).
+- Upgrade, downgrade, upgrade is tested (`test_gl_migration_day3.py`); the rebuild statements are explicit SQL.
+
+### 9.10 Not built on Day 3
+
+`debtor_ageing`, `customer_statements`, `timesheet_approvals`, `purchase_approvals`, `requisitions`,
+`supplier_contacts`, `customer_contacts`, `contractor_contracts` and `customer_credit_notes` do not exist: ageing and
+statements are computed on request, approval history is in `audit_logs`, and the others have no consumer yet. There are
+no bank account tables (payments and receipts use account 1010 only, Day 4), no exchange-rate maintenance (Day 5), no
+tolerance table for the three-way match (zero tolerance), no approval matrix, and no transaction volumes in the seed (the
+PART 4.1 volumes are an open decision for the product owner).
+
+### 9.11 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-03-plan.md`, the code is what this document and the dictionary
+describe:
+
+- Columns and constraints beyond the plan's lists: `normalised_number` and a UNIQUE on supplier credit notes as well as
+  invoices; `payment_batches.payment_count`; `closed_at` and `cancelled_at` on purchase orders; `cancelled_at` on
+  invoices, credit notes and batches; `exchange_rates.created_at`; many named CHECKs (value sets, positivity, format) and
+  secondary indexes.
+- `purchase_orders.status = 'closed'` is allowed by the CHECK and the triggers, but no Day 3 workflow sets it, so
+  `closed_at` stays NULL.
+- `timesheets.approved_by_user_id` and `approved_at` record the deciding approver for every outcome, including a
+  rejection (the plan named them for approval).
+- `supplier_payments` is not frozen by `trg_supplier_payments_draft_only_update` at release: the trigger allows exactly
+  one change after approval, setting `journal_id` from NULL.
+- `customer_invoice_lines.quantity_centi` and `unit_price_minor` exist (as on supplier invoice lines) but the API accepts
+  only value lines, so they stay NULL.
+- `chart_of_accounts.control_type` still allows only `customer` and `supplier`; account 2100 accepts a contractor
+  counterparty through the engine rule, not through the chart.
+- The plan's trigger count (74 plus 4) is as built: 85 triggers at head including the seven Day 2 triggers.

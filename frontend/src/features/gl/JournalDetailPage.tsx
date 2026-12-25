@@ -11,7 +11,7 @@ import { useResource } from '../../hooks/useResource'
 import { formatDate, formatTimestamp } from '../../services/format'
 import { asJournalRejection, glApi, reasonsFromError } from '../../services/glApi'
 import type { Journal, JournalAction } from '../../types/gl'
-import { ConfirmDialog, JournalLinesTable, JournalStatusBadge, RejectionReasons, WrongEntity } from './GlUi'
+import { ConfirmDialog, JournalLinesTable, JournalSource, JournalStatusBadge, RejectionReasons, WrongEntity } from './GlUi'
 import { TYPE_LABEL, useCurrencyFor, useGlCompany, useGlLink } from './glCommon'
 import { signedImbalance } from './journalForm'
 
@@ -36,19 +36,26 @@ interface ActionDialogProps {
 function ActionDialog({ action, journal, onCancel, onDone, onRejected }: ActionDialogProps) {
   const [reason, setReason] = useState('')
   const [glDate, setGlDate] = useState(journal.gl_date)
+  const [reasonInvalid, setReasonInvalid] = useState(false)
   const name = journal.display_number
 
   async function confirm() {
     try {
       if (action === 'reject') {
         const text = reason.trim()
-        if (text.length < 3 || text.length > 500) throw new Error('Give a reason of 3 to 500 characters.')
+        if (text.length < 3 || text.length > 500) {
+          setReasonInvalid(true)
+          throw new Error('Give a reason of 3 to 500 characters.')
+        }
         await glApi.reject(journal.id, text)
         onDone(`Journal ${name} rejected.`)
       } else if (action === 'reverse') {
         const text = reason.trim()
         if (glDate === '') throw new Error('Enter the GL date for the reversal.')
-        if (text.length < 3 || text.length > 500) throw new Error('Give a reason of 3 to 500 characters.')
+        if (text.length < 3 || text.length > 500) {
+          setReasonInvalid(true)
+          throw new Error('Give a reason of 3 to 500 characters.')
+        }
         const reversal = await glApi.reverse(journal.id, glDate, text)
         onDone(`Reversal ${reversal.display_number} created and awaiting approval.`, reversal.id)
       } else if (action === 'submit') {
@@ -128,9 +135,15 @@ function ActionDialog({ action, journal, onCancel, onDone, onRejected }: ActionD
             className="field min-h-20 py-1"
             rows={3}
             maxLength={500}
+            aria-required="true"
+            aria-invalid={reasonInvalid ? true : undefined}
+            aria-describedby="action-reason-hint"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
+          <p id="action-reason-hint" className="meta mt-1">
+            Required: 3 to 500 characters.
+          </p>
         </div>
       ) : null}
     </ConfirmDialog>
@@ -259,6 +272,9 @@ function JournalView({ journal, result, setResult, onChanged }: JournalViewProps
       <section aria-labelledby="journal-details" className="panel p-4 max-md:p-3">
         <h2 id="journal-details">Details</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
+          <Field term="Source">
+            <JournalSource journal={journal} />
+          </Field>
           <Field term="Type">{TYPE_LABEL[journal.journal_type] ?? journal.journal_type}</Field>
           <Field term="GL date">
             <span className="num">{formatDate(journal.gl_date)}</span>

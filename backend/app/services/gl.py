@@ -17,10 +17,15 @@ from app.engines.ledger.service import JournalError, JournalInput, LineInput
 from app.models import (
     ChartOfAccount,
     CostCentre,
+    CustomerInvoice,
+    CustomerReceipt,
     FinancialPeriod,
     JournalHeader,
     JournalLine,
     Project,
+    SupplierCreditNote,
+    SupplierInvoice,
+    SupplierPayment,
     User,
 )
 from app.permissions.access import AccessContext
@@ -102,6 +107,31 @@ def list_projects(db: Session, access: AccessContext, company_id: int) -> list[g
 # --- journal mapping ----------------------------------------------------------------------
 
 
+_SOURCE_MODELS = (
+    (SupplierInvoice, "supplier_invoice", "supplier_invoice_number"),
+    (SupplierCreditNote, "supplier_credit_note", "credit_note_number"),
+    (SupplierPayment, "supplier_payment", "payment_number"),
+    (CustomerInvoice, "customer_invoice", "invoice_number"),
+    (CustomerReceipt, "customer_receipt", "receipt_number"),
+)
+
+
+def _source_documents(db: Session, journals: list[JournalHeader]) -> dict[int, gl.SourceDocument]:
+    """journal id -> the sub-ledger document it was posted from (sub-ledger journals only)."""
+    ids = {j.id for j in journals if j.source != "manual"}
+    found: dict[int, gl.SourceDocument] = {}
+    if not ids:
+        return found
+    for model, kind, number in _SOURCE_MODELS:
+        for journal_id, row_id, doc_number in db.execute(
+            select(model.journal_id, model.id, getattr(model, number)).where(
+                model.journal_id.in_(ids)
+            )
+        ):
+            found[journal_id] = gl.SourceDocument(type=kind, id=row_id, number=doc_number)
+    return found
+
+
 class _Context:
     """Rows needed to render a batch of journals, loaded in a handful of queries."""
 
@@ -143,6 +173,7 @@ class _Context:
                 )
             ).all()
         )
+        self.sources = _source_documents(db, journals)
         self.live_reversal = {
             r.reverses_journal_id: r
             for r in db.scalars(
@@ -166,6 +197,8 @@ def _summary_fields(context: _Context, j: JournalHeader) -> dict:
         "display_number": j.journal_number or f"Draft D-{j.id}",
         "company_id": j.company_id,
         "source": j.source,
+        "source_reference": j.source_reference,
+        "source_document": context.sources.get(j.id),
         "journal_type": j.journal_type,
         "gl_date": j.gl_date,
         "period": context.periods[j.period_id],

@@ -8,6 +8,7 @@ import { useResource, type Resource } from '../../hooks/useResource'
 import { api } from '../../services/api'
 import { formatDate, formatFiscalYear, plural } from '../../services/format'
 import type { Company, FinancialPeriod } from '../../types/api'
+import { ApprovalsPanel } from '../approvals/ApprovalsPanel'
 import { CostCentresSection } from './CostCentresSection'
 
 function EntityDetails({ company }: { company: Company }) {
@@ -105,6 +106,7 @@ export function EntityHome({ company }: { company: Company }) {
         <div className="space-y-4">
           <CurrentPeriod company={company} periodCount={periods.status === 'success' ? (periods.data?.length ?? null) : null} />
           <YourRoles company={company} />
+          <ApprovalsPanel company={company} />
         </div>
       </div>
       {company.current_period ? (

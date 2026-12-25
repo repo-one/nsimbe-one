@@ -23,7 +23,7 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Roles' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/admin/roles?entity=MIEG')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin/roles?entity=MIEG'))
     expect(server.calls).toContain('POST /auth/login')
     expect(await screen.findByText('Self-service access')).toBeInTheDocument()
   })
@@ -44,7 +44,7 @@ describe('login', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The username or password is not correct.')
     expect(screen.getByLabelText(/^Username/)).toHaveValue('helen.carter')
     expect(screen.getByLabelText(/^Password/)).toHaveValue('')
-    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'))
     expect(server.count('GET /auth/me')).toBe(1)
   })
 
@@ -63,7 +63,7 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(screen.getByRole('button', { name: 'Signing in' })).toBeDisabled()
-    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     answer(fail(401, 'invalid_credentials', 'The username or password is not correct.'))

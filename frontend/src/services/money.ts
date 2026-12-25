@@ -30,7 +30,7 @@ export function parseMoney(text: string, minorUnits: number): ParseMoneyResult {
     return { ok: false, error: 'Enter digits only, for example 100,000.00.' }
   }
   const [wholeRaw = '', fraction = ''] = raw.split('.')
-  if (wholeRaw.includes(',') && !/^[0-9]{1,3}(,[0-9]{3})+$/.test(wholeRaw)) {
+  if (wholeRaw.includes(',') && !/^[1-9][0-9]{0,2}(,[0-9]{3})+$/.test(wholeRaw)) {
     return { ok: false, error: 'Thousands separators must be in groups of three, for example 100,000.' }
   }
   if (fraction.length > minorUnits) {

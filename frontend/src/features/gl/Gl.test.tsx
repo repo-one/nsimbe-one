@@ -54,7 +54,7 @@ describe('General Ledger shell', () => {
     renderApp('/gl?entity=MCUK')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Journals' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/gl/journals?entity=MCUK')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/gl/journals?entity=MCUK'))
     const nav = screen.getByRole('navigation', { name: 'General Ledger sections' })
     expect(within(nav).getAllByRole('link').map((item) => item.textContent)).toEqual([
       'Journals',
@@ -270,7 +270,7 @@ describe('journal entry form', () => {
     const lines = screen.getByRole('table', { name: 'Lines of MJ-UK-2026-11-0002' })
     expect(within(lines).getAllByText('£99,999.00')).toHaveLength(2)
     expect(screen.getByRole('link', { name: /View rejected journal MJ-UK-2026-11-0002/ })).toHaveAttribute('href', '/gl/journals/2?entity=MCUK')
-    expect(screen.getByTestId('live-region')).toHaveTextContent(/rejected/i)
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(/rejected/i))
   })
 })
 
@@ -349,7 +349,7 @@ describe('journal detail', () => {
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }))
     expect(await screen.findByRole('button', { name: 'Post to ledger' })).toBeInTheDocument()
-    expect(screen.getByTestId('live-region')).toHaveTextContent('Journal MJ-UK-2026-11-0005 approved.')
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('Journal MJ-UK-2026-11-0005 approved.'))
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
   })
 
