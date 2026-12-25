@@ -26,19 +26,28 @@ export default async function globalSetup(_config: FullConfig) {
   const done = /Seed complete: demo date (\d{4}-\d{2}-\d{2}), seed version (\S+)\.\s*$/m.exec(seedOutput)
   if (!done) throw new Error(`The seed did not report completion:\n${seedOutput}`)
 
-  // The Day 2 bar journey reads its expected figures from the frozen bar at run time. PyYAML (backend\.venv)
-  // converts the YAML to JSON in the run folder; the bar file itself is only read, never written.
-  const barYaml = path.join(REPO_ROOT, 'docs', 'financial-rules', 'bar', 'scenario-day2-materials-journal.yaml')
-  execFileSync(
-    python,
-    [
-      '-c',
-      'import json, sys, yaml; data = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(data))',
-      barYaml,
-      path.join(dir, 'bar.json'),
-    ],
-    { cwd: backend, env, encoding: 'utf8' },
-  )
+  // The bar journeys read their expected figures and identifiers from the frozen bar at run time. PyYAML (backend\.venv)
+  // converts each YAML to JSON in the run folder (Day 2: bar.json; Day 3: bar-A.json, bar-B.json, bar-C.json). The
+  // bar files themselves are only read, never written.
+  const barDir = path.join(REPO_ROOT, 'docs', 'financial-rules', 'bar')
+  const conversions: [string, string][] = [
+    ['scenario-day2-materials-journal.yaml', 'bar.json'],
+    ['scenario-A.yaml', 'bar-A.json'],
+    ['scenario-B.yaml', 'bar-B.json'],
+    ['scenario-C.yaml', 'bar-C.json'],
+  ]
+  for (const [yamlName, jsonName] of conversions) {
+    execFileSync(
+      python,
+      [
+        '-c',
+        'import json, sys, yaml; data = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(data, default=str))',
+        path.join(barDir, yamlName),
+        path.join(dir, jsonName),
+      ],
+      { cwd: backend, env, encoding: 'utf8' },
+    )
+  }
 
   // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
   const browser = await chromium.launch({ channel: 'msedge' })

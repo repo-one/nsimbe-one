@@ -10,6 +10,7 @@ AccountType = Literal[
 ]
 NormalSide = Literal["Dr", "Cr", "either"]
 ControlType = Literal["customer", "supplier"]
+CounterpartyType = Literal["customer", "supplier", "contractor"]
 Side = Literal["Dr", "Cr"]
 JournalStatus = Literal["draft", "pending_approval", "approved", "posted", "rejected"]
 InputJournalType = Literal["standard", "accrual", "prepayment", "reclassification", "correction"]
@@ -81,12 +82,28 @@ class RejectionReason(BaseModel):
     message: str
 
 
+class SourceDocument(BaseModel):
+    """The sub-ledger document a journal was posted from (drill-down from the GL)."""
+
+    type: Literal[
+        "supplier_invoice",
+        "supplier_credit_note",
+        "supplier_payment",
+        "customer_invoice",
+        "customer_receipt",
+    ]
+    id: int
+    number: str
+
+
 class JournalSummary(BaseModel):
     id: int
     journal_number: str | None
     display_number: str
     company_id: int
     source: str
+    source_reference: str | None
+    source_document: SourceDocument | None
     journal_type: JournalType
     gl_date: date
     period: JournalPeriod
@@ -115,7 +132,7 @@ class JournalLine(BaseModel):
     description: str | None
     project: DimensionRef | None
     cost_centre: DimensionRef | None
-    counterparty_type: ControlType | None
+    counterparty_type: CounterpartyType | None
     counterparty_code: str | None
     reference: str | None
 

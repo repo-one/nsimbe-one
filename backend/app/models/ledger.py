@@ -2,7 +2,8 @@
 
 Money is integer minor units. Exchange rates are stored as 4 dp text ("1.0000") and converted
 with Decimal. The immutability rules (posted journals, ledger entries) are SQLite triggers
-created by migration 0002; they are not expressible in the model.
+created by migrations 0002 and 0003 (the Day 3 ledger hardening); they are not expressible in the
+model.
 """
 
 from datetime import date, datetime
@@ -23,6 +24,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.base import Base, utc_now
 
 JOURNAL_STATUSES = ("draft", "pending_approval", "approved", "posted", "rejected")
+JOURNAL_SOURCES = (
+    "manual",
+    "ap_invoice",
+    "ap_credit_note",
+    "ap_payment",
+    "ar_invoice",
+    "ar_receipt",
+)
+COUNTERPARTY_TYPES = ("customer", "supplier", "contractor")
 JOURNAL_TYPES = ("standard", "accrual", "prepayment", "reclassification", "correction", "reversal")
 
 
@@ -68,7 +78,11 @@ class JournalSequence(Base):
 class JournalHeader(Base):
     __tablename__ = "journal_headers"
     __table_args__ = (
-        CheckConstraint("source IN ('manual')", name="source_values"),
+        CheckConstraint(
+            "source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice',"
+            " 'ar_receipt')",
+            name="source_values",
+        ),
         CheckConstraint(
             "journal_type IN ('standard', 'accrual', 'prepayment', 'reclassification',"
             " 'correction', 'reversal')",
@@ -85,6 +99,15 @@ class JournalHeader(Base):
             name="rejection_source_values",
         ),
         CheckConstraint("approved_by_user_id <> prepared_by_user_id", name="approver_not_preparer"),
+        CheckConstraint(
+            "status NOT IN ('approved', 'posted') OR "
+            "(approved_by_user_id IS NOT NULL AND approved_by_user_id <> prepared_by_user_id)",
+            name="approved_has_distinct_approver",
+        ),
+        CheckConstraint(
+            "status <> 'posted' OR (posted_by_user_id IS NOT NULL AND posted_at IS NOT NULL)",
+            name="posted_has_poster",
+        ),
         Index("ix_journal_headers_company_id_status", "company_id", "status"),
         Index("ix_journal_headers_company_id_gl_date", "company_id", "gl_date"),
         Index(
@@ -99,6 +122,7 @@ class JournalHeader(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
     journal_number: Mapped[str | None] = mapped_column(String(30), unique=True)
     source: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual")
+    source_reference: Mapped[str | None] = mapped_column(String(50))
     journal_type: Mapped[str] = mapped_column(String(20))
     gl_date: Mapped[date]
     period_id: Mapped[int] = mapped_column(ForeignKey("financial_periods.id"))
@@ -133,7 +157,8 @@ class JournalLine(Base):
         CheckConstraint("transaction_amount_minor >= 0", name="transaction_amount_non_negative"),
         CheckConstraint("functional_amount_minor >= 0", name="functional_amount_non_negative"),
         CheckConstraint(
-            "counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier')",
+            "counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier',"
+            " 'contractor')",
             name="counterparty_type_values",
         ),
     )
@@ -164,6 +189,11 @@ class LedgerEntry(Base):
         CheckConstraint(
             "(debit_minor > 0 AND credit_minor = 0) OR (credit_minor > 0 AND debit_minor = 0)",
             name="exactly_one_side",
+        ),
+        CheckConstraint(
+            "counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier',"
+            " 'contractor')",
+            name="counterparty_type_values",
         ),
         Index(
             "ix_ledger_entries_company_id_account_id_gl_date", "company_id", "account_id", "gl_date"

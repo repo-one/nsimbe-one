@@ -241,7 +241,7 @@ export function UsersPage() {
   return (
     <>
       <PageHeader title="Users">Accounts you can see, with their home entity and roles. Users are shown 25 to a page.</PageHeader>
-      <RequirePermission permission="users.read" what="user accounts">
+      <RequirePermission permission="users.read" what="user accounts" scope="global">
         <UsersData />
       </RequirePermission>
     </>

@@ -27,6 +27,8 @@ export function defaultRoutes(me: Me = groupFinanceDirector): Record<string, Han
   return {
     'GET /auth/me': ok(me),
     'GET /companies': ok(me.has_group_scope ? companies : companies.slice(0, 1)),
+    // Finance Home shows the approvals panel; an empty queue unless a test says otherwise.
+    ...Object.fromEntries(companies.map((company) => [`GET /approvals?company_id=${company.id}`, ok({ company_id: company.id, total: 0, items: [] })])),
     ...Object.fromEntries(
       companies.flatMap((company) =>
         [2025, 2026, 2027].map((year) => [

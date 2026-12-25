@@ -58,7 +58,10 @@ export interface Me {
     department: { code: string; name: string }
   }
   roles: MeRole[]
+  /** Union of the caller's permission codes across companies. Use `useCan()` for entity-scoped gates. */
   permissions: string[]
+  /** Permission codes the caller holds in each accessible company, keyed by company id as text. */
+  permissions_by_company: Record<string, string[]>
   has_group_scope: boolean
   accessible_company_ids: number[]
 }

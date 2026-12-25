@@ -2,6 +2,24 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { AnnouncerProvider } from '../components/AnnouncerProvider'
 import { PageHeader } from '../components/PageHeader'
 import { AdminLayout } from '../features/admin/AdminLayout'
+import { ApLayout } from '../features/ap/ApLayout'
+import { CreditNoteDetailPage, CreditNoteEditPage, CreditNoteNewPage, CreditNotesPage } from '../features/ap/CreditNotesPages'
+import { InvoiceEditPage, InvoiceNewPage } from '../features/ap/InvoiceFormPage'
+import { InvoiceDetailPage, InvoicesPage } from '../features/ap/InvoicesPages'
+import { PaymentBatchDetailPage, PaymentBatchNewPage, PaymentBatchesPage } from '../features/ap/PaymentBatchesPages'
+import { SupplierDetailPage, SupplierEditPage, SupplierNewPage, SuppliersPage } from '../features/ap/SuppliersPages'
+import { ApprovalsPage } from '../features/approvals/ApprovalsPage'
+import { AgeingPage } from '../features/ar/AgeingPage'
+import { ArLayout } from '../features/ar/ArLayout'
+import { CustomerDetailPage, CustomerEditPage, CustomerNewPage, CustomersPage } from '../features/ar/CustomersPages'
+import { CustomerInvoiceEditPage, CustomerInvoiceNewPage } from '../features/ar/InvoiceFormPage'
+import { CustomerInvoiceDetailPage, CustomerInvoicesPage } from '../features/ar/InvoicesPages'
+import { ReceiptEditPage, ReceiptNewPage } from '../features/ar/ReceiptFormPage'
+import { ReceiptDetailPage, ReceiptsPage } from '../features/ar/ReceiptsPages'
+import { StatementPage } from '../features/ar/StatementPage'
+import { AssignmentNewPage, ContractorDetailPage, ContractorEditPage, ContractorNewPage, ContractorsPage } from '../features/contractors/ContractorsPages'
+import { TimesheetNewPage } from '../features/contractors/TimesheetFormPage'
+import { TimesheetDetailPage, TimesheetsPage } from '../features/contractors/TimesheetsPages'
 import { CalendarPage } from '../features/admin/CalendarPage'
 import { OrganisationPage } from '../features/admin/OrganisationPage'
 import { RolesPage } from '../features/admin/RolesPage'
@@ -15,6 +33,9 @@ import { JournalsPage } from '../features/gl/JournalsPage'
 import { LedgerPage } from '../features/gl/LedgerPage'
 import { TrialBalancePage } from '../features/gl/TrialBalancePage'
 import { FinanceHome } from '../features/home/FinanceHome'
+import { ProcurementLayout } from '../features/procurement/ProcurementLayout'
+import { PurchaseOrderEditPage, PurchaseOrderNewPage } from '../features/procurement/PurchaseOrderFormPage'
+import { PurchaseOrderDetailPage, PurchaseOrdersPage } from '../features/procurement/PurchaseOrdersPages'
 import { AppShell } from '../layouts/AppShell'
 import { adminLandingPath } from './navigation'
 import { RequireAuth } from './RequireAuth'
@@ -30,6 +51,21 @@ function AdminIndex() {
 function GlIndex() {
   const { search } = useLocation()
   return <Navigate to={`/gl/journals${search}`} replace />
+}
+
+function ApIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/ap/invoices${search}`} replace />
+}
+
+function ProcurementIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/procurement/purchase-orders${search}`} replace />
+}
+
+function ArIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/ar/invoices${search}`} replace />
 }
 
 function NotFound() {
@@ -65,6 +101,57 @@ export function App() {
               <Route path="accounts" element={<AccountsPage />} />
               <Route path="ledger" element={<LedgerPage />} />
               <Route path="trial-balance" element={<TrialBalancePage />} />
+            </Route>
+            <Route path="ap" element={<ApLayout />}>
+              <Route index element={<ApIndex />} />
+              <Route path="invoices" element={<InvoicesPage />} />
+              <Route path="invoices/new" element={<InvoiceNewPage />} />
+              <Route path="invoices/:id" element={<InvoiceDetailPage />} />
+              <Route path="invoices/:id/edit" element={<InvoiceEditPage />} />
+              <Route path="credit-notes" element={<CreditNotesPage />} />
+              <Route path="credit-notes/new" element={<CreditNoteNewPage />} />
+              <Route path="credit-notes/:id" element={<CreditNoteDetailPage />} />
+              <Route path="credit-notes/:id/edit" element={<CreditNoteEditPage />} />
+              <Route path="payment-batches" element={<PaymentBatchesPage />} />
+              <Route path="payment-batches/new" element={<PaymentBatchNewPage />} />
+              <Route path="payment-batches/:id" element={<PaymentBatchDetailPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="suppliers/new" element={<SupplierNewPage />} />
+              <Route path="suppliers/:id" element={<SupplierDetailPage />} />
+              <Route path="suppliers/:id/edit" element={<SupplierEditPage />} />
+              <Route path="contractors" element={<ContractorsPage />} />
+              <Route path="contractors/new" element={<ContractorNewPage />} />
+              <Route path="contractors/assignments/new" element={<AssignmentNewPage />} />
+              <Route path="contractors/:id" element={<ContractorDetailPage />} />
+              <Route path="contractors/:id/edit" element={<ContractorEditPage />} />
+              <Route path="timesheets" element={<TimesheetsPage />} />
+              <Route path="timesheets/new" element={<TimesheetNewPage />} />
+              <Route path="timesheets/:id" element={<TimesheetDetailPage />} />
+            </Route>
+            <Route path="procurement" element={<ProcurementLayout />}>
+              <Route index element={<ProcurementIndex />} />
+              <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
+              <Route path="purchase-orders/new" element={<PurchaseOrderNewPage />} />
+              <Route path="purchase-orders/:id" element={<PurchaseOrderDetailPage />} />
+              <Route path="purchase-orders/:id/edit" element={<PurchaseOrderEditPage />} />
+            </Route>
+            <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="ar" element={<ArLayout />}>
+              <Route index element={<ArIndex />} />
+              <Route path="invoices" element={<CustomerInvoicesPage />} />
+              <Route path="invoices/new" element={<CustomerInvoiceNewPage />} />
+              <Route path="invoices/:id" element={<CustomerInvoiceDetailPage />} />
+              <Route path="invoices/:id/edit" element={<CustomerInvoiceEditPage />} />
+              <Route path="receipts" element={<ReceiptsPage />} />
+              <Route path="receipts/new" element={<ReceiptNewPage />} />
+              <Route path="receipts/:id" element={<ReceiptDetailPage />} />
+              <Route path="receipts/:id/edit" element={<ReceiptEditPage />} />
+              <Route path="ageing" element={<AgeingPage />} />
+              <Route path="customers" element={<CustomersPage />} />
+              <Route path="customers/new" element={<CustomerNewPage />} />
+              <Route path="customers/:id" element={<CustomerDetailPage />} />
+              <Route path="customers/:id/edit" element={<CustomerEditPage />} />
+              <Route path="customers/:id/statement" element={<StatementPage />} />
             </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />

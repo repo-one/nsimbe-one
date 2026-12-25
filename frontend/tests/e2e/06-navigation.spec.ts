@@ -4,17 +4,25 @@ import { USERS, apiLogin, openNavigation, settled } from './support/helpers'
 
 /**
  * The live and not-built destinations come from the navigation definition itself (B-P5-2), so the next
- * destination to go live does not break this test. The honest counts are pinned as well: after Day 2 the
- * General Ledger is live, which makes 3 live destinations and 11 not built, 14 in all (PART 7.4).
+ * destination to go live does not break this test. The honest counts are pinned as well: after Day 3 Accounts Payable,
+ * Accounts Receivable and Procurement are live next to Finance Home, the General Ledger and Administration, which makes
+ * 6 live destinations and 8 not built, 14 in all (PART 7.4).
  */
 const destinations = DESTINATION_GROUPS.flatMap((group) => group.destinations)
 const live = destinations.filter((destination) => destination.live)
 const notBuilt = destinations.filter((destination) => !destination.live)
 
-test('the navigation definition is the 14 destinations: 3 live (Day 2), 11 not built', () => {
+test('the navigation definition is the 14 destinations: 6 live (Day 3), 8 not built', () => {
   expect(destinations).toHaveLength(14)
-  expect(live.map((destination) => destination.label)).toEqual(['Finance Home', 'General Ledger', 'Administration'])
-  expect(notBuilt).toHaveLength(11)
+  expect(live.map((destination) => destination.label)).toEqual([
+    'Finance Home',
+    'General Ledger',
+    'Accounts Payable',
+    'Accounts Receivable',
+    'Procurement',
+    'Administration',
+  ])
+  expect(notBuilt).toHaveLength(8)
 })
 
 test('every not-built destination is not a link and says "Not built yet"; every live one is a link', async ({ page }) => {
@@ -60,3 +68,22 @@ test('General Ledger is live: its link opens the journals list and keeps the ent
   await expect(page).toHaveURL(/entity=GROUP/)
   await expect(page.getByRole('heading', { level: 1, name: 'General Ledger' })).toBeVisible()
 })
+
+const DAY3_DESTINATIONS = [
+  { label: 'Accounts Payable', path: /\/ap\/invoices/, heading: 'Supplier invoices' },
+  { label: 'Accounts Receivable', path: /\/ar\/invoices/, heading: 'Customer invoices' },
+  { label: 'Procurement', path: /\/procurement\/purchase-orders/, heading: 'Purchase orders' },
+]
+
+for (const destination of DAY3_DESTINATIONS) {
+  test(`${destination.label} is live: its link opens ${destination.heading.toLowerCase()} and keeps the entity`, async ({ page }) => {
+    await apiLogin(page, USERS.mcukFd)
+    await page.goto('/?entity=MCUK')
+    await settled(page)
+    const nav = await openNavigation(page)
+    await nav.getByRole('link', { name: destination.label, exact: true }).click()
+    await expect(page).toHaveURL(destination.path)
+    await expect(page).toHaveURL(/entity=MCUK/)
+    await expect(page.getByRole('heading', { level: 1, name: destination.heading })).toBeVisible()
+  })
+}

@@ -94,6 +94,7 @@ export const groupFinanceDirector: Me = {
   },
   roles: [{ role_code: 'GROUP_FD', role_name: 'Group Finance Director', company: null }],
   permissions: ALL_PERMISSIONS,
+  permissions_by_company: { '1': ALL_PERMISSIONS, '2': ALL_PERMISSIONS, '3': ALL_PERMISSIONS },
   has_group_scope: true,
   accessible_company_ids: [1, 2, 3],
 }
@@ -110,6 +111,7 @@ export const projectManager: Me = {
   },
   roles: [{ role_code: 'PROJECT_MANAGER', role_name: 'Project Manager', company: { id: 1, code: 'MCUK', short_name: 'Marrenby UK' } }],
   permissions: ['companies.read', 'org.read', 'periods.read', 'currencies.read'],
+  permissions_by_company: { '1': ['companies.read', 'org.read', 'periods.read', 'currencies.read'] },
   has_group_scope: false,
   accessible_company_ids: [1],
 }

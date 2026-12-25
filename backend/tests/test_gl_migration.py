@@ -26,6 +26,12 @@ TRIGGERS = {
     "trg_journal_headers_final_no_update",
     "trg_journal_headers_draft_only_delete",
 }
+DAY3_TRIGGERS = {
+    "trg_journal_headers_insert_draft_only",
+    "trg_journal_headers_workflow_columns_only",
+    "trg_journal_headers_status_transitions",
+    "trg_ledger_entries_match_line",
+}
 
 
 def _schema(database_url):
@@ -36,7 +42,10 @@ def _schema(database_url):
             triggers = {
                 name
                 for (name,) in connection.execute(
-                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                    text(
+                        "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+                        "AND (name LIKE 'trg_journal%' OR name LIKE 'trg_ledger%')"
+                    )
                 )
             }
             version = (
@@ -53,8 +62,8 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
     assert DAY2_TABLES <= tables
-    assert triggers == TRIGGERS
-    assert version == "0002_day2_general_ledger"
+    assert triggers == TRIGGERS | DAY3_TRIGGERS
+    assert version == "0003_day3_ap_ar_contractors"
 
     command.downgrade(alembic_config, "0001_day1_foundation")
     tables, triggers, version = _schema(database_url)
@@ -64,7 +73,7 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
 
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
-    assert DAY2_TABLES <= tables and triggers == TRIGGERS
+    assert DAY2_TABLES <= tables and triggers == TRIGGERS | DAY3_TRIGGERS
 
 
 def test_alembic_check_reports_no_drift(engine, alembic_config):

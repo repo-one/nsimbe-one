@@ -56,12 +56,26 @@ def test_float_and_bool_amounts_are_refused():
         convert_half_up(True, "1.0000")
 
 
-def test_rate_is_quantised_to_four_places_half_up():
-    assert parse_rate("0.86505") == Decimal("0.8651")
-    assert parse_rate("0.86504") == Decimal("0.8650")
+def test_rate_is_normalised_to_four_places():
     assert parse_rate(Decimal("1")) == Decimal("1.0000")
+    assert parse_rate("0.8650") == Decimal("0.8650")
+    assert parse_rate("0.86500") == Decimal("0.8650")  # trailing zeros are not extra precision
     assert format_rate("1") == "1.0000"
     assert format_rate(" 0.865 ") == "0.8650"
+
+
+@pytest.mark.parametrize("bad", ["0.86505", "0.86504", "1.00001", Decimal("0.00005"), "2.123456"])
+def test_more_than_four_decimal_places_is_refused_not_rounded(bad):
+    with pytest.raises(ValueError, match="more than 4 decimal places"):
+        parse_rate(bad)
+    with pytest.raises(ValueError, match="more than 4 decimal places"):
+        convert_half_up(100, bad)
+
+
+@pytest.mark.parametrize("bad", ["0", "0.0000", "-0.8650", "-1", 0, Decimal("-0.0001")])
+def test_zero_and_negative_rates_are_refused(bad):
+    with pytest.raises(ValueError, match="greater than zero"):
+        parse_rate(bad)
 
 
 @pytest.mark.parametrize("bad", ["abc", "", "NaN", "Infinity", "0", "0.00004", "-1.0000"])

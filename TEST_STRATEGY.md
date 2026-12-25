@@ -23,7 +23,19 @@ Day 2 additions:
 | GL UI | Vitest | `frontend/src/features/gl/*.test.*`, `services/money.test.ts` | string-based money parsing, totals and imbalance text, actions from `allowed_actions`, rejection display, own-currency display |
 | Bar journey | Playwright | `frontend/tests/e2e/` (Day 2 spec) | the bar demo in the real UI on a fresh DB, expected figures read from the YAML |
 
-The full backend suite runs with `pytest -n 6` (pytest-xdist).
+Day 3 additions:
+
+| Layer | Tool | Where | Day 3 coverage |
+|---|---|---|---|
+| Ledger hardening and sub-ledger posting | Pytest | `test_gl_hardening.py`, `test_gl_subledger.py`, `test_gl_migration_day3.py` | raw-SQL attacks on the new CHECKs and triggers, migration 0002→0003→0002, A-J1..C-J2 via `post_subledger_journal` from the YAML, residue line |
+| Day 3 schema | Pytest | `test_d3_schema.py`, `test_d3_numbering.py`, `test_d3_counterparty.py` | every CHECK/UNIQUE/trigger refuses its violation, rates, numbering, counterparty reference check |
+| AP, AR and contractor engines | Pytest | `test_ap_*.py`, `test_ar_*.py`, `test_contractors_*.py` | bar A, B, C end to end at engine level from the YAML; SoD at every step; match, duplicates, credit notes, payment batches, realised FX, carrying amounts with residue, ageing buckets, statements |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day3.py`, `test_data_quality_day3.py` | 180/35/120 parties, bar parties exact, rates = CONVENTIONS §4, grants = plan, sub-ledger ↔ control-account checks catch corruptions |
+| Day 3 API | Pytest (TestClient) | `test_api_ap.py`, `test_api_ar.py`, `test_api_contractors.py`, `test_api_d3_security.py`, `test_api_d3_bar.py` | 75 routes, per-company permissions and isolation, SoD with dual-role users, malformed input, bar A, B, C over HTTP with the demo actors |
+| AP/AR/Procurement UI | Vitest | `frontend/src/features/{ap,procurement,contractors,approvals,ar}/**` | typed fixtures, allowed_actions, per-entity gating, money/hours/retention maths without float, FX wording |
+| Bar journeys | Playwright | `12-ap-bar-journey-a`, `13-contractor-bar-journey-b`, `14-ar-bar-journey-c`, `15-d3-screens` | A, B, C in the real UI by the demo actors, every figure from the YAML; 33 Day 3 pages at 4 viewports with axe |
+
+The full backend suite runs with `pytest -n 3` on this machine (machine load; `-n 6` when nothing else runs).
 
 Finance stages add calculation tests that load expected values from `docs/financial-rules/bar/*.yaml`
 and never copy figures into test code.

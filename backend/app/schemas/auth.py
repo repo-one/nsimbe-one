@@ -30,3 +30,4 @@ class Me(BaseModel):
     permissions: list[str]
     has_group_scope: bool
     accessible_company_ids: list[int]
+    permissions_by_company: dict[str, list[str]]

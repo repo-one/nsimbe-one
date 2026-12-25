@@ -523,15 +523,15 @@ def test_control_account_without_counterparty_is_rejected(world):
 
 def test_control_account_with_the_right_counterparty_passes(world):
     lines = [
-        line("1100", "Dr", 500, counterparty_type="customer", counterparty_code="CUST-001"),
-        line("2100", "Cr", 500, counterparty_type="supplier", counterparty_code="SUP-001"),
+        line("1100", "Dr", 500, counterparty_type="customer", counterparty_code="CUS-UK-TEST"),
+        line("2100", "Cr", 500, counterparty_type="supplier", counterparty_code="SUP-UK-TEST"),
     ]
     assert pending(world, lines).status == "pending_approval"
 
 
 def test_control_account_with_the_wrong_counterparty_type_is_rejected(world):
     lines = [
-        line("1100", "Dr", 500, counterparty_type="supplier", counterparty_code="SUP-001"),
+        line("1100", "Dr", 500, counterparty_type="supplier", counterparty_code="SUP-UK-TEST"),
         line("4000", "Cr", 500),
     ]
     journal = draft(world, lines)

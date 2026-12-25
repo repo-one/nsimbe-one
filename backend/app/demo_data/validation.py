@@ -2,6 +2,14 @@
 
 Each check returns PASS, FAIL or NOT APPLICABLE with a count and the details of any failure.
 Checks for data that does not exist yet are reported NOT APPLICABLE, never PASS.
+
+Day 3 adds master-data checks (party codes, party attributes, bar parties, contractor assignments,
+exchange rates; the Day 3 grants join the permission-grants check) and sub-ledger integrity checks
+(payment allocation, reconciliation of the AP/AR sub-ledgers to the 2100, 1100 and 1110 control
+accounts, document <-> journal links, timesheet hours, journal balancing). They live in
+validation_day3.py. The seed creates no transactions, so the integrity checks are NOT APPLICABLE on
+a fresh seed; they are real functions that run on any database and are exercised against
+hand-made documents in the tests.
 """
 
 import re
@@ -16,6 +24,8 @@ from app.database.base import Base
 from app.demo_data import SEED_VERSION
 from app.demo_data.access import PERMISSIONS, ROLE_PERMISSIONS, ROLES
 from app.demo_data.companies import OWNER_EXCLUDED_ROLES
+from app.demo_data.day3_access import DAY3_PERMISSIONS, DAY3_ROLE_PERMISSIONS
+from app.demo_data.exchange_rates import EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
 from app.demo_data.periods import (
@@ -50,15 +60,36 @@ PASS = "PASS"
 FAIL = "FAIL"
 NOT_APPLICABLE = "NOT APPLICABLE"
 
-# Record counts promised by docs/architecture/day-01-plan.md and day-02-plan.md.
+# Day 3 seeds master data only. PART 4.1 targets: 180 suppliers, 35 customers, 120 contractors.
+EXPECTED_PARTY_COUNTS = {"suppliers": 180, "customers": 35, "contractors": 120}
+DAY3_TRANSACTION_TABLES = (
+    "purchase_orders",
+    "purchase_order_lines",
+    "goods_receipts",
+    "goods_receipt_lines",
+    "supplier_invoices",
+    "supplier_invoice_lines",
+    "supplier_credit_notes",
+    "payment_batches",
+    "payment_batch_lines",
+    "supplier_payments",
+    "customer_invoices",
+    "customer_invoice_lines",
+    "customer_receipts",
+    "receipt_allocations",
+    "timesheets",
+    "timesheet_lines",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md, day-02-plan.md and day-03-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 13,
-    "role_permissions": 107,
+    "permissions": 13 + len(DAY3_PERMISSIONS),
+    "role_permissions": 107 + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
@@ -68,6 +99,10 @@ EXPECTED_COUNTS = {
     "journal_lines": 0,
     "ledger_entries": 0,
     "journal_sequences": 0,
+    **EXPECTED_PARTY_COUNTS,
+    "contractor_assignments": EXPECTED_PARTY_COUNTS["contractors"],
+    "exchange_rates": len(EURGBP_RATES),
+    **{table: 0 for table in DAY3_TRANSACTION_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -81,9 +116,10 @@ BAR_FISCAL_YEAR_START_MONTH = 10
 
 # (check name, why it cannot run yet). Reported NOT APPLICABLE, never PASS.
 NOT_APPLICABLE_CHECKS = (
-    ("Journal balancing", "no journal records exist at seed time (the ledger starts empty)"),
-    ("Payment allocation", "no payment records exist before Day 3"),
-    ("Scenario completeness", "no scenario records exist before Day 3"),
+    (
+        "Scenario completeness",
+        "no scenario records are seeded; the bar journeys are created in the app",
+    ),
     ("Bank transaction integrity", "no bank transaction records exist before Day 4"),
     ("Project allocation integrity", "no project cost records exist before Day 6"),
 )
@@ -518,9 +554,11 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1 + Day 2 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1, 2 and 3 data."""
     failures: list[str] = []
-    expected_permissions = {p["code"]: p["module"] for p in (*PERMISSIONS, *GL_PERMISSIONS)}
+    expected_permissions = {
+        p["code"]: p["module"] for p in (*PERMISSIONS, *GL_PERMISSIONS, *DAY3_PERMISSIONS)
+    }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
     failures += [
         f"permission {code} is missing"
@@ -559,8 +597,10 @@ def check_permission_grants(session: Session) -> CheckResult:
                 f"role {role_code}: allows_group_scope is {role_scope[role_code]}, "
                 f"expected {expected_roles[role_code]}"
             )
-        wanted = set(ROLE_PERMISSIONS.get(role_code, ())) | set(
-            GL_ROLE_PERMISSIONS.get(role_code, ())
+        wanted = (
+            set(ROLE_PERMISSIONS.get(role_code, ()))
+            | set(GL_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY3_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -620,7 +660,9 @@ CHECKS: tuple[Callable[[Session], CheckResult], ...] = (
 
 
 def run_data_quality(session: Session) -> DataQualityReport:
-    results = [check(session) for check in CHECKS]
+    from app.demo_data.validation_day3 import DAY3_CHECKS  # imported here: it imports this module
+
+    results = [check(session) for check in (*CHECKS, *DAY3_CHECKS)]
     results += [
         CheckResult(name, NOT_APPLICABLE, 0, note=reason) for name, reason in NOT_APPLICABLE_CHECKS
     ]

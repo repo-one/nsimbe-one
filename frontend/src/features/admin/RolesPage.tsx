@@ -80,7 +80,7 @@ export function RolesPage() {
   return (
     <>
       <PageHeader title="Roles">What each role may do, how many users hold it, and whether it can be assigned at group scope.</PageHeader>
-      <RequirePermission permission="roles.read" what="roles">
+      <RequirePermission permission="roles.read" what="roles" scope="global">
         <RolesData />
       </RequirePermission>
     </>

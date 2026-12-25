@@ -1,5 +1,21 @@
 # Changelog
 
+## Day 3 — AP, AR and contractors (2026-11-17)
+
+### Added
+- Migration `0003_day3_ap_ar_contractors`: ledger tables rebuilt (source values for sub-ledgers, `source_reference`, counterparty type `contractor`, approver-required CHECKs, 4 hardening triggers) and 21 new tables — exchange rates, suppliers, customers, contractors, assignments, purchase orders and lines, goods receipts and lines, supplier invoices and lines, supplier credit notes, payment batches, supplier payments, payment batch lines, customer invoices and lines, customer receipts, receipt allocations, timesheets and lines — with SoD CHECKs (three different users per payment batch) and 74 document-integrity triggers.
+- Ledger: `post_subledger_journal` (AP/AR series, foreign currency, CONVENTIONS §6 rounding residue); counterparty codes checked against master data.
+- Engines `engines/ap`, `engines/ar`, `engines/contractors`, `fx_rates`, `numbering`: PO and goods receipts, three-way match, duplicate check, invoice approval posting, credit notes, payment proposal/batches with realised FX, customer invoices with retention, receipts and allocation, debtor ageing, statements, assignments, timesheets with disputed hours, self-billing for approved hours only; carrying amounts from posted journals with adjustment lines on clearing.
+- Seed `day03.1`: 180 suppliers, 35 customers, 120 contractors with assignments (incl. all bar parties and ASG-UK-2026-031), the 8 synthetic EURGBP rates, 21 permissions; ledger still empty. Data quality 20 PASS / 0 FAIL / 10 N/A, with sub-ledger ↔ control-account checks.
+- API: 75 routes (suppliers, customers, contractors, assignments, timesheets, purchase orders, goods receipts, supplier invoices, credit notes, payment batches, customer invoices, receipts, debtor ageing, statements, approvals, exchange rates); `Me.permissions_by_company`; `source_document` on journals.
+- UI: Accounts Payable, Procurement, Accounts Receivable and Approvals live; per-entity gating; GL journal detail shows source documents and transaction currency/amount/rate.
+- Tests: bar A, B, C at engine, API and browser level from the YAML; Day 3 screens and axe at four viewports.
+- Docs: Day 3 plan, round log, backlog, database design §9, data dictionary, ERD, API specification §10-12, Video 3 script.
+
+### Changed
+- Day 2 backlog B2-P1-1..5 (ledger database hardening) and B2-P4-5, -7, -8, -10 closed.
+- Day 1/2 tests updated for migration head 0003, route set, navigation counts, real counterparty codes; Vitest per-test timeout 20 s and async-read races fixed.
+
 ## Day 2 — General ledger and accounting (2026-11-17)
 
 ### Added

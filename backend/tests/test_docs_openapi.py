@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from api_factories import DAY3_ROUTES
+
 from app.main import create_app
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -63,5 +65,6 @@ def test_every_contract_endpoint_in_the_plan_is_in_the_spec():
 
 def test_spec_has_no_endpoint_outside_the_plan_contract():
     spec = json.loads(OPENAPI_FILE.read_text(encoding="utf-8"))
-    extra = sorted(_spec_operations(spec) - _plan_contract())
+    day3 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY3_ROUTES}
+    extra = sorted(_spec_operations(spec) - _plan_contract() - day3)
     assert not extra, f"endpoints in the spec but not in the plan table: {extra}"

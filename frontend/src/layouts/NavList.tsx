@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useEntityPath } from '../app/entity-context'
-import { DESTINATION_GROUPS, adminLandingPath } from '../app/navigation'
+import { DESTINATION_GROUPS } from '../app/navigation'
 import { useMe } from '../app/session-context'
 
 function NavGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -43,10 +43,9 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
                 </li>
               )
             }
-            const isHome = destination.id === 'home'
-            const isGl = destination.id === 'gl'
-            const to = isHome ? '/' : isGl ? '/gl/journals' : adminLandingPath(me.permissions)
-            const current = isHome ? pathname === '/' : pathname.startsWith(isGl ? '/gl' : '/admin')
+            const to = destination.path ? destination.path(me.permissions) : '/'
+            const prefix = destination.prefix ?? '/'
+            const current = destination.exact ? pathname === prefix : pathname === prefix || pathname.startsWith(`${prefix}/`)
             return (
               <li key={destination.id}>
                 <Link

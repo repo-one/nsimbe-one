@@ -3,7 +3,7 @@
 Nsimbe One is a **demonstration** that runs on one computer. Its servers listen on 127.0.0.1 only. Do not put it on a network,
 and do not enter real payroll, financial or personal data.
 
-This is **part 2 of 10**, an early version of the app, published as it stood at that stage. It is not kept up to date:
+This is **part 3 of 10**, an early version of the app, published as it stood at that stage. It is not kept up to date:
 use the newest part for anything beyond looking.
 
 ## Known gaps in this part

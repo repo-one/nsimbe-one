@@ -1,4 +1,4 @@
-# Demo data specification (Day 1 base, Day 2 additions)
+# Demo data specification (Day 1 base, Day 2 and Day 3 additions)
 
 All data is **synthetic**: fictional companies, people, registration numbers and e-mail
 addresses (reserved domain `marrenby-construction.example`). Nothing is real, imported or
@@ -6,9 +6,9 @@ live. `system_settings` records `data.classification = synthetic`, and the data-
 report fails if that label, the synthetic e-mail domain or the `SYN-` registration-number
 prefix is missing.
 
-## What the seed creates (seed version `day02.1`)
+## What the seed creates (seed version `day03.1`)
 
-Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions, marked below).
+Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions, marked below).
 
 | Table | Rows | Source module | Notes |
 |---|---:|---|---|
@@ -17,20 +17,27 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | departments | 15 | `companies.py` | one reporting tree rooted at EXE |
 | cost_centres | 39 | `companies.py` | MCUK 17, MIEG 12, MPME 10; 22 have an owner, 17 have none |
 | roles | 13 | `access.py` | 12 PART 12 roles + SYS_ADMIN |
-| permissions | 13 | `access.py`, `gl_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 (see below) |
-| role_permissions | 107 | `access.py`, `gl_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 grants |
+| permissions | 34 | `access.py`, `gl_access.py`, `day3_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 (see below) |
+| role_permissions | 187 | `access.py`, `gl_access.py`, `day3_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 grants |
 | users | 37 | `people.py` | one role assignment each, `valid_from` 2025-01-01 |
 | user_roles | 37 | `people.py` | group scope (`company_id` NULL) only for GROUP_FD, AUDITOR, TREASURY_ANALYST, SYS_ADMIN |
 | financial_periods | 108 | `periods.py` | 3 companies x FY2025/26, FY2026/27, FY2027/28 x 12 months (`fiscal_year` = start year; period 01 = October) |
 | chart_of_accounts | 33 | `gl_reference.py` | Day 2: the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active |
 | projects | 12 | `gl_reference.py` | Day 2: the 12 projects of PART 3.5, each with its company and currency (CBE has no single currency; RIC is USD in MPME) |
 | journal_headers, journal_lines, ledger_entries, journal_sequences | 0 | | Day 2: the ledger **starts empty**. The seed creates no journals; they are made through the app |
-| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day02.1`, data.classification |
+| exchange_rates | 8 | `exchange_rates.py` | Day 3: exactly the 8 synthetic EURGBP rates of CONVENTIONS section 4 (GBP per 1 EUR, 4 dp; `closing` for 2026-09-30 and 2026-10-31, else `daily`; source `synthetic_bar`) |
+| suppliers | 180 | `suppliers.py` | Day 3: see "Day 3 master data" below |
+| customers | 35 | `customers.py` | Day 3 |
+| contractors | 120 | `contractors.py` | Day 3 |
+| contractor_assignments | 120 | `contractors.py` | Day 3: one per contractor |
+| purchase orders, goods receipts, supplier invoices and credit notes, payment batches, payments, customer invoices, receipts, timesheets (and their lines) | 0 | | Day 3: **no transactions are seeded** (see below) |
+| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day03.1`, data.classification |
 | user_sessions, audit_logs | 0 | | written by the API at run time, never seeded |
 
-Nothing else is seeded on purpose (no journals, generators, banking, invoices): those arrive
+Nothing else is seeded on purpose (no journals, banking, invoices, timesheets): those arrive
 with the days that need them. Insert order is fixed: currencies, companies, departments, Day 1
-access, Day 2 access, chart of accounts, projects, users, cost centres, periods, settings.
+access, Day 2 access, Day 3 access, chart of accounts, projects, users, cost centres, periods,
+exchange rates, suppliers, customers, contractors and assignments, settings.
 
 Why: these are the reference and access records every later day builds on; they give the
 login, company selector, Finance Home and Administration screens real persisted data.
@@ -48,6 +55,59 @@ AUDITOR is read-only. Write permissions are judged per company by the API.
 | gl.journals.prepare | FC, FM, PROJECT_ACCOUNTANT |
 | gl.journals.approve | GROUP_FD, FD, FC |
 | gl.journals.post | GROUP_FD, FD, FC, FM |
+
+### Day 3 permissions
+
+Added by `day3_access.insert_day3_access` after the Day 2 access data: the 21 permissions and 80
+grants of the table "Permissions added on Day 3" in `docs/architecture/day-03-plan.md` (the tests
+parse that table at run time and compare it with the database). SYS_ADMIN and EMPLOYEE hold none;
+AUDITOR is read-only; PROJECT_MANAGER holds `timesheets.approve`, `contractors.read`,
+`procurement.grn.record` and `fx.rates.read` but not `ap.read`. `fx.rates.read` goes to every role
+except EMPLOYEE and SYS_ADMIN. Judged per company by the API, as Day 2.
+
+### Day 3 master data
+
+Everything is fictional and deterministic (fixed pools, `random.Random` seeded with fixed strings,
+`created_at` of 2025-01-01). Codes are `SUP|CUS|CON-{CC}-{X}`, valid per
+`engines/numbering.validate_party_code` and unique group-wide; `CC` follows the plan (`UK` for the
+United Kingdom, while `country_code` holds ISO `GB`). Every party belongs to one company. About one
+generated supplier in 30 and one generated customer in 17 is inactive, to exercise the active flag
+(never a bar party; all contractors are active).
+
+| | MCUK | MIEG | MPME | Total |
+|---|---|---|---|---:|
+| Suppliers | 120: 100 GBP, 20 EUR (DE, NL, FR, IE) | 35 EUR (DE, NL, AT) | 25: 18 AED (AE), 7 USD (SA, IN, US) | 180 |
+| Customers | 20: 18 GBP, 2 EUR | 8 EUR | 7: 5 AED, 2 USD | 35 |
+| Contractors | 70 GBP | 25 EUR | 25: 18 AED, 7 USD | 120 |
+
+Suppliers carry a type (materials, subcontractor, plant, services, utilities, other) and 30, 45 or 60
+day terms; customers carry a credit limit and terms; contractors are limited companies, umbrella
+(MCUK only) or sole traders.
+
+**Bar counterparties** are seeded first with the bar's exact codes, names, currencies and 30-day
+terms, all in MCUK (the tests read the bar YAML at run time): SUP-DE-RHEIN Rheinstahl Baustoffe GmbH
+(EUR); SUP-UK-KESTR Kestrel Scaffolding Ltd, SUP-UK-NORTH Northgate Plant Hire Ltd, SUP-UK-APEX Apex
+Electrical Ltd, SUP-UK-MIDCV Midland Civil Subcontractors Ltd (GBP); SUP-DE-BAYRN Bayern Fertigteile
+GmbH (EUR); CON-UK-OKAFOR Okafor Site Services Ltd (limited company, GBP); CUS-UK-THAMES Thameside
+Developments Ltd, CUS-UK-HARBR Harbour Retail Ltd, CUS-UK-WMTP West Midlands Transit Partnership
+(GBP); CUS-NL-NOORD Noordzee Energie B.V. (EUR). The bar states the "Ltd" of Kestrel, Apex and
+Harbour (scenario D); for Northgate Plant Hire scenario H gives no legal suffix, so "Ltd" is an
+assumption.
+
+**Assignments.** One per contractor, on a project of the contractor's company (AED contractors on
+DWD or ADA, USD contractors on RIC), with an hourly rate, dates in 2026 and a named approver who
+holds `timesheets.approve` in that company: michael.brennan (LCT, TIU) or rachel.stanton (BTH, MRD,
+CBE) in MCUK; tobias.fischer (FLC, RPD) or melanie.braun (BEF, MRE) in MIEG; yousef.khoury in MPME.
+Numbers are `ASG-{UK|EU|ME}-2026-{NNN}`, 001 upward per company. `ASG-UK-2026-031` is scenario B's:
+CON-UK-OKAFOR on LCT, GBP 62.50 an hour (6250 minor), 2026-09-01 to 2026-12-18, approver
+michael.brennan. Status is `ended` when the end date is before the demonstration date, else `active`.
+
+**No transactions on Day 3.** The seed creates no purchase orders, goods receipts, invoices, credit
+notes, payments, receipts, timesheets or journals. The ledger stays empty because the Day 2 bar trial
+balance starts from an empty ledger and scenario H's October close must contain only the bar's own
+journals: the bar journeys are created through the app. The PART 4.1 transaction volumes (1,000 POs,
+2,500 supplier invoices, 800 customer invoices, 3,000 timesheets) are **not** seeded on Day 3; this is
+an open decision for the product owner (they must not post into MCUK October 2026 or they would break scenario H).
 
 ### Cost-centre owners (budget holders)
 
@@ -98,7 +158,7 @@ Behaviour:
   or if data already exists and `--reset` was not given.
 - `--reset` deletes every row of every table (children before parents, including sessions,
   audit logs, journals and ledger entries) and re-inserts, all in one transaction. Migration
-  0002's SQLite triggers refuse to change or delete posted or rejected journals and ledger
+  0002 and 0003's SQLite triggers refuse to change or delete posted or rejected journals and ledger
   entries, so inside that transaction the reset reads every trigger definition from
   `sqlite_master`, drops the triggers, deletes the rows, and recreates the triggers from the
   saved definitions. It works on a development database where journals were posted through
@@ -127,14 +187,32 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Cost-centre owner rules | owner's home company equals the cost centre's company; owner role is not AUDITOR or EMPLOYEE |
 | Financial period consistency | every company's `fiscal_year_start_month` is 10 (fixed by the bar, not read from the database); per company and fiscal year exactly 12 contiguous monthly periods starting in October; each period's name matches its month; statuses follow the D rule; closed periods have `closed_at`; an open period contains D |
 | Department hierarchy | no cycles, every parent exists, single root EXE |
-| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 13 permissions, 107 role permissions, 37 users, 37 role assignments, 108 periods, 33 accounts, 12 projects, 0 journal headers, lines, ledger entries and sequences |
+| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 34 permissions, 187 role permissions, 37 users, 37 role assignments, 108 periods, 33 accounts, 12 projects, 180 suppliers, 35 customers, 120 contractors, 120 assignments, 8 exchange rates, and 0 of every ledger and Day 3 transaction table (journals, POs, receipts, invoices, credit notes, batches, payments, timesheets) |
 | System settings and synthetic labelling | required settings present, seed version current, synthetic e-mail domain and registration prefix |
 | Chart of accounts | the 33 rows equal `CHART_OF_ACCOUNTS` exactly: no missing or extra account; code, name, type, normal side, contra flag, control type, description and active flag all as defined |
 | Projects | the 12 rows equal `PROJECTS`: name, company, location, type, currency, status active |
-| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1 + Day 2 definitions (a moved grant is caught even when the counts still match) |
+| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1, 2 and 3 definitions (a moved grant is caught even when the counts still match) |
 | One role per user | every user holds exactly one role assignment |
 | General ledger starts empty | no journal headers, lines, ledger entries or journal sequences exist after the seed |
-| Journal balancing, Payment allocation, Scenario completeness, Bank transaction integrity, Project allocation integrity | NOT APPLICABLE with the reason "no (records) exist before Day N" (journal balancing: "no journal records exist at seed time", because the ledger starts empty and is covered by the check above). Never reported as PASS. A healthy seed reports 15 PASS, 0 FAIL, 5 NOT APPLICABLE |
+| Party codes valid and unique | Day 3: every supplier, customer and contractor code passes `validate_party_code` for its type; no code is used twice across the three tables |
+| Party company and currency | Day 3: each party's company exists, its currency exists and suits the company (MCUK GBP or EUR, MIEG EUR, MPME AED or USD); suppliers and customers carry a 2-letter country |
+| Bar parties and assignment | Day 3: the 11 bar counterparties exist with the bar's company, name, currency and terms, and ASG-UK-2026-031 matches scenario B |
+| Contractor assignments | Day 3: every contractor has an assignment; contractor, project and approver belong to the assignment's company; the approver holds `timesheets.approve` there; the number is `ASG-{prefix}-{start year}-{NNN}` |
+| Exchange rates equal the bar | Day 3: exactly the 8 EURGBP rows of CONVENTIONS section 4 (rate, type, source) |
+| Payment allocation | Day 3 sub-ledger: a supplier payment equals its lines (invoices less credit notes cleared), amount and carrying; a receipt equals its allocations; no supplier invoice, credit note or customer invoice is settled for more than its value; no clearing of another counterparty's or customer's document |
+| AP sub-ledger to control account 2100 | Day 3: per company and counterparty, approved invoices less approved credit notes less released payments' invoice lines plus their credit-note lines equal the ledger 2100 balance, in functional and transaction currency |
+| AR sub-ledger to control account 1100 | Day 3: open amount due per customer (approved invoices less approved receipts' allocations) equals the ledger 1100 balance |
+| Retention held to control account 1110 | Day 3: retention held per customer equals the ledger 1110 balance |
+| Document and journal traceability | Day 3: every approved document (released payment) has a posted journal of the right `source` whose `source_reference` is the document number; unapproved documents have no journal; every sub-ledger journal is claimed by exactly one document |
+| Timesheet hours identity | Day 3: lines sum to the submitted hours; approved + disputed = submitted; status, dispute reason, named approver (not the recorder) and assignment dates agree; a self-bill equals approved hours x rate |
+| Journal balancing | non-draft journals balance in functional currency, header totals equal their lines, every posted line has a ledger entry |
+| Scenario completeness, Bank transaction integrity, Project allocation integrity | NOT APPLICABLE with the reason "no (records) exist ...". Never reported as PASS |
 
-Verified by `backend/tests/test_seed.py` and `backend/tests/test_data_quality.py` (each check
-is shown to FAIL on deliberately corrupted data).
+The seven sub-ledger checks (Payment allocation to Journal balancing) are real functions that return
+NOT APPLICABLE when there is nothing to check, so a fresh seed (no transactions) reports them NOT
+APPLICABLE, never PASS. The Day 3 checks live in `validation_day3.py` and are exercised against the bar
+journeys written directly into a test database. A healthy `day03.1` seed reports **20 PASS, 0 FAIL,
+10 NOT APPLICABLE**.
+
+Verified by `backend/tests/test_seed.py`, `test_seed_day3.py`, `test_data_quality.py` and
+`test_data_quality_day3.py` (each check is shown to FAIL on deliberately corrupted data).

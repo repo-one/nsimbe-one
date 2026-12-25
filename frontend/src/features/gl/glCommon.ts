@@ -11,6 +11,15 @@ export const STATUS_LABEL: Record<JournalStatus, string> = {
   rejected: 'Rejected',
 }
 
+export const SOURCE_LABEL: Record<string, string> = {
+  manual: 'Manual journal',
+  ap_invoice: 'Supplier invoice',
+  ap_credit_note: 'Supplier credit note',
+  ap_payment: 'Supplier payment',
+  ar_invoice: 'Customer invoice',
+  ar_receipt: 'Customer receipt',
+}
+
 export const TYPE_LABEL: Record<string, string> = {
   standard: 'Standard',
   accrual: 'Accrual',

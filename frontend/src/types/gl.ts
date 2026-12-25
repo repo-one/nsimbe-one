@@ -45,12 +45,22 @@ export interface JournalPeriod {
   status: 'future' | 'open' | 'closed'
 }
 
+/** The sub-ledger document a journal was posted from. Customer documents have no page until Accounts Receivable is built. */
+export interface SourceDocument {
+  type: 'supplier_invoice' | 'supplier_credit_note' | 'supplier_payment' | 'customer_invoice' | 'customer_receipt'
+  id: number
+  number: string
+}
+
 export interface JournalSummary {
   id: number
   journal_number: string | null
   display_number: string
   company_id: number
+  /** `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`. */
   source: string
+  source_reference: string | null
+  source_document: SourceDocument | null
   journal_type: JournalType
   gl_date: string
   period: JournalPeriod

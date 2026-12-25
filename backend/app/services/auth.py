@@ -132,4 +132,8 @@ def build_me(db: Session, access: AccessContext) -> Me:
         permissions=sorted(access.permissions),
         has_group_scope=access.has_group_scope,
         accessible_company_ids=sorted(access.accessible_company_ids),
+        permissions_by_company={
+            str(company_id): sorted(access.permissions_for(company_id))
+            for company_id in sorted(access.accessible_company_ids)
+        },
     )

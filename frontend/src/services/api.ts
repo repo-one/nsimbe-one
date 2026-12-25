@@ -11,18 +11,33 @@ import type {
 
 const BASE = '/api/v1'
 
+/** One FastAPI 422 validation entry: where it happened (`loc`, without the leading "body") and what is wrong. */
+export interface ValidationIssue {
+  loc: (string | number)[]
+  message: string
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
   /** The raw `detail` object of the error envelope (e.g. reasons, imbalance_minor, journal), when there was one. */
   readonly detail: Record<string, unknown> | null
+  /** Per-field problems of a 422 request-validation error (empty for every other error). */
+  readonly issues: ValidationIssue[]
 
-  constructor(status: number, code: string, message: string, detail: Record<string, unknown> | null = null) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    detail: Record<string, unknown> | null = null,
+    issues: ValidationIssue[] = [],
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.detail = detail
+    this.issues = issues
   }
 }
 
@@ -46,6 +61,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function issuesOf(payload: unknown): ValidationIssue[] {
+  if (!isRecord(payload) || !Array.isArray(payload.detail)) return []
+  const issues: ValidationIssue[] = []
+  for (const entry of payload.detail as unknown[]) {
+    if (!isRecord(entry) || !Array.isArray(entry.loc) || typeof entry.msg !== 'string') continue
+    const loc = (entry.loc as unknown[]).filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+    issues.push({ loc: loc[0] === 'body' ? loc.slice(1) : loc, message: entry.msg })
+  }
+  return issues
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   let payload: unknown
   try {
@@ -60,7 +86,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     }
   }
   if (response.status === 422) {
-    return new ApiError(422, 'validation_error', 'The request was not valid. Check the values and try again.')
+    return new ApiError(422, 'validation_error', 'The request was not valid. Check the values and try again.', null, issuesOf(payload))
   }
   return new ApiError(
     response.status,
