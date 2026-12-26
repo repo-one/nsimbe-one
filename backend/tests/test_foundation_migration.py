@@ -54,6 +54,20 @@ DAY3_TABLES = {
     "timesheets",
     "timesheet_lines",
 }
+DAY4_TABLES = {
+    "bank_accounts",
+    "reconciliation_rules",
+    "statement_import_mappings",
+    "bank_statements",
+    "bank_transactions",
+    "reconciliation_sessions",
+    "reconciliation_matches",
+    "reconciliation_match_items",
+    "reconciliation_adjustments",
+    "reconciliation_exceptions",
+    "suspense_items",
+    "balance_sheet_reconciliations",
+}
 
 
 def _tables(database_url: str) -> set[str]:
@@ -66,13 +80,15 @@ def _tables(database_url: str) -> set[str]:
 
 def test_upgrade_creates_exactly_the_day1_to_day3_tables(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
-    assert _tables(database_url) == DAY1_TABLES | DAY2_TABLES | DAY3_TABLES | {"alembic_version"}
+    assert _tables(database_url) == (
+        DAY1_TABLES | DAY2_TABLES | DAY3_TABLES | DAY4_TABLES | {"alembic_version"}
+    )
 
 
 def test_upgrade_records_the_head_revision(engine):
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0003_day3_ap_ar_contractors"
+    assert version == "0004_day4_banking_reconciliation"
 
 
 def test_downgrade_to_base_removes_all_tables(database_url, alembic_config):

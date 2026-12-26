@@ -84,6 +84,40 @@ Plan: `docs/architecture/day-03-plan.md`.
   date; retention is shown separately and not aged.
 - **Tax.** VAT and CIS out of scope (§7): no VAT or CIS lines; contractor payments shown gross.
 
+## Rules in force from Day 4 (banking and reconciliation)
+Bar: `scenario-D` and the bank part of `scenario-A` (`.md`/`.yaml`), `CONVENTIONS.md` §3, §6, §8. Engines:
+`backend/app/engines/banking/` and `engines/ledger` (opening balances, bank sources). Plan:
+`docs/architecture/day-04-plan.md`.
+- **Opening balances (take-on).** One opening-balance journal per company, dated the end of the last closed period
+  before the first open one (seeded data: 30 Sep 2026), balance-sheet accounts only, foreign-currency lines at the
+  synthetic rate of that date, prepared by a holder of `gl.opening_balances.prepare` and approved by a different
+  holder of `gl.opening_balances.approve`; allowed only while the ledger holds nothing on or before that date. The
+  closed-period rule is waived for this source and that period only. Not reversible through the manual path.
+- **Statement import.** CSV parsed through a saved mapping, amounts as decimals from text (at most 2 dp), no float.
+  A file is refused unless its non-duplicate rows take the stated opening balance to the stated closing balance;
+  the same file is refused twice; statement periods of one account may not overlap.
+- **Matching (R0-R5, scenario D §1, fixed order, deterministic).** R0 duplicate bank transaction ID (within the file
+  and against earlier statements) -> excluded. R1 auto-match one row to one ledger line: equal signed amount, dates
+  within the account's tolerance (3 days), and a ledger reference contained in the normalised statement reference.
+  R2 equal amount and date but no reference -> a proposal that only a person can confirm, with a reason. R3 `FEE` /
+  `CHARGE` -> bank fee. R4 anything else -> unidentified, to suspense. R5 remaining ledger lines -> unpresented
+  payments / deposits in transit (timing, no journal). Tie-breaks: smallest date gap, earliest GL date, lowest entry.
+- **Ledger side.** The reconciliation's ledger balance is the ledger (sum of the bank GL account's entries to the
+  period end, in the account's currency), never a stored or typed figure. Reconciled bank = statement closing -
+  unpresented + in transit; difference = reconciled bank - adjusted ledger.
+- **Adjustments.** Fees: Dr 6500 / Cr bank GL (D-J1); unidentified receipts: Dr bank GL / Cr 2900 suspense (D-J2);
+  reversed for the opposite sign. GL date = statement period end; `bank_ref` on every line; prepared by the
+  reconciler, approved by a different user; posted through the ledger engine (`BK-` series) and then matched to the
+  rows. Foreign-currency bank accounts: no adjustments until Day 5.
+- **Suspense.** Each suspense line opens a suspense item; clearing it to a named account needs a preparer and a
+  different approver (journal Dr/Cr 2900).
+- **Sign-off.** Submit by a reconciler; sign-off by a user who is neither the preparer nor the submitter, only with
+  difference 0.00, no open proposal, fee, unidentified or currency-mismatch item and no pending adjustment. Sign-off
+  stores a snapshot; the session, its matches, exceptions and adjustments are then frozen by database triggers.
+- **Balance sheet reconciliations.** GL balance vs supporting balance (closed bank reconciliation, sub-ledger,
+  suspense register or a manual figure with explanation), preparer and different reviewer, review only at
+  difference 0.
+
 ## Added by later stages
-Reconciliation (Day 4), FX (Day 5),
+FX (Day 5),
 project finance (Day 6), payroll (Day 7), reporting (Day 8), close (Day 9).

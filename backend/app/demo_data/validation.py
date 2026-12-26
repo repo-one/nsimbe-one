@@ -10,6 +10,10 @@ accounts, document <-> journal links, timesheet hours, journal balancing). They 
 validation_day3.py. The seed creates no transactions, so the integrity checks are NOT APPLICABLE on
 a fresh seed; they are real functions that run on any database and are exercised against
 hand-made documents in the tests.
+
+Day 4 adds bank-account master-data checks (the 15 accounts, GL links and currency family, rules,
+CSV mappings) and bank-reconciliation integrity checks (statements, bank-source journals, matches,
+opening-balance journals), in validation_day4.py, with the same convention.
 """
 
 import re
@@ -25,6 +29,7 @@ from app.demo_data import SEED_VERSION
 from app.demo_data.access import PERMISSIONS, ROLE_PERMISSIONS, ROLES
 from app.demo_data.companies import OWNER_EXCLUDED_ROLES
 from app.demo_data.day3_access import DAY3_PERMISSIONS, DAY3_ROLE_PERMISSIONS
+from app.demo_data.day4_access import DAY4_PERMISSIONS, DAY4_ROLE_PERMISSIONS
 from app.demo_data.exchange_rates import EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
@@ -81,19 +86,37 @@ DAY3_TRANSACTION_TABLES = (
     "timesheet_lines",
 )
 
-# Record counts promised by docs/architecture/day-01-plan.md, day-02-plan.md and day-03-plan.md.
+# Day 4 seeds 15 bank accounts with one rules row and one standard CSV mapping each, and no
+# statements, transactions, sessions, matches, adjustments, exceptions, suspense items or balance
+# sheet reconciliations.
+BANK_ACCOUNT_COUNT = 15
+DAY4_TRANSACTION_TABLES = (
+    "bank_statements",
+    "bank_transactions",
+    "reconciliation_sessions",
+    "reconciliation_matches",
+    "reconciliation_match_items",
+    "reconciliation_adjustments",
+    "reconciliation_exceptions",
+    "suspense_items",
+    "balance_sheet_reconciliations",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md to day-04-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 13 + len(DAY3_PERMISSIONS),
-    "role_permissions": 107 + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values()),
+    "permissions": 13 + len(DAY3_PERMISSIONS) + len(DAY4_PERMISSIONS),
+    "role_permissions": 107
+    + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values())
+    + sum(len(codes) for codes in DAY4_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
-    "chart_of_accounts": 33,
+    "chart_of_accounts": 40,  # 33 bar accounts + 7 bank GL accounts
     "projects": 12,
     "journal_headers": 0,
     "journal_lines": 0,
@@ -103,6 +126,10 @@ EXPECTED_COUNTS = {
     "contractor_assignments": EXPECTED_PARTY_COUNTS["contractors"],
     "exchange_rates": len(EURGBP_RATES),
     **{table: 0 for table in DAY3_TRANSACTION_TABLES},
+    "bank_accounts": BANK_ACCOUNT_COUNT,
+    "reconciliation_rules": BANK_ACCOUNT_COUNT,
+    "statement_import_mappings": BANK_ACCOUNT_COUNT,
+    **{table: 0 for table in DAY4_TRANSACTION_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -120,7 +147,6 @@ NOT_APPLICABLE_CHECKS = (
         "Scenario completeness",
         "no scenario records are seeded; the bar journeys are created in the app",
     ),
-    ("Bank transaction integrity", "no bank transaction records exist before Day 4"),
     ("Project allocation integrity", "no project cost records exist before Day 6"),
 )
 
@@ -554,10 +580,11 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1, 2 and 3 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1 to 4 data."""
     failures: list[str] = []
     expected_permissions = {
-        p["code"]: p["module"] for p in (*PERMISSIONS, *GL_PERMISSIONS, *DAY3_PERMISSIONS)
+        p["code"]: p["module"]
+        for p in (*PERMISSIONS, *GL_PERMISSIONS, *DAY3_PERMISSIONS, *DAY4_PERMISSIONS)
     }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
     failures += [
@@ -601,6 +628,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             set(ROLE_PERMISSIONS.get(role_code, ()))
             | set(GL_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY3_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY4_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -660,9 +688,11 @@ CHECKS: tuple[Callable[[Session], CheckResult], ...] = (
 
 
 def run_data_quality(session: Session) -> DataQualityReport:
-    from app.demo_data.validation_day3 import DAY3_CHECKS  # imported here: it imports this module
+    # imported here: they import this module
+    from app.demo_data.validation_day3 import DAY3_CHECKS
+    from app.demo_data.validation_day4 import DAY4_CHECKS
 
-    results = [check(session) for check in (*CHECKS, *DAY3_CHECKS)]
+    results = [check(session) for check in (*CHECKS, *DAY3_CHECKS, *DAY4_CHECKS)]
     results += [
         CheckResult(name, NOT_APPLICABLE, 0, note=reason) for name, reason in NOT_APPLICABLE_CHECKS
     ]

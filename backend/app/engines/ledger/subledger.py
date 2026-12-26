@@ -17,8 +17,14 @@ and the caller's document keeps its state:
     403 segregation_of_duties   approver missing or the same user as the preparer
     409 period_not_open   the GL date falls in a closed or future period
 
-Numbering: series `AP` for `ap_*` sources and `AR` for `ar_*` sources, e.g. AP-UK-2026-10-0001,
-gapless per company, series and GL calendar month (the same `journal_sequences` table as MJ).
+Numbering: series `AP` for `ap_*` sources, `AR` for `ar_*` sources and `BK` for the bank sources
+(bank_charges, bank_suspense, suspense_clearance), e.g. BK-UK-2026-10-0001, gapless per company,
+series and GL calendar month (the same `journal_sequences` table as MJ). The opening-balance
+journal is not posted here: it goes through the normal journal workflow (engines/ledger/service).
+
+`bank_ref` (Day 4): a line of a bank-source journal may carry the bank transaction ID it was
+created from (at most 30 characters); the engine copies it from the journal line to its ledger
+entry, and the database ties the two. Other sources refuse it (422 `bank_ref_not_allowed`).
 
 Rounding residue (CONVENTIONS s.6, Day 3 plan "Fixed decisions"): when every line is converted
 separately, each transaction currency balances and the functional totals differ only by rounding,
@@ -68,8 +74,13 @@ from app.models import (
 )
 from app.models.ledger import COUNTERPARTY_TYPES, JOURNAL_SOURCES, JOURNAL_TYPES
 
-SUBLEDGER_SOURCES = tuple(source for source in JOURNAL_SOURCES if source != "manual")
+BANK_SOURCES = ("bank_charges", "bank_suspense", "suspense_clearance")
+SUBLEDGER_SOURCES = tuple(
+    source for source in JOURNAL_SOURCES if source not in ("manual", "opening_balance")
+)
 SERIES_BY_PREFIX = {"ap_": "AP", "ar_": "AR"}
+BANK_SERIES = "BK"
+MAX_BANK_REF = 30
 RESIDUE_DESCRIPTION = "Rounding residue (CONVENTIONS §6)"
 _PERIOD_REASONS = frozenset({"period_closed", "period_future"})
 
@@ -95,6 +106,7 @@ class SubledgerLine:
     counterparty_type: str | None = None
     counterparty_code: str | None = None
     reference: str | None = None
+    bank_ref: str | None = None
 
 
 @dataclass
@@ -117,9 +129,12 @@ class _Line:
     reference: str | None = None
     project_code: str | None = None
     cost_centre_code: str | None = None
+    bank_ref: str | None = None
 
 
 def _series_for(source: str) -> str:
+    if source in BANK_SOURCES:
+        return BANK_SERIES
     for prefix, series in SERIES_BY_PREFIX.items():
         if source.startswith(prefix):
             return series
@@ -169,7 +184,9 @@ def _check_header(session: Session, **header) -> Company:
     return company
 
 
-def _resolve_lines(session: Session, company: Company, lines: list[SubledgerLine]) -> list[_Line]:
+def _resolve_lines(
+    session: Session, company: Company, lines: list[SubledgerLine], source: str
+) -> list[_Line]:
     if not 1 <= len(lines) <= MAX_LINES:
         raise _fail("invalid_lines", f"A journal takes 1 to {MAX_LINES} lines.", 422)
     known_currencies = set(session.scalars(select(Currency.code)))
@@ -246,6 +263,25 @@ def _resolve_lines(session: Session, company: Company, lines: list[SubledgerLine
                     422,
                     line=number,
                 )
+        if line.bank_ref is not None:
+            if source not in BANK_SOURCES:
+                raise _fail(
+                    "bank_ref_not_allowed",
+                    f"{label}: bank_ref is only carried by bank journals, not {source}.",
+                    422,
+                    line=number,
+                )
+            if (
+                not isinstance(line.bank_ref, str)
+                or not line.bank_ref.strip()
+                or len(line.bank_ref) > MAX_BANK_REF
+            ):
+                raise _fail(
+                    "invalid_bank_ref",
+                    f"{label}: bank_ref must be 1 to {MAX_BANK_REF} characters.",
+                    422,
+                    line=number,
+                )
         check_counterparty(
             session, company.id, number, line.counterparty_type, line.counterparty_code
         )
@@ -268,6 +304,7 @@ def _resolve_lines(session: Session, company: Company, lines: list[SubledgerLine
                 reference=line.reference,
                 project_code=line.project_code,
                 cost_centre_code=line.cost_centre_code,
+                bank_ref=line.bank_ref,
             )
         )
     return resolved
@@ -340,7 +377,7 @@ def post_subledger_journal(
     if period is None:
         raise _fail("period_not_found", f"No financial period exists for GL date {gl_date}.", 422)
 
-    resolved = _resolve_lines(session, company, lines)
+    resolved = _resolve_lines(session, company, lines, source)
     residue = _residue_line(resolved, company.functional_currency_code)
     if residue is not None:
         resolved.append(residue)
@@ -427,6 +464,7 @@ def post_subledger_journal(
                 counterparty_type=line.counterparty_type,
                 counterparty_code=line.counterparty_code,
                 reference=line.reference,
+                bank_ref=line.bank_ref,
             )
         )
     session.flush()

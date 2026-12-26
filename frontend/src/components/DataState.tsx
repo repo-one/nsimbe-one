@@ -48,8 +48,20 @@ export function RestrictedState({ what, permission }: { what: string; permission
         {`Access to ${what} is restricted`}
       </p>
       <p className="meta mt-1">
-        Your role does not include {permission ? <span className="code">{permission}</span> : 'this permission'}. Ask a
-        system administrator if you need access.
+        Your role does not include{' '}
+        {permission ? (
+          permission.split(' or ').map((code, index) => (
+            <span key={code}>
+              {index > 0 ? ' or ' : ''}
+              <span className="code" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                {code}
+              </span>
+            </span>
+          ))
+        ) : (
+          'this permission'
+        )}
+        . Ask a system administrator if you need access.
       </p>
     </div>
   )

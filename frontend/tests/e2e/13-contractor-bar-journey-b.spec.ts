@@ -290,7 +290,7 @@ test('bar B: timesheet, partial approval on a phone, self-bill, payment; the dis
     const rows = ledger.locator('tbody tr')
     await expect(rows).toHaveCount(1)
     await expect(rows.first().locator('td').nth(3)).toHaveText(costLine.dimensions.project ?? '')
-    await expect(rows.first().locator('td').nth(5)).toHaveText(fmt(figures.project_lct_subcontractor_cost_minor, functional))
+    await expect(rows.first().locator('td').nth(6)).toHaveText(fmt(figures.project_lct_subcontractor_cost_minor, functional))
     await expect(ledger.locator('tfoot td').nth(0)).toHaveText(fmt(figures.approved_hours_payable_minor, functional))
     await expect(ledger).not.toContainText(fmt(figures.disputed_value_not_posted_minor, functional))
     await expect(ledger).not.toContainText(fmt(figures.submitted_value_not_posted_minor, functional))

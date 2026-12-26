@@ -349,7 +349,7 @@ test('bar A: PO, approval, goods receipt, supplier invoice, payment batch and re
     await expect(row).toHaveCount(1)
     await expect(row.locator('td').nth(3)).toHaveText(bar.inputs.project.code)
     await expect(materials.locator('tbody tr').filter({ has: page.locator('td:nth-child(4)', { hasText: bar.inputs.project.code }) })).toHaveCount(1)
-    await expect(row.locator('td').nth(5)).toHaveText(fmt(figures.project_lct_materials_cost_minor, functional))
+    await expect(row.locator('td').nth(6)).toHaveText(fmt(figures.project_lct_materials_cost_minor, functional))
     await expect(materials.locator('tfoot td').nth(0)).toHaveText(fmt(figures.project_lct_materials_cost_minor, functional))
     await shot('17-ledger-5100')
 

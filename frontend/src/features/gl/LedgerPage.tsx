@@ -48,6 +48,7 @@ function LedgerResult({ ledger, entity }: { ledger: AccountLedger; entity: strin
                 <th scope="col">Description</th>
                 <th scope="col">Project</th>
                 <th scope="col">Reference</th>
+                <th scope="col">Bank ref</th>
                 <th scope="col" className="text-right">
                   Debit
                 </th>
@@ -72,6 +73,7 @@ function LedgerResult({ ledger, entity }: { ledger: AccountLedger; entity: strin
                   <td className="min-w-40">{entry.description ?? ''}</td>
                   <td>{entry.project_code ?? ''}</td>
                   <td>{entry.reference ?? ''}</td>
+                  <td className="code">{entry.bank_ref ?? ''}</td>
                   <td className="text-right">{entry.debit_minor > 0 ? <Money minor={entry.debit_minor} currency={currency} /> : null}</td>
                   <td className="text-right">{entry.credit_minor > 0 ? <Money minor={entry.credit_minor} currency={currency} /> : null}</td>
                   <td className="num text-right whitespace-nowrap">{formatBalance(entry.running_balance_minor, currency)}</td>
@@ -80,7 +82,7 @@ function LedgerResult({ ledger, entity }: { ledger: AccountLedger; entity: strin
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={5} className="px-3 py-1.5 text-left font-semibold">
+                <th scope="row" colSpan={6} className="px-3 py-1.5 text-left font-semibold">
                   Totals
                 </th>
                 <td className="px-3 py-1.5 text-right font-semibold">

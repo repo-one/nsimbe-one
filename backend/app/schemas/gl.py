@@ -18,6 +18,19 @@ JournalType = Literal[
     "standard", "accrual", "prepayment", "reclassification", "correction", "reversal"
 ]
 JournalAction = Literal["edit", "submit", "approve", "reject", "post", "reverse"]
+JournalSource = Literal[
+    "manual",
+    "ap_invoice",
+    "ap_credit_note",
+    "ap_payment",
+    "ar_invoice",
+    "ar_receipt",
+    "opening_balance",
+    "bank_charges",
+    "bank_suspense",
+    "suspense_clearance",
+]
+InputJournalSource = Literal["manual", "opening_balance"]
 
 MIN_DATE = date(2000, 1, 1)
 MAX_DATE = date(2100, 12, 31)
@@ -101,7 +114,7 @@ class JournalSummary(BaseModel):
     journal_number: str | None
     display_number: str
     company_id: int
-    source: str
+    source: JournalSource
     source_reference: str | None
     source_document: SourceDocument | None
     journal_type: JournalType
@@ -135,6 +148,7 @@ class JournalLine(BaseModel):
     counterparty_type: CounterpartyType | None
     counterparty_code: str | None
     reference: str | None
+    bank_ref: str | None  # bank transaction ID (stored on bank journals; Day 4)
 
 
 class Journal(JournalSummary):
@@ -157,6 +171,10 @@ class JournalLineInput(BaseModel):
     side: Side
     amount_minor: StrictInt = Field(ge=1, le=MAX_AMOUNT_MINOR)
     currency_code: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    # Opening-balance journals only (a manual journal with a rate is refused). The rate is always
+    # the exchange_rates rate of the GL date; if given it must equal it (422
+    # exchange_rate_mismatch).
+    exchange_rate: str | None = Field(default=None, pattern=r"^[0-9]{1,9}([.][0-9]{1,4})?$")
     description: str | None = Field(default=None, max_length=200)
     project_code: str | None = Field(default=None, max_length=20)
     cost_centre_code: str | None = Field(default=None, max_length=30)
@@ -167,6 +185,7 @@ class JournalLineInput(BaseModel):
 
 class JournalInput(BaseModel):
     company_id: StrictInt = Field(ge=1, le=MAX_ID)
+    source: InputJournalSource = "manual"
     journal_type: InputJournalType
     gl_date: date = Field(ge=MIN_DATE, le=MAX_DATE)
     description: str = Field(min_length=1, max_length=500)
@@ -193,6 +212,7 @@ class LedgerEntry(BaseModel):
     project_code: str | None
     counterparty_code: str | None
     reference: str | None
+    bank_ref: str | None
     debit_minor: int
     credit_minor: int
     running_balance_minor: int

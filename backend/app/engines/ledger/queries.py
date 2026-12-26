@@ -1,9 +1,10 @@
 """Read queries computed from ledger_entries only (drafts, pending and rejected never count)."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.engines.ledger.service import JournalError
@@ -49,6 +50,7 @@ class LedgerLine:
     project_code: str | None
     counterparty_code: str | None
     reference: str | None
+    bank_ref: str | None
     debit_minor: int
     credit_minor: int
     running_balance_minor: int  # signed, Dr positive
@@ -125,6 +127,49 @@ def trial_balance(
     )
 
 
+def account_balance(
+    session: Session,
+    company_id: int,
+    account_code: str,
+    as_at: date,
+    *,
+    transaction_currency: str | None = None,
+    exclude_journal_ids: Iterable[int] = (),
+) -> int:
+    """Signed balance (debit +, credit -, minor units) of one account to `as_at` inclusive.
+
+    Computed from posted ledger entries of the company only. Without `transaction_currency` it is
+    the functional balance (`debit_minor - credit_minor`). With it, only entries whose
+    transaction currency is that currency count and their TRANSACTION amounts are summed (signed
+    by the side of the entry), so a revaluation line (transaction amount 0) adds nothing.
+    `exclude_journal_ids` leaves the entries of those journals out (e.g. a reconciliation
+    session's own adjustment journals). An unknown account code raises 404 `not_found`.
+    """
+    account_id = session.scalars(
+        select(ChartOfAccount.id).where(ChartOfAccount.code == account_code)
+    ).first()
+    if account_id is None:
+        raise JournalError("not_found", "Account not found.", 404)
+    if transaction_currency is None:
+        amount = LedgerEntry.debit_minor - LedgerEntry.credit_minor
+    else:
+        amount = case(
+            (LedgerEntry.debit_minor > 0, LedgerEntry.transaction_amount_minor),
+            else_=-LedgerEntry.transaction_amount_minor,
+        )
+    query = select(func.coalesce(func.sum(amount), 0)).where(
+        LedgerEntry.company_id == company_id,
+        LedgerEntry.account_id == account_id,
+        LedgerEntry.gl_date <= as_at,
+    )
+    if transaction_currency is not None:
+        query = query.where(LedgerEntry.transaction_currency_code == transaction_currency)
+    excluded = list(exclude_journal_ids)
+    if excluded:
+        query = query.where(LedgerEntry.journal_id.not_in(excluded))
+    return int(session.execute(query).scalar_one())
+
+
 def account_ledger(
     session: Session,
     company_id: int,
@@ -187,6 +232,7 @@ def account_ledger(
                 project_code=project_code,
                 counterparty_code=entry.counterparty_code,
                 reference=entry.reference,
+                bank_ref=entry.bank_ref,
                 debit_minor=entry.debit_minor,
                 credit_minor=entry.credit_minor,
                 running_balance_minor=balance,

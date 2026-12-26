@@ -18,6 +18,10 @@ export const SOURCE_LABEL: Record<string, string> = {
   ap_payment: 'Supplier payment',
   ar_invoice: 'Customer invoice',
   ar_receipt: 'Customer receipt',
+  opening_balance: 'Opening balance',
+  bank_charges: 'Bank charges',
+  bank_suspense: 'Bank suspense',
+  suspense_clearance: 'Suspense clearance',
 }
 
 export const TYPE_LABEL: Record<string, string> = {

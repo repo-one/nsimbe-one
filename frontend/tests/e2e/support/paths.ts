@@ -3,7 +3,7 @@
 export const FRONTEND_ROOT = process.cwd() // Playwright runs from frontend/ (npm run e2e)
 export const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..')
 // Evidence is written per build day: Day 1's folder stays as the Day 1 record. Override with NSIMBE_E2E_EVIDENCE_DAY=01 only to regenerate that record.
-export const EVIDENCE_DAY = process.env.NSIMBE_E2E_EVIDENCE_DAY ?? '03'
+export const EVIDENCE_DAY = process.env.NSIMBE_E2E_EVIDENCE_DAY ?? '04'
 export const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs', 'test-evidence', `day-${EVIDENCE_DAY}`)
 export const SCREENSHOT_DIR = path.join(EVIDENCE_DIR, 'screenshots')
 

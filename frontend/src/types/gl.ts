@@ -57,7 +57,7 @@ export interface JournalSummary {
   journal_number: string | null
   display_number: string
   company_id: number
-  /** `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`. */
+  /** `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, `opening_balance`, `bank_charges`, `bank_suspense`, `suspense_clearance`. */
   source: string
   source_reference: string | null
   source_document: SourceDocument | null
@@ -103,6 +103,8 @@ export interface JournalLine {
   counterparty_type: ControlType | null
   counterparty_code: string | null
   reference: string | null
+  /** Day 4: the bank transaction ID tied to this line (stored, or from the reconciliation match that cleared it). */
+  bank_ref?: string | null
 }
 
 export interface Journal extends JournalSummary {
@@ -152,6 +154,8 @@ export interface LedgerEntry {
   project_code: string | null
   counterparty_code: string | null
   reference: string | null
+  /** Day 4: the bank transaction ID tied to this entry. */
+  bank_ref?: string | null
   debit_minor: number
   credit_minor: number
   running_balance_minor: number

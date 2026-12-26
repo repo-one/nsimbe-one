@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from api_factories import DAY3_ROUTES, DEMO_DATE, login_as, populate
+from api_factories import DAY3_ROUTES, DAY4_ROUTES, DEMO_DATE, login_as, populate
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -89,8 +89,9 @@ def test_protected_route_list_covers_the_contract():
         ("GET", f"{API}/trial-balance"),
     }
     day3 = {(method, f"{API}{path}") for method, path in DAY3_ROUTES}
-    assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75
-    assert set(_protected_routes()) == day1 | day2 | day3
+    day4 = {(method, f"{API}{path}") for method, path in DAY4_ROUTES}
+    assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75 and len(day4) == 34
+    assert set(_protected_routes()) == day1 | day2 | day3 | day4
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -110,7 +111,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0003_day3_ap_ar_contractors",
+        "migration_revision": "0004_day4_banking_reconciliation",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",

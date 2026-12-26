@@ -1,6 +1,6 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger and 0003_day3_ap_ar_contractors)
+# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors and 0004_day4_banking_reconciliation)
 
-Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema.
+Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described.
 
 Conventions used below:
 
@@ -8,9 +8,9 @@ Conventions used below:
 - Primary key and UNIQUE constraints are backed by SQLite auto-indexes named `sqlite_autoindex_<table>_<n>`. They are listed here under their constraint names.
 - `NULL` in the Default column means no default is declared.
 
-Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0003), then the 21 Day 3 tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity), then `alembic_version`. 41 tables in all: 40 application tables and `alembic_version`.
+Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation), then `alembic_version`. 53 tables in all: 52 application tables and `alembic_version`.
 
-The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
+The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
 ---
 
@@ -396,15 +396,15 @@ Constraints and indexes:
 
 ## journal_headers
 
-One row per journal: a manual journal, a reversal, or (from Day 3) a sub-ledger journal posted by AP or AR (`source` other than `manual`). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
+One row per journal: a manual journal, a reversal, a sub-ledger journal posted by AP or AR (`source` `ap_*` or `ar_*`, Day 3), an opening-balance (take-on) journal, or a bank journal (`bank_charges`, `bank_suspense`, `suspense_clearance`, Day 4). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
 | id | INTEGER | NO | NULL | PK | Surrogate primary key. |
 | company_id | INTEGER | NO | NULL | FK to companies.id; indexed (company_id, status) and (company_id, gl_date) | Company that owns the journal. |
-| journal_number | VARCHAR(30) | YES | NULL | UNIQUE | MJ-{entity prefix UK, EU or ME}-YYYY-MM-NNNN for manual journals; AP-{prefix}-YYYY-MM-NNNN or AR-{prefix}-YYYY-MM-NNNN for sub-ledger journals (series AP and AR in `journal_sequences`). NULL while the journal is a draft; assigned at first submission (or when a reversal is created), including for journals that are then rejected. |
-| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice` or `ar_receipt`. Sub-ledger journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source document. |
-| source_reference | VARCHAR(50) | YES | NULL | | Added by revision 0003. Reference of the source document: the supplier invoice number (the SB- number for a self-bill), the supplier credit note number, the payment number PAY-..., the customer invoice number or the receipt number; NULL for manual journals. With `source`, links a journal back to its document; the document's `journal_id` links forward. |
+| journal_number | VARCHAR(30) | YES | NULL | UNIQUE | MJ-{entity prefix UK, EU or ME}-YYYY-MM-NNNN for manual journals; AP-{prefix}-YYYY-MM-NNNN or AR-{prefix}-YYYY-MM-NNNN for sub-ledger journals; OB-{prefix}-YYYY-MM-NNNN for the opening-balance journal; BK-{prefix}-YYYY-MM-NNNN for the three bank sources (series MJ, AP, AR, OB and BK in `journal_sequences`). NULL while the journal is a draft; assigned at first submission (or when a reversal is created), including for journals that are then rejected. |
+| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values; partial unique index | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, and (added by 0004) `opening_balance`, `bank_charges`, `bank_suspense` or `suspense_clearance`. Only `manual` and `opening_balance` are created through the journal workflow; every other source is posted by an engine. Sub-ledger, opening-balance and bank journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source process. At most one live (not rejected) `opening_balance` journal per company (partial unique index). |
+| source_reference | VARCHAR(50) | YES | NULL | | Added by revision 0003. Reference of the source document: the supplier invoice number (the SB- number for a self-bill), the supplier credit note number, the payment number PAY-..., the customer invoice number or the receipt number; from Day 4 for a bank adjustment `{session number}/ADJ-{adjustment id}` and for a suspense clearance `SUSP-{bank transaction ID}`; NULL for manual and opening-balance journals. With `source`, links a journal back to its document; the document's `journal_id` links forward. |
 | journal_type | VARCHAR(20) | NO | NULL | CHECK ck_journal_headers_journal_type_values | standard, accrual, prepayment, reclassification, correction or reversal. The API refuses reversal as an input type; it is set only by the reverse action. |
 | gl_date | DATE | NO | NULL | indexed with company_id | General ledger date; decides the financial period. |
 | period_id | INTEGER | NO | NULL | FK to financial_periods.id | Financial period containing gl_date. Refreshed when a draft is edited. |
@@ -442,7 +442,7 @@ Constraints and indexes:
 - FK `fk_journal_headers_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
 - FK `fk_journal_headers_reverses_journal_id_journal_headers`: reverses_journal_id references `journal_headers (id)` (self-reference). None of the FKs has an ON DELETE/UPDATE clause.
 - UNIQUE `uq_journal_headers_journal_number` (journal_number). Several NULLs (drafts) are allowed because NULLs are distinct in SQLite.
-- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt')`
+- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense', 'suspense_clearance')` (widened by 0004)
 - CHECK `ck_journal_headers_journal_type_values`: `journal_type IN ('standard', 'accrual', 'prepayment', 'reclassification', 'correction', 'reversal')`
 - CHECK `ck_journal_headers_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'posted', 'rejected')`
 - CHECK `ck_journal_headers_rejection_source_values`: `rejection_source IS NULL OR rejection_source IN ('validation', 'approver')`
@@ -454,6 +454,7 @@ Constraints and indexes:
 - INDEX `ix_journal_headers_company_id_status` (company_id, status), non-unique
 - INDEX `ix_journal_headers_company_id_gl_date` (company_id, gl_date), non-unique
 - UNIQUE partial INDEX `uq_journal_headers_reverses_journal_id_live` (reverses_journal_id) WHERE `status <> 'rejected'`: at most one live (not rejected) reversal per journal
+- UNIQUE partial INDEX `uq_journal_headers_opening_balance_live` (company_id) WHERE `source = 'opening_balance' AND status <> 'rejected'`: at most one live opening-balance (take-on) journal per company (added by 0004)
 - Triggers: `trg_journal_headers_final_no_update`, `trg_journal_headers_draft_only_delete` (Day 2); `trg_journal_headers_insert_draft_only`, `trg_journal_headers_workflow_columns_only`, `trg_journal_headers_status_transitions` (Day 3) (see the trigger lists below)
 
 ---
@@ -479,6 +480,7 @@ Lines of a journal. Each line is one side (Dr or Cr) of one account with a posit
 | counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_journal_lines_counterparty_type_values | customer, supplier or contractor (contractor added by 0003). Required, with counterparty_code, on control accounts 1100, 1110 and 2100 (engine); from Day 3 the code must exist in the journal company's master data with that type (engine). |
 | counterparty_code | VARCHAR(30) | YES | NULL |  | Customer or supplier code as text, up to 30 characters. No reference check until Day 3 creates the master data. |
 | reference | VARCHAR(50) | YES | NULL |  | Optional line reference, up to 50 characters, for example GRN-UK-2026-0877. |
+| bank_ref | VARCHAR(30) | YES | NULL |  | Added by 0004 (appended as the last column). The bank transaction ID a line of a bank-source journal (`bank_charges`, `bank_suspense`, `suspense_clearance`) was posted from, 1 to 30 characters; NULL on every other line. The ledger engine refuses it on any other source (422 `bank_ref_not_allowed`). A cash-book line posted before its statement existed has none stored; the API shows the bank transaction ID of the active reconciliation match that clears it instead. |
 
 Constraints and indexes:
 
@@ -522,6 +524,7 @@ The general ledger: one immutable row per line of a posted journal, written in t
 | counterparty_code | VARCHAR(30) | YES | NULL |  | Copied from the line. |
 | reference | VARCHAR(50) | YES | NULL |  | Line reference, copied from the line. |
 | posted_at | DATETIME | NO | NULL |  | Time of posting, UTC. No database default. |
+| bank_ref | VARCHAR(30) | YES | NULL |  | Added by 0004 (appended as the last column). Copied from the journal line by the engine; trigger `trg_ledger_entries_match_line` requires it to equal the line's `bank_ref` (NULL-safe). The entry is immutable like the rest of the row, so a match made later never writes it. |
 
 Constraints and indexes:
 
@@ -541,7 +544,7 @@ Constraints and indexes:
 - INDEX `ix_ledger_entries_company_id_account_id_gl_date` (company_id, account_id, gl_date), non-unique: serves the account ledger and the trial balance
 - INDEX `ix_ledger_entries_company_id_gl_date` (company_id, gl_date), non-unique
 - CHECK `ck_ledger_entries_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor')`
-- Triggers: `trg_ledger_entries_no_update`, `trg_ledger_entries_no_delete` (Day 2); `trg_ledger_entries_match_line` (Day 3) (see the trigger lists below)
+- Triggers: `trg_ledger_entries_no_update`, `trg_ledger_entries_no_delete` (Day 2); `trg_ledger_entries_match_line` (Day 3, extended by 0004 to tie `bank_ref`) (see the trigger lists below)
 
 ---
 
@@ -1428,6 +1431,496 @@ Constraints and indexes:
 
 ---
 
+## bank_accounts
+
+The company's bank accounts (Day 4). Each is linked to one asset account of the chart (`gl_account_id`, unique per company), is held in one currency, and is the unit that is reconciled. Names, bank names and masked numbers are synthetic (`SYN-****NNNN`). Foreign-currency accounts exist (EUR, USD, AED); only functional-currency accounts can have adjustment journals on Day 4. Day 3 payments and receipts still post to account 1010 whatever bank account is chosen elsewhere (Day 5 treasury work).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; UNIQUE with gl_account_id; indexed | Company (legal entity) that owns the bank account. |
+| code | VARCHAR(12) | NO | NULL | UNIQUE; CHECK ck_bank_accounts_code_format, ck_bank_accounts_code_matches_currency | `BA-{UK|EU|ME}-{CCY}-{NN}`, unique. The prefix is the company's and the currency is the account's (CHECKs `code_format` and `code_matches_currency`; the engine also checks the prefix against the company). Fixed once created. |
+| name | VARCHAR(100) | NO | NULL | CHECK ck_bank_accounts_name_not_blank | Account name, for example Operating account. Not blank. |
+| bank_name | VARCHAR(100) | NO | NULL | CHECK ck_bank_accounts_bank_name_not_blank | Synthetic bank name, for example `Synthetic Bank plc (demo)`. Not blank. |
+| masked_account_number | VARCHAR(20) | NO | NULL | CHECK ck_bank_accounts_masked_number_not_blank | Synthetic masked number written `SYN-****NNNN`, up to 20 characters (the engine refuses any other form with 422 `invalid_masked_number`; the CHECK only requires it not to be blank). No real account number is held. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code; CHECK ck_bank_accounts_code_matches_currency | Currency of the account. The account is reconciled in this currency. Cannot be changed (engine). |
+| purpose | VARCHAR(20) | NO | NULL | CHECK ck_bank_accounts_purpose_values | operating, payroll, deposit or foreign_currency. |
+| gl_account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id; UNIQUE with company_id | Linked asset account of the chart (engine: active, type asset). UNIQUE with company_id, so a GL account belongs to one bank account per company. Cannot change once the account has a statement. |
+| is_active | BOOLEAN | NO | 1 |  | Active flag. An inactive account cannot take a statement or start a reconciliation. |
+| opened_on | DATE | YES | NULL |  | Date the account was opened, optional. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_bank_accounts` (id)
+- FK `fk_bank_accounts_company_id_companies`: company_id references `companies (id)`
+- FK `fk_bank_accounts_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_bank_accounts_gl_account_id_chart_of_accounts`: gl_account_id references `chart_of_accounts (id)`
+- UNIQUE `uq_bank_accounts_company_id_gl_account_id` (company_id, gl_account_id)
+- UNIQUE `uq_bank_accounts_code` (code)
+- CHECK `ck_bank_accounts_code_format`: `code GLOB 'BA-[A-Z][A-Z]-[A-Z][A-Z][A-Z]-[0-9][0-9]' AND substr(code, 4, 2) IN ('UK', 'EU', 'ME')`
+- CHECK `ck_bank_accounts_code_matches_currency`: `substr(code, 7, 3) = currency_code`
+- CHECK `ck_bank_accounts_purpose_values`: `purpose IN ('operating', 'payroll', 'deposit', 'foreign_currency')`
+- CHECK `ck_bank_accounts_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_bank_accounts_bank_name_not_blank`: `length(trim(bank_name)) > 0`
+- CHECK `ck_bank_accounts_masked_number_not_blank`: `length(trim(masked_account_number)) > 0`
+- INDEX `ix_bank_accounts_company_id` (company_id)
+
+---
+
+## reconciliation_rules
+
+The matching parameters of one bank account (exactly one row per account, created with it): the date tolerance in days, the fee keywords, the fee expense account and the suspense account. Seeded with the scenario D values (3 days, `FEE,CHARGE`, 6500, 2900). The order of the rules R0 to R5 is fixed in code; only these parameters are data. There is no endpoint that edits a rules row on Day 4: the API creates the defaults with the account and displays them.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; UNIQUE | The bank account these rules belong to. UNIQUE: one row per account. |
+| date_tolerance_days | INTEGER | NO | '3' | CHECK ck_reconciliation_rules_date_tolerance_range | Calendar days between a statement row and a ledger line that still allow R1 and R2 to pair them, 0 to 31. Default 3 (scenario D). |
+| fee_keywords | TEXT | NO | 'FEE,CHARGE' | CHECK ck_reconciliation_rules_fee_keywords_not_blank | Comma-separated keywords, upper case, no blanks or duplicates (engine). A remaining statement row whose normalised reference contains one is a `bank_fee` (R3). Default `FEE,CHARGE`. |
+| fee_account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | Expense account debited by a bank charges adjustment (6500 Bank charges, seeded). Engine: active, not a bank GL account. |
+| suspense_account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | Account that holds unidentified items (2900 Suspense, seeded). Engine: active, not a bank GL account. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_rules` (id)
+- FK `fk_reconciliation_rules_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_reconciliation_rules_fee_account_id_chart_of_accounts`: fee_account_id references `chart_of_accounts (id)`
+- FK `fk_reconciliation_rules_suspense_account_id_chart_of_accounts`: suspense_account_id references `chart_of_accounts (id)`
+- UNIQUE `uq_reconciliation_rules_bank_account_id` (bank_account_id)
+- CHECK `ck_reconciliation_rules_date_tolerance_range`: `date_tolerance_days BETWEEN 0 AND 31`
+- CHECK `ck_reconciliation_rules_fee_keywords_not_blank`: `length(trim(fee_keywords)) > 0`
+
+---
+
+## statement_import_mappings
+
+Saved CSV column mappings per bank account: header or no header, delimiter, date format, the columns holding the bank transaction ID, date and reference, and either one signed amount column or a debit and a credit column. Columns are header names or, with no header row, 1-based column indexes held as text. One standard mapping is seeded per account.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; UNIQUE with name | Bank account the mapping is for. A statement can only be imported with a mapping of its own account. |
+| name | VARCHAR(100) | NO | NULL | UNIQUE with bank_account_id; CHECK ck_statement_import_mappings_name_not_blank | Mapping name, unique within the bank account. Seeded: `Standard CSV (Transaction ID, Date, Reference, Amount)`. |
+| has_header | BOOLEAN | NO | 1 |  | 1 if the first line of the file is a header row; columns are then header names (matched ignoring case) or 1-based indexes. |
+| delimiter | VARCHAR(1) | NO | ',' | CHECK ck_statement_import_mappings_delimiter_values | Field delimiter: comma, semicolon or tab. |
+| date_format | VARCHAR(12) | NO | NULL | CHECK ck_statement_import_mappings_date_format_values | `YYYY-MM-DD` or `DD/MM/YYYY`. |
+| col_bank_txn_id | VARCHAR(100) | NO | NULL |  | Column holding the bank transaction ID (header name or 1-based index as text). |
+| col_date | VARCHAR(100) | NO | NULL |  | Column holding the transaction date. |
+| col_reference | VARCHAR(100) | NO | NULL |  | Column holding the statement reference. |
+| col_amount | VARCHAR(100) | YES | NULL | CHECK ck_statement_import_mappings_amount_xor_debit_credit | Column holding one signed amount (positive money in, negative money out). NULL when debit and credit columns are used (CHECK `amount_xor_debit_credit`). |
+| col_debit | VARCHAR(100) | YES | NULL | CHECK ck_statement_import_mappings_amount_xor_debit_credit | Column holding the debit amount (positive, money out). Set together with `col_credit`, never with `col_amount`. |
+| col_credit | VARCHAR(100) | YES | NULL | CHECK ck_statement_import_mappings_amount_xor_debit_credit | Column holding the credit amount (positive, money in). Set together with `col_debit`. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_statement_import_mappings` (id)
+- FK `fk_statement_import_mappings_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- UNIQUE `uq_statement_import_mappings_bank_account_id_name` (bank_account_id, name)
+- CHECK `ck_statement_import_mappings_delimiter_values`: `delimiter IN (',', ';', char(9))`
+- CHECK `ck_statement_import_mappings_date_format_values`: `date_format IN ('YYYY-MM-DD', 'DD/MM/YYYY')`
+- CHECK `ck_statement_import_mappings_amount_xor_debit_credit`: `(col_amount IS NOT NULL AND col_debit IS NULL AND col_credit IS NULL) OR (col_amount IS NULL AND col_debit IS NOT NULL AND col_credit IS NOT NULL)`
+- CHECK `ck_statement_import_mappings_name_not_blank`: `length(trim(name)) > 0`
+
+---
+
+## bank_statements
+
+One imported bank statement per file: period, the stated opening and closing balances, the number of rows imported and of duplicates excluded, the SHA-256 of the file text and who imported it. The same file cannot be imported twice for an account (UNIQUE on account and hash). Import refuses a file whose non-duplicate rows do not take the opening balance to the closing balance, and a period that overlaps an earlier statement of the account (engine). Statement rows are in `bank_transactions`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company that owns the statement (the bank account's company). |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; UNIQUE with file_sha256 | Bank account the statement is for. |
+| mapping_id | INTEGER | YES | NULL | FK to statement_import_mappings.id | CSV mapping used for the import. NULL is allowed by the schema; the API always sets it. |
+| statement_reference | VARCHAR(50) | NO | NULL |  | Statement reference as typed at import, 1 to 50 characters. |
+| period_start | DATE | NO | NULL | CHECK ck_bank_statements_period_ordered | First day of the statement period. |
+| period_end | DATE | NO | NULL | CHECK ck_bank_statements_period_ordered | Last day of the statement period; not before `period_start`. Rows dated outside the period are import errors (engine). |
+| opening_balance_minor | INTEGER | NO | NULL |  | Stated opening balance, signed integer minor units of the account currency (parsed with `Decimal` from text, at most 2 dp). |
+| closing_balance_minor | INTEGER | NO | NULL |  | Stated closing balance, signed integer minor units. Import is refused unless opening plus the non-duplicate rows equals it. |
+| file_name | VARCHAR(255) | NO | NULL |  | Name of the uploaded file, up to 255 characters (display only). |
+| file_sha256 | VARCHAR(64) | NO | NULL | UNIQUE with bank_account_id; CHECK ck_bank_statements_file_sha256_length | SHA-256 (64 hex characters) of the file text. UNIQUE with the bank account: the same file is refused a second time (409 `statement_already_imported`). |
+| rows_imported | INTEGER | NO | NULL | CHECK ck_bank_statements_counts_non_negative, ck_bank_statements_duplicates_within_rows | Number of data rows stored, duplicates included. |
+| duplicates_excluded | INTEGER | NO | NULL | CHECK ck_bank_statements_counts_non_negative, ck_bank_statements_duplicates_within_rows | Number of those rows stored as R0 duplicates; not more than `rows_imported`. |
+| imported_by_user_id | INTEGER | NO | NULL | FK to users.id | User who imported the statement. |
+| imported_at | DATETIME | NO | NULL |  | Time of import, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_bank_statements` (id)
+- FK `fk_bank_statements_company_id_companies`: company_id references `companies (id)`
+- FK `fk_bank_statements_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_bank_statements_mapping_id_statement_import_mappings`: mapping_id references `statement_import_mappings (id)`
+- FK `fk_bank_statements_imported_by_user_id_users`: imported_by_user_id references `users (id)`
+- UNIQUE `uq_bank_statements_bank_account_id_file_sha256` (bank_account_id, file_sha256)
+- CHECK `ck_bank_statements_period_ordered`: `period_end >= period_start`
+- CHECK `ck_bank_statements_counts_non_negative`: `rows_imported >= 0 AND duplicates_excluded >= 0`
+- CHECK `ck_bank_statements_duplicates_within_rows`: `duplicates_excluded <= rows_imported`
+- CHECK `ck_bank_statements_file_sha256_length`: `length(file_sha256) = 64`
+- INDEX `ix_bank_statements_company_id` (company_id)
+
+---
+
+## bank_transactions
+
+The rows of an imported statement. `amount_minor` is signed: positive is money in, negative is money out. A row repeating an earlier bank transaction ID (R0) is stored with status `duplicate` and `duplicate_of_id`, and takes part in nothing else. Every column except `status` is immutable (trigger) and a row cannot be deleted; `status` moves between `unmatched` and `matched` as matches are made and undone.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id | Company that owns the row. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; indexed with txn_date; partial unique index | Bank account of the statement. |
+| statement_id | INTEGER | NO | NULL | FK to bank_statements.id; UNIQUE with row_number; indexed | Statement the row came from. |
+| row_number | INTEGER | NO | NULL | UNIQUE with statement_id; CHECK ck_bank_transactions_row_number_positive | Position of the data row in the file, counting data rows only (header and blank lines excluded), from 1. UNIQUE with the statement. |
+| bank_txn_id | VARCHAR(30) | NO | NULL | CHECK ck_bank_transactions_bank_txn_id_length; partial unique index | Bank transaction ID, 1 to 30 characters. Unique among the non-duplicate rows of a bank account (partial unique index); a repeat is stored as a duplicate. |
+| txn_date | DATE | NO | NULL | indexed with bank_account_id | Transaction date from the statement. |
+| reference | VARCHAR(200) | NO | NULL | CHECK ck_bank_transactions_reference_length | Statement reference with whitespace normalised, up to 200 characters. |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_bank_transactions_amount_non_zero | Signed integer minor units of the account currency: positive money in, negative money out; never 0. The ledger side of a match uses the same signs (debit positive). |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the row (the bank account's currency). |
+| status | VARCHAR(10) | NO | 'unmatched' | CHECK ck_bank_transactions_status_values, ck_bank_transactions_duplicate_has_original | unmatched, matched or duplicate. The only column that can change after insert (trigger). |
+| duplicate_of_id | INTEGER | YES | NULL | FK to bank_transactions.id; CHECK ck_bank_transactions_duplicate_has_original | For a duplicate, the earlier non-duplicate row it repeats (possibly in an earlier statement); NULL otherwise (CHECK `duplicate_has_original`: set exactly when the status is duplicate). |
+
+Constraints and indexes:
+
+- PK `pk_bank_transactions` (id)
+- FK `fk_bank_transactions_company_id_companies`: company_id references `companies (id)`
+- FK `fk_bank_transactions_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_bank_transactions_statement_id_bank_statements`: statement_id references `bank_statements (id)`
+- FK `fk_bank_transactions_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_bank_transactions_duplicate_of_id_bank_transactions`: duplicate_of_id references `bank_transactions (id)`
+- UNIQUE `uq_bank_transactions_statement_id_row_number` (statement_id, row_number)
+- CHECK `ck_bank_transactions_amount_non_zero`: `amount_minor <> 0`
+- CHECK `ck_bank_transactions_status_values`: `status IN ('unmatched', 'matched', 'duplicate')`
+- CHECK `ck_bank_transactions_duplicate_has_original`: `(status = 'duplicate') = (duplicate_of_id IS NOT NULL)`
+- CHECK `ck_bank_transactions_row_number_positive`: `row_number >= 1`
+- CHECK `ck_bank_transactions_bank_txn_id_length`: `length(bank_txn_id) BETWEEN 1 AND 30`
+- CHECK `ck_bank_transactions_reference_length`: `length(reference) <= 200`
+- INDEX `ix_bank_transactions_bank_account_id_txn_date` (bank_account_id, txn_date)
+- INDEX `ix_bank_transactions_statement_id` (statement_id)
+- UNIQUE partial INDEX `uq_bank_transactions_bank_account_id_bank_txn_id_live` (bank_account_id, bank_txn_id) WHERE `status <> 'duplicate'`
+- Triggers: `trg_bank_transactions_immutable`, `trg_bank_transactions_no_delete` (see the Day 4 trigger list below)
+
+---
+
+## reconciliation_sessions
+
+One reconciliation per imported statement (`statement_id` is UNIQUE), numbered `REC-{UK|EU|ME}-{YYYY}-{NNNN}`. Status `in_progress`, then `pending_signoff` after submission, then `closed` at sign-off; a rejected sign-off returns it to `in_progress` with a reason. While the session is open nothing about the ledger is stored: every figure is computed from the ledger on request. At sign-off the 19 figures are copied into the snapshot columns (NULL until then) in the same update that sets `closed`; from that moment the session, its matches, exceptions and adjustments are frozen by triggers. The preparer, the submitter and the signer must be different where the CHECKs say.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed with status | Company that owns the session. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; indexed | Bank account being reconciled. |
+| statement_id | INTEGER | NO | NULL | FK to bank_statements.id; UNIQUE | The statement reconciled. UNIQUE: one session per statement. |
+| session_number | VARCHAR(30) | NO | NULL | UNIQUE | `REC-{UK|EU|ME}-{YYYY}-{NNNN}` (year of the statement period end; next number is 1 plus the highest used in that series), unique. |
+| period_start | DATE | NO | NULL | CHECK ck_reconciliation_sessions_period_ordered | Copied from the statement. |
+| period_end | DATE | NO | NULL | CHECK ck_reconciliation_sessions_period_ordered | Copied from the statement; the ledger cut-off of the figures and the GL date of adjustment journals. |
+| status | VARCHAR(20) | NO | 'in_progress' | CHECK ck_reconciliation_sessions_status_values, ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed, ck_reconciliation_sessions_pending_has_submitter; indexed with company_id | in_progress, pending_signoff or closed. A closed session needs a signer, a sign-off time and the whole snapshot; the snapshot must be NULL in any other status; pending_signoff needs a submitter and a time (CHECKs). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_reconciliation_sessions_signoff_not_preparer | User who started the reconciliation. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_sessions_signoff_not_submitter, ck_reconciliation_sessions_pending_has_submitter | User who submitted it for sign-off; NULL again after a rejected sign-off. Required while pending_signoff. |
+| submitted_at | DATETIME | YES | NULL | CHECK ck_reconciliation_sessions_pending_has_submitter | Time of submission, UTC. |
+| signed_off_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_sessions_signoff_not_preparer, ck_reconciliation_sessions_signoff_not_submitter, ck_reconciliation_sessions_closed_has_signoff_and_snapshot | User who signed off. CHECKs: not the preparer and not the submitter. |
+| signed_off_at | DATETIME | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot | Time of sign-off, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL |  | Reason given when a sign-off was rejected (5 to 500 characters, engine); cleared on the next submission. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id | User who rejected the sign-off. |
+| rejected_at | DATETIME | YES | NULL |  | Time the sign-off was rejected, UTC. |
+| statement_closing_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the statement closing balance. |
+| ledger_before_adjustments_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the ledger balance before this session's adjustments: the signed sum (debit positive) of transaction amounts of entries on the bank GL account, GL date up to the period end, without the session's adjustment journals. |
+| adjustments_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the effect of the session's posted adjustment journals on the bank GL account (signed). |
+| adjusted_ledger_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the ledger balance before adjustments plus adjustments. |
+| unadjusted_difference_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the statement closing balance less the ledger balance before adjustments. |
+| unpresented_payments_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the total of the open unpresented payments (R5), shown positive. |
+| deposits_in_transit_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the total of the open deposits in transit (R5), shown positive. |
+| reconciled_bank_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the statement closing balance less unpresented payments plus deposits in transit. |
+| unreconciled_difference_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the reconciled bank balance less the adjusted ledger balance. Sign-off needs it to be 0 (engine). |
+| statement_rows_imported | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of statement rows, duplicates included. |
+| duplicate_rows_excluded | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of duplicate rows excluded. |
+| auto_matched_pairs | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of active R1 matches. |
+| reference_mismatch_count | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of R2 proposals raised, whatever their later resolution. |
+| bank_fee_rows | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of R3 bank fee rows. |
+| bank_fees_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the sum of the absolute amounts of the bank fee rows. |
+| unmatched_bank_rows | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of R4 unmatched bank rows. |
+| unmatched_bank_minor | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the signed sum of the unmatched bank rows. |
+| unpresented_payment_count | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of unpresented payments. |
+| deposit_in_transit_count | INTEGER | YES | NULL | CHECK ck_reconciliation_sessions_closed_has_signoff_and_snapshot, ck_reconciliation_sessions_snapshot_only_when_closed | Snapshot of the number of deposits in transit. |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_sessions` (id)
+- FK `fk_reconciliation_sessions_company_id_companies`: company_id references `companies (id)`
+- FK `fk_reconciliation_sessions_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_reconciliation_sessions_statement_id_bank_statements`: statement_id references `bank_statements (id)`
+- FK `fk_reconciliation_sessions_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_reconciliation_sessions_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_reconciliation_sessions_signed_off_by_user_id_users`: signed_off_by_user_id references `users (id)`
+- FK `fk_reconciliation_sessions_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_reconciliation_sessions_statement_id` (statement_id)
+- UNIQUE `uq_reconciliation_sessions_session_number` (session_number)
+- CHECK `ck_reconciliation_sessions_status_values`: `status IN ('in_progress', 'pending_signoff', 'closed')`
+- CHECK `ck_reconciliation_sessions_period_ordered`: `period_end >= period_start`
+- CHECK `ck_reconciliation_sessions_signoff_not_preparer`: `signed_off_by_user_id <> prepared_by_user_id`
+- CHECK `ck_reconciliation_sessions_signoff_not_submitter`: `signed_off_by_user_id <> submitted_by_user_id`
+- CHECK `ck_reconciliation_sessions_closed_has_signoff_and_snapshot`: `status <> 'closed' OR (signed_off_by_user_id IS NOT NULL AND signed_off_at IS NOT NULL AND statement_closing_minor IS NOT NULL AND ledger_before_adjustments_minor IS NOT NULL AND adjustments_minor IS NOT NULL AND adjusted_ledger_minor IS NOT NULL AND unadjusted_difference_minor IS NOT NULL AND unpresented_payments_minor IS NOT NULL AND deposits_in_transit_minor IS NOT NULL AND reconciled_bank_minor IS NOT NULL AND unreconciled_difference_minor IS NOT NULL AND statement_rows_imported IS NOT NULL AND duplicate_rows_excluded IS NOT NULL AND auto_matched_pairs IS NOT NULL AND reference_mismatch_count IS NOT NULL AND bank_fee_rows IS NOT NULL AND bank_fees_minor IS NOT NULL AND unmatched_bank_rows IS NOT NULL AND unmatched_bank_minor IS NOT NULL AND unpresented_payment_count IS NOT NULL AND deposit_in_transit_count IS NOT NULL)`
+- CHECK `ck_reconciliation_sessions_snapshot_only_when_closed`: `status = 'closed' OR (statement_closing_minor IS NULL AND ledger_before_adjustments_minor IS NULL AND adjustments_minor IS NULL AND adjusted_ledger_minor IS NULL AND unadjusted_difference_minor IS NULL AND unpresented_payments_minor IS NULL AND deposits_in_transit_minor IS NULL AND reconciled_bank_minor IS NULL AND unreconciled_difference_minor IS NULL AND statement_rows_imported IS NULL AND duplicate_rows_excluded IS NULL AND auto_matched_pairs IS NULL AND reference_mismatch_count IS NULL AND bank_fee_rows IS NULL AND bank_fees_minor IS NULL AND unmatched_bank_rows IS NULL AND unmatched_bank_minor IS NULL AND unpresented_payment_count IS NULL AND deposit_in_transit_count IS NULL)`
+- CHECK `ck_reconciliation_sessions_pending_has_submitter`: `status <> 'pending_signoff' OR (submitted_by_user_id IS NOT NULL AND submitted_at IS NOT NULL)`
+- INDEX `ix_reconciliation_sessions_bank_account_id` (bank_account_id)
+- INDEX `ix_reconciliation_sessions_company_id_status` (company_id, status)
+- Triggers: `trg_rec_sessions_closed_no_delete`, `trg_rec_sessions_closed_no_update` (see the Day 4 trigger list below)
+
+---
+
+## reconciliation_matches
+
+A match between statement rows and ledger lines: type `auto` (rule R1), `manual` (rule `manual` or `R2_confirmed`, a reason of 5 to 500 characters is required) or `adjustment` (the ledger line of an approved adjustment journal matched to its statement row). A match is never deleted: undoing it sets status `reversed` with who, when and why, and its items become inactive. The rows and lines it joins are in `reconciliation_match_items`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| session_id | INTEGER | NO | NULL | FK to reconciliation_sessions.id; indexed | Reconciliation session the match belongs to. |
+| match_type | VARCHAR(12) | NO | NULL | CHECK ck_reconciliation_matches_match_type_values, ck_reconciliation_matches_type_matches_rule | auto, manual or adjustment (CHECK `type_matches_rule` ties type to rule). |
+| rule | VARCHAR(14) | NO | NULL | CHECK ck_reconciliation_matches_rule_values, ck_reconciliation_matches_type_matches_rule, ck_reconciliation_matches_manual_has_reason | R1 (auto), manual or R2_confirmed (manual match), adjustment. |
+| reason | VARCHAR(500) | YES | NULL | CHECK ck_reconciliation_matches_manual_has_reason | Reason typed by the reconciler, 5 to 500 characters once trimmed; required for rules manual and R2_confirmed (CHECK `manual_has_reason`), NULL for auto and adjustment matches. |
+| status | VARCHAR(10) | NO | 'active' | CHECK ck_reconciliation_matches_status_values, ck_reconciliation_matches_reversed_has_who_when_why | active or reversed. A reversed match keeps its row and its inactive items. |
+| created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who made the match (for R1, the user who ran matching). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| reversed_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_matches_reversed_has_who_when_why | User who undid the match. |
+| reversed_at | DATETIME | YES | NULL | CHECK ck_reconciliation_matches_reversed_has_who_when_why | Time the match was undone, UTC. |
+| reversal_reason | VARCHAR(500) | YES | NULL | CHECK ck_reconciliation_matches_reversed_has_who_when_why | Reason for undoing it, 5 to 500 characters (engine). Who, when and why are required when reversed (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_matches` (id)
+- FK `fk_reconciliation_matches_session_id_reconciliation_sessions`: session_id references `reconciliation_sessions (id)`
+- FK `fk_reconciliation_matches_created_by_user_id_users`: created_by_user_id references `users (id)`
+- FK `fk_reconciliation_matches_reversed_by_user_id_users`: reversed_by_user_id references `users (id)`
+- CHECK `ck_reconciliation_matches_match_type_values`: `match_type IN ('auto', 'manual', 'adjustment')`
+- CHECK `ck_reconciliation_matches_rule_values`: `rule IN ('R1', 'manual', 'R2_confirmed', 'adjustment')`
+- CHECK `ck_reconciliation_matches_status_values`: `status IN ('active', 'reversed')`
+- CHECK `ck_reconciliation_matches_type_matches_rule`: `(match_type = 'auto' AND rule = 'R1') OR (match_type = 'manual' AND rule IN ('manual', 'R2_confirmed')) OR (match_type = 'adjustment' AND rule = 'adjustment')`
+- CHECK `ck_reconciliation_matches_manual_has_reason`: `rule NOT IN ('manual', 'R2_confirmed') OR (reason IS NOT NULL AND length(trim(reason)) BETWEEN 5 AND 500)`
+- CHECK `ck_reconciliation_matches_reversed_has_who_when_why`: `status <> 'reversed' OR (reversed_by_user_id IS NOT NULL AND reversed_at IS NOT NULL AND reversal_reason IS NOT NULL)`
+- INDEX `ix_reconciliation_matches_session_id` (session_id)
+- Triggers: `trg_rec_matches_closed_delete`, `trg_rec_matches_closed_insert`, `trg_rec_matches_closed_update` (see the Day 4 trigger list below)
+
+---
+
+## reconciliation_match_items
+
+The members of a match: each row names either one bank transaction or one ledger entry (CHECK: exactly one of the two). A match can have several of each side (a many-to-many manual match). Partial unique indexes allow a ledger entry, and a bank transaction, in at most one active item, so nothing is matched twice. Reversing a match sets `is_active` to 0.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| match_id | INTEGER | NO | NULL | FK to reconciliation_matches.id; indexed | Match the item belongs to. |
+| bank_transaction_id | INTEGER | YES | NULL | FK to bank_transactions.id; CHECK ck_reconciliation_match_items_exactly_one_side; partial unique index | Statement row, or NULL when the item is a ledger line. At most one active item per row (partial unique index). |
+| ledger_entry_id | INTEGER | YES | NULL | FK to ledger_entries.id; CHECK ck_reconciliation_match_items_exactly_one_side; partial unique index | Ledger entry (a line of a posted journal), or NULL when the item is a statement row. At most one active item per entry (partial unique index), so a ledger entry is in at most one active match. |
+| is_active | BOOLEAN | NO | 1 |  | 1 while the match is active, 0 once it has been reversed. |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_match_items` (id)
+- FK `fk_reconciliation_match_items_match_id_reconciliation_matches`: match_id references `reconciliation_matches (id)`
+- FK `fk_reconciliation_match_items_bank_transaction_id_bank_transactions`: bank_transaction_id references `bank_transactions (id)`
+- FK `fk_reconciliation_match_items_ledger_entry_id_ledger_entries`: ledger_entry_id references `ledger_entries (id)`
+- CHECK `ck_reconciliation_match_items_exactly_one_side`: `(bank_transaction_id IS NULL) <> (ledger_entry_id IS NULL)`
+- INDEX `ix_reconciliation_match_items_match_id` (match_id)
+- UNIQUE partial INDEX `uq_reconciliation_match_items_bank_transaction_id_active` (bank_transaction_id) WHERE `is_active = 1`
+- UNIQUE partial INDEX `uq_reconciliation_match_items_ledger_entry_id_active` (ledger_entry_id) WHERE `is_active = 1`
+- Triggers: `trg_rec_match_items_closed_delete`, `trg_rec_match_items_closed_insert`, `trg_rec_match_items_closed_update` (see the Day 4 trigger list below)
+
+---
+
+## reconciliation_adjustments
+
+A journal proposed by the reconciler from the open exceptions of a session: `bank_charges` (all open `bank_fee` exceptions) or `suspense` (all open `unmatched_bank` exceptions). The lines are not stored while it waits; they are rebuilt from the statement rows named by the exceptions, and the journal is posted through the ledger engine only when a second user approves (CHECK approver is not the preparer; a trigger refuses an approved or posted adjustment with no `journal_id`). Statuses `pending_approval`, `posted`, `rejected`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| session_id | INTEGER | NO | NULL | FK to reconciliation_sessions.id; indexed | Reconciliation session the adjustment belongs to. |
+| kind | VARCHAR(12) | NO | NULL | CHECK ck_reconciliation_adjustments_kind_values | bank_charges (Dr 6500 / Cr bank GL for money out) or suspense (Dr bank GL / Cr 2900 for money in). |
+| gl_date | DATE | NO | NULL |  | GL date of the journal: the statement period end. |
+| total_minor | INTEGER | NO | NULL | CHECK ck_reconciliation_adjustments_total_positive | Total of the absolute amounts of the rows adjusted, above 0. Rewritten at approval from the rows then current. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_reconciliation_adjustments_status_values, ck_reconciliation_adjustments_posted_has_approver, ck_reconciliation_adjustments_rejected_has_who_and_why | pending_approval, posted or rejected. Posted needs an approver (CHECK `posted_has_approver`); rejected needs who and why (CHECK). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_reconciliation_adjustments_approver_not_preparer | User who proposed the adjustment (the reconciler). |
+| prepared_at | DATETIME | NO | NULL |  | Time of proposal, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_adjustments_approver_not_preparer, ck_reconciliation_adjustments_posted_has_approver | Approver and poster of the journal. CHECK: not the preparer. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_reconciliation_adjustments_posted_has_approver | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_adjustments_rejected_has_who_and_why | User who rejected the adjustment. |
+| rejected_at | DATETIME | YES | NULL |  | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_reconciliation_adjustments_rejected_has_who_and_why | Reason for the rejection, 5 to 500 characters (engine). |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE | The posted journal (source bank_charges or bank_suspense). UNIQUE; NULL until approval. A trigger refuses an approved or posted adjustment without it. |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_adjustments` (id)
+- FK `fk_reconciliation_adjustments_session_id_reconciliation_sessions`: session_id references `reconciliation_sessions (id)`
+- FK `fk_reconciliation_adjustments_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_reconciliation_adjustments_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_reconciliation_adjustments_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_reconciliation_adjustments_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- UNIQUE `uq_reconciliation_adjustments_journal_id` (journal_id)
+- CHECK `ck_reconciliation_adjustments_kind_values`: `kind IN ('bank_charges', 'suspense')`
+- CHECK `ck_reconciliation_adjustments_status_values`: `status IN ('pending_approval', 'posted', 'rejected')`
+- CHECK `ck_reconciliation_adjustments_total_positive`: `total_minor > 0`
+- CHECK `ck_reconciliation_adjustments_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_reconciliation_adjustments_posted_has_approver`: `status <> 'posted' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_reconciliation_adjustments_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejection_reason IS NOT NULL)`
+- INDEX `ix_reconciliation_adjustments_session_id` (session_id)
+- Triggers: `trg_rec_adjustments_closed_delete`, `trg_rec_adjustments_closed_insert`, `trg_rec_adjustments_closed_update`, `trg_rec_adjustments_posted_needs_journal_insert`, `trg_rec_adjustments_posted_needs_journal_update` (see the Day 4 trigger list below)
+
+---
+
+## reconciliation_exceptions
+
+Every difference the matching finds, each traceable to its statement row and/or ledger line and the rule that raised it: `duplicate_import` (R0, status `excluded`), `reference_mismatch` (R2, a proposed pair), `bank_fee` (R3), `unmatched_bank` (R4), `unpresented_payment` and `deposit_in_transit` (R5, status `timing`, no journal), and `currency_mismatch`. Running matching again marks the open and timing ones `superseded` (kept) and creates the current ones; resolved and excluded ones are kept as they are.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| session_id | INTEGER | NO | NULL | FK to reconciliation_sessions.id; indexed with status | Reconciliation session the exception belongs to. |
+| exception_type | VARCHAR(20) | NO | NULL | CHECK ck_reconciliation_exceptions_type_values, ck_reconciliation_exceptions_type_matches_rule | duplicate_import, reference_mismatch, bank_fee, unmatched_bank, unpresented_payment, deposit_in_transit or currency_mismatch. |
+| rule | VARCHAR(10) | NO | NULL | CHECK ck_reconciliation_exceptions_rule_values, ck_reconciliation_exceptions_type_matches_rule | R0, R2, R3, R4, R5 or currency; CHECK `type_matches_rule` fixes which rule raises which type. |
+| bank_transaction_id | INTEGER | YES | NULL | FK to bank_transactions.id; CHECK ck_reconciliation_exceptions_names_a_row_or_a_line; indexed | Statement row concerned, if any. At least one of row and ledger entry is set (CHECK `names_a_row_or_a_line`); a reference_mismatch names both. |
+| ledger_entry_id | INTEGER | YES | NULL | FK to ledger_entries.id; CHECK ck_reconciliation_exceptions_names_a_row_or_a_line; indexed | Ledger entry concerned, if any. |
+| amount_minor | INTEGER | NO | NULL |  | Signed amount (the row's, or the ledger line's transaction amount; debit positive). |
+| status | VARCHAR(12) | NO | 'open' | CHECK ck_reconciliation_exceptions_status_values, ck_reconciliation_exceptions_resolved_has_who_and_when; indexed with session_id | open, resolved, excluded (a duplicate), timing (an R5 item, does not block sign-off) or superseded (replaced by a later run of matching). Resolved needs who and when (CHECK). |
+| resolution | VARCHAR(500) | YES | NULL |  | How it was resolved, up to 500 characters (for example `Confirmed: <reason>`, `Rejected: <reason>`, or the adjustment journal number). |
+| adjustment_id | INTEGER | YES | NULL | FK to reconciliation_adjustments.id | Adjustment that is to resolve (or has resolved) it; kept even if the exception is later superseded. |
+| match_id | INTEGER | YES | NULL | FK to reconciliation_matches.id | Match that resolved it, if any (NULL for a rejected proposal). |
+| created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who ran the matching that raised it. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| resolved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_reconciliation_exceptions_resolved_has_who_and_when | User who resolved it (the approver of the adjustment, or the reconciler for a proposal). |
+| resolved_at | DATETIME | YES | NULL | CHECK ck_reconciliation_exceptions_resolved_has_who_and_when | Time it was resolved, UTC. |
+| note | VARCHAR(500) | YES | NULL |  | System note, for example which earlier transaction a duplicate repeats. |
+
+Constraints and indexes:
+
+- PK `pk_reconciliation_exceptions` (id)
+- FK `fk_reconciliation_exceptions_session_id_reconciliation_sessions`: session_id references `reconciliation_sessions (id)`
+- FK `fk_reconciliation_exceptions_bank_transaction_id_bank_transactions`: bank_transaction_id references `bank_transactions (id)`
+- FK `fk_reconciliation_exceptions_ledger_entry_id_ledger_entries`: ledger_entry_id references `ledger_entries (id)`
+- FK `fk_reconciliation_exceptions_adjustment_id_reconciliation_adjustments`: adjustment_id references `reconciliation_adjustments (id)`
+- FK `fk_reconciliation_exceptions_match_id_reconciliation_matches`: match_id references `reconciliation_matches (id)`
+- FK `fk_reconciliation_exceptions_created_by_user_id_users`: created_by_user_id references `users (id)`
+- FK `fk_reconciliation_exceptions_resolved_by_user_id_users`: resolved_by_user_id references `users (id)`
+- CHECK `ck_reconciliation_exceptions_type_values`: `exception_type IN ('duplicate_import', 'reference_mismatch', 'bank_fee', 'unmatched_bank', 'unpresented_payment', 'deposit_in_transit', 'currency_mismatch')`
+- CHECK `ck_reconciliation_exceptions_rule_values`: `rule IN ('R0', 'R2', 'R3', 'R4', 'R5', 'currency')`
+- CHECK `ck_reconciliation_exceptions_status_values`: `status IN ('open', 'resolved', 'excluded', 'timing', 'superseded')`
+- CHECK `ck_reconciliation_exceptions_names_a_row_or_a_line`: `bank_transaction_id IS NOT NULL OR ledger_entry_id IS NOT NULL`
+- CHECK `ck_reconciliation_exceptions_type_matches_rule`: `(exception_type = 'duplicate_import' AND rule = 'R0') OR (exception_type = 'reference_mismatch' AND rule = 'R2') OR (exception_type = 'bank_fee' AND rule = 'R3') OR (exception_type = 'unmatched_bank' AND rule = 'R4') OR (exception_type IN ('unpresented_payment', 'deposit_in_transit') AND rule = 'R5') OR (exception_type = 'currency_mismatch' AND rule = 'currency')`
+- CHECK `ck_reconciliation_exceptions_resolved_has_who_and_when`: `status <> 'resolved' OR (resolved_by_user_id IS NOT NULL AND resolved_at IS NOT NULL)`
+- INDEX `ix_reconciliation_exceptions_bank_transaction_id` (bank_transaction_id)
+- INDEX `ix_reconciliation_exceptions_ledger_entry_id` (ledger_entry_id)
+- INDEX `ix_reconciliation_exceptions_session_id_status` (session_id, status)
+- Triggers: `trg_rec_exceptions_closed_delete`, `trg_rec_exceptions_closed_insert`, `trg_rec_exceptions_closed_update` (see the Day 4 trigger list below)
+
+---
+
+## suspense_items
+
+The suspense register: one item per statement row posted to the suspense account by an approved `suspense` adjustment (`bank_transaction_id` is UNIQUE). `amount_minor` is signed like the bank row (positive: a receipt held in suspense). Clearing it to a named account is prepared by one user (`pending_clearance`) and approved by another (CHECK), which posts a `suspense_clearance` journal and sets `cleared`; rejecting the clearance returns the item to `open` and empties the clearing columns.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed with status | Company that owns the item. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id | Bank account the unidentified row arrived on. |
+| bank_transaction_id | INTEGER | NO | NULL | FK to bank_transactions.id; UNIQUE | The statement row held in suspense. UNIQUE: a row opens at most one item. |
+| session_id | INTEGER | NO | NULL | FK to reconciliation_sessions.id | Reconciliation session whose adjustment opened the item. |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_suspense_items_amount_non_zero | Signed amount of the bank row (positive: a receipt held in suspense); never 0. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the item (the bank account's). |
+| opened_on | DATE | NO | NULL |  | GL date of the suspense journal; the item's age is counted from it. |
+| journal_id | INTEGER | NO | NULL | FK to journal_headers.id | The posted `bank_suspense` journal that put the amount in suspense. |
+| status | VARCHAR(20) | NO | 'open' | CHECK ck_suspense_items_status_values, ck_suspense_items_cleared_has_journal_and_approver, ck_suspense_items_clearance_has_target_and_preparer; indexed with company_id | open, pending_clearance or cleared. Cleared needs the clearing journal and an approver (CHECK); anything but open needs a target account and a preparer (CHECK). |
+| clearing_account_id | INTEGER | YES | NULL | FK to chart_of_accounts.id; CHECK ck_suspense_items_clearance_has_target_and_preparer | Account the item is to be cleared to (any active account except the suspense account and bank GL accounts). NULL while open. |
+| clearing_counterparty_type | VARCHAR(10) | YES | NULL |  | customer or supplier, when the target is an account with a control type (1100 or 2100). |
+| clearing_counterparty_code | VARCHAR(30) | YES | NULL |  | Counterparty code for a control account target. |
+| clearing_gl_date | DATE | YES | NULL |  | GL date chosen for the clearing journal (an open period, not before `opened_on`). |
+| clearing_reason | VARCHAR(500) | YES | NULL | CHECK ck_suspense_items_clearing_reason_length | Reason for the clearance, 5 to 500 characters (CHECK). |
+| clearance_prepared_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_suspense_items_clearance_approver_not_preparer, ck_suspense_items_clearance_has_target_and_preparer | User who prepared the clearance. |
+| clearance_prepared_at | DATETIME | YES | NULL |  | Time the clearance was prepared, UTC. |
+| clearance_approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_suspense_items_clearance_approver_not_preparer, ck_suspense_items_cleared_has_journal_and_approver | User who approved it and posted the journal. CHECK: not the preparer. |
+| clearance_approved_at | DATETIME | YES | NULL |  | Time of approval, UTC. |
+| clearing_journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_suspense_items_cleared_has_journal_and_approver | The posted `suspense_clearance` journal. UNIQUE; NULL until cleared. |
+
+Constraints and indexes:
+
+- PK `pk_suspense_items` (id)
+- FK `fk_suspense_items_company_id_companies`: company_id references `companies (id)`
+- FK `fk_suspense_items_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_suspense_items_bank_transaction_id_bank_transactions`: bank_transaction_id references `bank_transactions (id)`
+- FK `fk_suspense_items_session_id_reconciliation_sessions`: session_id references `reconciliation_sessions (id)`
+- FK `fk_suspense_items_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_suspense_items_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_suspense_items_clearing_account_id_chart_of_accounts`: clearing_account_id references `chart_of_accounts (id)`
+- FK `fk_suspense_items_clearance_prepared_by_user_id_users`: clearance_prepared_by_user_id references `users (id)`
+- FK `fk_suspense_items_clearance_approved_by_user_id_users`: clearance_approved_by_user_id references `users (id)`
+- FK `fk_suspense_items_clearing_journal_id_journal_headers`: clearing_journal_id references `journal_headers (id)`
+- UNIQUE `uq_suspense_items_bank_transaction_id` (bank_transaction_id)
+- UNIQUE `uq_suspense_items_clearing_journal_id` (clearing_journal_id)
+- CHECK `ck_suspense_items_status_values`: `status IN ('open', 'pending_clearance', 'cleared')`
+- CHECK `ck_suspense_items_amount_non_zero`: `amount_minor <> 0`
+- CHECK `ck_suspense_items_clearance_approver_not_preparer`: `clearance_approved_by_user_id <> clearance_prepared_by_user_id`
+- CHECK `ck_suspense_items_clearing_reason_length`: `clearing_reason IS NULL OR length(trim(clearing_reason)) BETWEEN 5 AND 500`
+- CHECK `ck_suspense_items_cleared_has_journal_and_approver`: `status <> 'cleared' OR (clearing_journal_id IS NOT NULL AND clearance_approved_by_user_id IS NOT NULL)`
+- CHECK `ck_suspense_items_clearance_has_target_and_preparer`: `status = 'open' OR (clearing_account_id IS NOT NULL AND clearance_prepared_by_user_id IS NOT NULL)`
+- INDEX `ix_suspense_items_company_id_status` (company_id, status)
+
+---
+
+## balance_sheet_reconciliations
+
+A balance sheet account's reconciliation for a period: the GL balance at the period end, the supporting balance from the account's source, and the difference (CHECK: GL less supporting). The source is a closed bank reconciliation for a bank GL account, the sub-ledgers for 1100, 1110 and 2100, the suspense register for 2900, or a manual figure with an explanation for any other account. Prepared by one user and reviewed by another (CHECK); review is refused unless the difference is zero (CHECK and engine). One live (prepared or reviewed) row per company, account and period (partial unique index). Stored source values are `bank_reconciliation`, `subledger`, `suspense` and `manual`; the API shows `sub_ledger` and `suspense_register` for the middle two.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; partial unique index | Company that owns the reconciliation. |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id; partial unique index | Balance sheet account (asset, liability or equity; engine). |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; partial unique index | Financial period; the balances are at its end date. |
+| gl_balance_minor | INTEGER | NO | NULL | CHECK ck_balance_sheet_reconciliations_difference_equals_gl_less_support | Snapshot at preparation of the GL balance at the period end, signed, debit positive. For a bank GL account it is the balance of the bank account's currency (transaction amounts); otherwise functional currency. |
+| support_source | VARCHAR(20) | NO | NULL | CHECK ck_balance_sheet_reconciliations_support_source_values | bank_reconciliation, subledger, suspense or manual (the API names the middle two `sub_ledger` and `suspense_register`). |
+| supporting_balance_minor | INTEGER | NO | NULL | CHECK ck_balance_sheet_reconciliations_difference_equals_gl_less_support | Snapshot of the supporting balance (signed, debit positive): the adjusted ledger balance of the closed reconciliation, the open sub-ledger balance, the open suspense items, or the manual figure. |
+| difference_minor | INTEGER | NO | NULL | CHECK ck_balance_sheet_reconciliations_difference_equals_gl_less_support, ck_balance_sheet_reconciliations_reviewed_has_reviewer_and_agrees | GL balance less supporting balance (CHECK `difference_equals_gl_less_support`). Must be 0 to be reviewed. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the balances (the bank account's for a bank GL account, else the company's functional currency). |
+| explanation | VARCHAR(1000) | YES | NULL | CHECK ck_balance_sheet_reconciliations_explanation_length | Preparer's explanation, up to 1000 characters; required for a manual account (5 to 1000, engine). |
+| status | VARCHAR(10) | NO | 'prepared' | CHECK ck_balance_sheet_reconciliations_status_values, ck_balance_sheet_reconciliations_reviewed_has_reviewer_and_agrees, ck_balance_sheet_reconciliations_rejected_has_who_and_why | prepared, reviewed or rejected. Reviewed needs a reviewer and a difference of 0 (CHECK); rejected needs who and why (CHECK). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_balance_sheet_reconciliations_reviewer_not_preparer | User who prepared it. |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| reviewed_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_balance_sheet_reconciliations_reviewer_not_preparer, ck_balance_sheet_reconciliations_reviewed_has_reviewer_and_agrees | Reviewer. CHECK: not the preparer. |
+| reviewed_at | DATETIME | YES | NULL |  | Time of review, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_balance_sheet_reconciliations_rejected_has_who_and_why | User who rejected it. |
+| rejected_at | DATETIME | YES | NULL |  | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_balance_sheet_reconciliations_rejected_has_who_and_why | Reason for the rejection, 5 to 500 characters (engine). |
+
+Constraints and indexes:
+
+- PK `pk_balance_sheet_reconciliations` (id)
+- FK `fk_balance_sheet_reconciliations_company_id_companies`: company_id references `companies (id)`
+- FK `fk_balance_sheet_reconciliations_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_balance_sheet_reconciliations_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_balance_sheet_reconciliations_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_balance_sheet_reconciliations_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_balance_sheet_reconciliations_reviewed_by_user_id_users`: reviewed_by_user_id references `users (id)`
+- FK `fk_balance_sheet_reconciliations_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- CHECK `ck_balance_sheet_reconciliations_support_source_values`: `support_source IN ('bank_reconciliation', 'subledger', 'suspense', 'manual')`
+- CHECK `ck_balance_sheet_reconciliations_status_values`: `status IN ('prepared', 'reviewed', 'rejected')`
+- CHECK `ck_balance_sheet_reconciliations_difference_equals_gl_less_support`: `difference_minor = gl_balance_minor - supporting_balance_minor`
+- CHECK `ck_balance_sheet_reconciliations_reviewer_not_preparer`: `reviewed_by_user_id <> prepared_by_user_id`
+- CHECK `ck_balance_sheet_reconciliations_reviewed_has_reviewer_and_agrees`: `status <> 'reviewed' OR (reviewed_by_user_id IS NOT NULL AND difference_minor = 0)`
+- CHECK `ck_balance_sheet_reconciliations_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_balance_sheet_reconciliations_explanation_length`: `length(explanation) <= 1000`
+- UNIQUE partial INDEX `uq_balance_sheet_reconciliations_company_id_account_id_period_id_live` (company_id, account_id, period_id) WHERE `status <> 'rejected'`
+
+---
+
 ## Day 2 triggers
 
 Seven SQLite triggers, created by raw SQL in `0002_day2_general_ledger` and dropped by its `downgrade`. Revision 0003 drops and recreates them, unchanged, when it rebuilds the three ledger tables (SQLite cannot alter a CHECK in place). They are the database's own immutability rules and apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`, so the statement fails with an integrity error.
@@ -1452,14 +1945,14 @@ Consequences worth knowing:
 
 ## Day 3 triggers: ledger hardening
 
-Four SQLite triggers added by `0003_day3_ap_ar_contractors` (closing Day 2 backlog B2-P1-3). The seven Day 2 triggers listed above are recreated unchanged after the ledger tables are rebuilt, so `journal_headers`, `journal_lines` and `ledger_entries` carry 11 triggers at head. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`.
+Four SQLite triggers added by `0003_day3_ap_ar_contractors` (closing Day 2 backlog B2-P1-3). The seven Day 2 triggers listed above are recreated unchanged after the ledger tables are rebuilt, so `journal_headers`, `journal_lines` and `ledger_entries` carry 11 triggers at head. Revision 0004 drops and recreates all 11; ten are unchanged and `trg_ledger_entries_match_line` also ties `bank_ref`. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`.
 
 | Trigger | Table and event | Fires when | Message | What it prevents |
 |---|---|---|---|---|
 | `trg_journal_headers_insert_draft_only` | `journal_headers`, INSERT | the new header's status is not `draft` | `a journal header can only be inserted as a draft` | Inserting a journal header that is already approved, posted or rejected (workflow bypass). |
 | `trg_journal_headers_workflow_columns_only` | `journal_headers`, UPDATE | the old status is `pending_approval` or `approved` and any column other than the workflow columns changes (status, approved/posted/rejected by and at, rejection source and reasons, updated_at) | `a submitted journal can only change its workflow columns` | Editing the content (date, description, totals, reference, source and so on) of a submitted or approved journal. |
 | `trg_journal_headers_status_transitions` | `journal_headers`, UPDATE | the status changes to anything other than draft to pending_approval or rejected, pending_approval to approved or rejected, approved to posted | `illegal journal status transition` | Illegal jumps such as draft to posted, or posted back to approved. |
-| `trg_ledger_entries_match_line` | `ledger_entries`, INSERT | the new entry does not equal a line of its journal: journal approved, same line, company, GL date, period, account, side and functional amount | `a ledger entry must equal a line of an approved journal` | Writing a ledger entry that is not a copy of a line of an approved journal. The engine inserts entries before it sets `posted`. |
+| `trg_ledger_entries_match_line` | `ledger_entries`, INSERT | the new entry does not equal a line of its journal: journal approved, same line, company, GL date, period, account, `bank_ref` (NULL-safe, added by 0004), side and functional amount | `a ledger entry must equal a line of an approved journal` | Writing a ledger entry that is not a copy of a line of an approved journal. The engine inserts entries before it sets `posted`. |
 
 ---
 
@@ -1546,9 +2039,36 @@ Seventy-four SQLite triggers created in the sub-ledger section of the same migra
 
 ---
 
+## Day 4 triggers: banking and reconciliation
+
+Eighteen SQLite triggers created in the banking section of `0004_day4_banking_reconciliation` by raw SQL (`_banking_triggers()`), dropped by its `downgrade` (which first refuses if any Day 4 banking table holds rows). They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by group: a closed reconciliation freezes its matches, exceptions, adjustments and match items (four tables, three triggers each) 12; the closed session row itself 2; bank transactions immutable except status, and never deleted 2; an approved or posted adjustment needs its journal 2. Total 18. The eleven ledger triggers (Day 2 and Day 3) are recreated by 0004 and listed above; only `trg_ledger_entries_match_line` changed (it also ties `bank_ref`).
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_bank_transactions_immutable` | `bank_transactions`, UPDATE | any column other than `status` changes (NULL-safe comparison) | `bank transactions are immutable except their status` | Altering an imported statement row; only its matched or unmatched status moves. |
+| `trg_bank_transactions_no_delete` | `bank_transactions`, DELETE | always | `bank transactions cannot be deleted` | Deleting an imported statement row. |
+| `trg_rec_adjustments_closed_delete` | `reconciliation_adjustments`, DELETE | the row's session is `closed` | `the reconciliation session is closed: its adjustments are frozen` | Deleting adjustments of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_adjustments_closed_insert` | `reconciliation_adjustments`, INSERT | the row's session is `closed` | `the reconciliation session is closed: its adjustments are frozen` | Adding adjustments of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_adjustments_closed_update` | `reconciliation_adjustments`, UPDATE | the row's session is `closed` (old or new parent) | `the reconciliation session is closed: its adjustments are frozen` | Changing adjustments of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_adjustments_posted_needs_journal_insert` | `reconciliation_adjustments`, INSERT | `journal_id` is NULL and the status is `posted` or an approver is set | `an approved or posted adjustment needs its journal` | Inserting an approved or posted adjustment that has no journal. |
+| `trg_rec_adjustments_posted_needs_journal_update` | `reconciliation_adjustments`, UPDATE | `journal_id` is NULL and the status is `posted` or an approver is set | `an approved or posted adjustment needs its journal` | Approving or posting an adjustment without its journal. |
+| `trg_rec_exceptions_closed_delete` | `reconciliation_exceptions`, DELETE | the row's session is `closed` | `the reconciliation session is closed: its exceptions are frozen` | Deleting exceptions of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_exceptions_closed_insert` | `reconciliation_exceptions`, INSERT | the row's session is `closed` | `the reconciliation session is closed: its exceptions are frozen` | Adding exceptions of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_exceptions_closed_update` | `reconciliation_exceptions`, UPDATE | the row's session is `closed` (old or new parent) | `the reconciliation session is closed: its exceptions are frozen` | Changing exceptions of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_match_items_closed_delete` | `reconciliation_match_items`, DELETE | the match's session is `closed` | `the reconciliation session is closed: its match items are frozen` | Deleting match items of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_match_items_closed_insert` | `reconciliation_match_items`, INSERT | the match's session is `closed` | `the reconciliation session is closed: its match items are frozen` | Adding match items of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_match_items_closed_update` | `reconciliation_match_items`, UPDATE | the match's session is `closed` (old or new parent) | `the reconciliation session is closed: its match items are frozen` | Changing match items of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_matches_closed_delete` | `reconciliation_matches`, DELETE | the row's session is `closed` | `the reconciliation session is closed: its matches are frozen` | Deleting matches of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_matches_closed_insert` | `reconciliation_matches`, INSERT | the row's session is `closed` | `the reconciliation session is closed: its matches are frozen` | Adding matches of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_matches_closed_update` | `reconciliation_matches`, UPDATE | the row's session is `closed` (old or new parent) | `the reconciliation session is closed: its matches are frozen` | Changing matches of a signed-off reconciliation; the sign-off freezes them. |
+| `trg_rec_sessions_closed_no_delete` | `reconciliation_sessions`, DELETE | the old row's status is `closed` | `a closed reconciliation session cannot be deleted` | Deleting a signed-off reconciliation session. |
+| `trg_rec_sessions_closed_no_update` | `reconciliation_sessions`, UPDATE | the old row's status is `closed` | `a closed reconciliation session (and its snapshot figures) cannot be changed` | Any change to a closed session, its snapshot figures and sign-off columns included. |
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0003_day3_ap_ar_contractors` (`0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0004_day4_banking_reconciliation` (`0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

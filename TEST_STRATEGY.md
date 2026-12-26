@@ -35,6 +35,21 @@ Day 3 additions:
 | AP/AR/Procurement UI | Vitest | `frontend/src/features/{ap,procurement,contractors,approvals,ar}/**` | typed fixtures, allowed_actions, per-entity gating, money/hours/retention maths without float, FX wording |
 | Bar journeys | Playwright | `12-ap-bar-journey-a`, `13-contractor-bar-journey-b`, `14-ar-bar-journey-c`, `15-d3-screens` | A, B, C in the real UI by the demo actors, every figure from the YAML; 33 Day 3 pages at 4 viewports with axe |
 
+Day 4 additions:
+
+| Layer | Tool | Where | Day 4 coverage |
+|---|---|---|---|
+| Ledger changes | Pytest | `test_d4_ledger.py`, `test_d4_ledger_api.py`, `test_d4_ledger_migration.py` | opening-balance rules (H's 11 rows from the YAML), bank sources and `bank_ref` vs D-J1/D-J2, reversal refusals, migration 0003->0004->0003 on a populated DB, trigger probes |
+| Banking schema, import, matching | Pytest | `test_d4_schema.py`, `test_bank_import.py`, `test_bank_matching.py`, `test_bank_matching_bar.py` | every CHECK/trigger, CSV edge cases, R0-R5 order and tie-breaks, carry-forward, re-run, D import + matching and A's BT-1005 from the YAML |
+| Workflow | Pytest | `test_bank_workflow*.py`, `test_bank_bsr.py`, `test_bank_bar.py` | manual matches, proposals, adjustments, suspense, sign-off SoD and freezing, balance sheet recs; D end to end at engine level, all 14 figures |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day4.py`, `test_data_quality_day4.py` | 15 bank accounts, chart 40, grants = plan, ledger empty; each Day 4 check fails on a corruption |
+| Day 4 API | Pytest (TestClient) | `test_api_bank_*.py`, `test_api_d4_bar.py`, `bar_journeys.py` | 34 routes, per-company permissions, SoD, rollback, junk input; D and A over HTTP with the demo actors |
+| Banking UI | Vitest | `frontend/src/features/bank/**` | import gating, figures, chips, manual-match totals, allowed_actions, restricted states (fixtures use non-bar numbers) |
+| Bar journey | Playwright | `16-bank-bar-journey-d`, `17-d4-screens` | D in the real UI (import, matching, proposals, adjustments, approval, sign-off, 14 figures, D-J1/D-J2, A's BT-1005); Day 4 pages at 4 viewports with axe |
+
+Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo) so parallel agents
+never overlap them.
+
 The full backend suite runs with `pytest -n 3` on this machine (machine load; `-n 6` when nothing else runs).
 
 Finance stages add calculation tests that load expected values from `docs/financial-rules/bar/*.yaml`

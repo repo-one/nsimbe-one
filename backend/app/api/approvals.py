@@ -27,7 +27,9 @@ FX_READ = Depends(require_permission("fx.rates.read"))
     summary="Documents awaiting my decision",
     description="Purchase orders, supplier invoices and credit notes, payment batches (to approve "
     "or release), submitted timesheets where the caller is the named approver, customer "
-    "invoices and receipts in one company, excluding the caller's own and those their "
+    "invoices and receipts, and (Day 4) pending bank adjustments, reconciliation sign-offs, "
+    "suspense clearances, opening-balance journals and balance sheet reconciliation reviews in "
+    "one company, excluding the caller's own and those their "
     "permissions or segregation of duties do not allow them to decide. Oldest first.",
     responses=PROTECTED,
 )

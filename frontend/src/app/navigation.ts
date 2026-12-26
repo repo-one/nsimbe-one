@@ -28,7 +28,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
       { id: 'gl', label: 'General Ledger', live: true, path: () => '/gl/journals', prefix: '/gl' },
       { id: 'ap', label: 'Accounts Payable', live: true, path: () => '/ap/invoices', prefix: '/ap' },
       { id: 'ar', label: 'Accounts Receivable', live: true, path: () => '/ar/invoices', prefix: '/ar' },
-      { id: 'bank', label: 'Banking and Reconciliation', live: false },
+      { id: 'bank', label: 'Banking and Reconciliation', live: true, path: () => '/bank/accounts', prefix: '/bank' },
     ],
   },
   {

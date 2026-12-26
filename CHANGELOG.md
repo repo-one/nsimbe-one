@@ -1,5 +1,38 @@
 # Changelog
 
+## Day 4 — Banking and reconciliation (2026-11-18)
+
+### Added
+- Migration `0004_day4_banking_reconciliation`: `journal_headers` rebuilt with sources `opening_balance`,
+  `bank_charges`, `bank_suspense`, `suspense_clearance` and a one-live-opening-balance-per-company index; `bank_ref`
+  on `journal_lines` and `ledger_entries` (tied by the line-equality trigger); 12 banking tables — bank accounts,
+  reconciliation rules, statement import mappings, bank statements, bank transactions, reconciliation sessions,
+  matches and match items, exceptions, adjustments, suspense items, balance sheet reconciliations — with 18
+  triggers that freeze a signed-off reconciliation and keep bank transactions immutable.
+- Ledger: opening-balance (take-on) journal through the normal workflow (closed take-on period only, balance-sheet
+  accounts, synthetic rate, SoD, new permissions); bank sources through `post_subledger_journal` (series `BK`);
+  `account_balance` query.
+- Engine `engines/banking`: CSV statement parsing with saved mappings, preview and import (balance check, duplicate
+  and overlap refusals), matching R0-R5 of scenario D, manual matches, proposal confirm/reject, match reversal,
+  fee and suspense adjustments with approval, suspense register and clearance, submit/sign-off with snapshot,
+  balance sheet reconciliations.
+- Seed `day04.1`: 7 bank GL accounts (chart 40), 15 bank accounts with rules and a standard CSV mapping, 9
+  permissions / 25 grants; ledger still empty. Data quality 24 PASS / 0 FAIL / 13 N/A.
+- API: 34 routes (bank accounts, mappings, statements, reconciliations, suspense, balance sheet reconciliations);
+  journals accept `source: "opening_balance"`; `bank_ref` on journal lines and ledger rows (stored or from the
+  match); approvals queue gains bank adjustments, sign-offs, clearances, opening balances and BSR reviews.
+- UI: Banking and Reconciliation live (accounts, statement import with preview, reconciliation workspace with every
+  figure, suspense, balance sheet recs); GL shows the new sources and a Bank ref column.
+- Tests: scenario D and A's BT-1005 at engine, API and browser level from the YAML; Day 4 screens at four
+  viewports with axe.
+- Docs: Day 4 plan, round log, backlog, stage report; database design §10, data dictionary, ERD, API
+  specification §13-15, Video 4 script.
+
+### Changed
+- Day 2/3 tests updated for migration head 0004, chart 40, trigger count 103, the new Bank ref ledger column and
+  the live Banking destination; the Day 3 bar API walk moved to `tests/bar_journeys.py` (assertions unchanged).
+- `RestrictedState` renders each permission code as its own wrapping element (390 px).
+
 ## Day 3 — AP, AR and contractors (2026-11-17)
 
 ### Added

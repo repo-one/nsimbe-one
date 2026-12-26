@@ -549,7 +549,7 @@ def test_subledger_checks_are_not_applicable_on_a_fresh_seed(tmp_path):
     finally:
         engine.dispose()
     by_name = {r.name: r for r in report.results}
-    assert report.summary == "20 PASS, 0 FAIL, 10 NOT APPLICABLE"
+    assert report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
     for name in SUBLEDGER_CHECKS:
         assert by_name[name].status == NOT_APPLICABLE and by_name[name].checked == 0
 
@@ -1000,7 +1000,7 @@ def test_reset_wipes_the_day3_documents_and_journals_and_keeps_the_triggers(
             assert session.scalar(text("SELECT count(*) FROM journal_headers")) > 0
             assert session.scalar(text("SELECT count(*) FROM supplier_invoices")) > 0
         report = run_seed(engine, DEMO_DATE, DEMO_PASSWORD, reset=True)
-        assert report.ok and report.summary == "20 PASS, 0 FAIL, 10 NOT APPLICABLE"
+        assert report.ok and report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
         with SessionLocal(bind=engine) as session:
             for table in (
                 "journal_headers",

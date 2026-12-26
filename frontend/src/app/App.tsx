@@ -25,6 +25,13 @@ import { OrganisationPage } from '../features/admin/OrganisationPage'
 import { RolesPage } from '../features/admin/RolesPage'
 import { UsersPage } from '../features/admin/UsersPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { BalanceSheetPage } from '../features/bank/BalanceSheetPage'
+import { BankAccountDetailPage, BankAccountEditPage, BankAccountNewPage, BankAccountsPage } from '../features/bank/BankAccountsPages'
+import { BankLayout } from '../features/bank/BankLayout'
+import { ReconciliationPage } from '../features/bank/ReconciliationWorkspace'
+import { ReconciliationsPage } from '../features/bank/ReconciliationsPages'
+import { StatementDetailPage, StatementImportPage, StatementsPage } from '../features/bank/StatementsPages'
+import { SuspensePage } from '../features/bank/SuspensePage'
 import { AccountsPage } from '../features/gl/AccountsPage'
 import { GlLayout } from '../features/gl/GlLayout'
 import { JournalDetailPage } from '../features/gl/JournalDetailPage'
@@ -66,6 +73,11 @@ function ProcurementIndex() {
 function ArIndex() {
   const { search } = useLocation()
   return <Navigate to={`/ar/invoices${search}`} replace />
+}
+
+function BankIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/bank/accounts${search}`} replace />
 }
 
 function NotFound() {
@@ -152,6 +164,20 @@ export function App() {
               <Route path="customers/:id" element={<CustomerDetailPage />} />
               <Route path="customers/:id/edit" element={<CustomerEditPage />} />
               <Route path="customers/:id/statement" element={<StatementPage />} />
+            </Route>
+            <Route path="bank" element={<BankLayout />}>
+              <Route index element={<BankIndex />} />
+              <Route path="accounts" element={<BankAccountsPage />} />
+              <Route path="accounts/new" element={<BankAccountNewPage />} />
+              <Route path="accounts/:id" element={<BankAccountDetailPage />} />
+              <Route path="accounts/:id/edit" element={<BankAccountEditPage />} />
+              <Route path="statements" element={<StatementsPage />} />
+              <Route path="statements/import" element={<StatementImportPage />} />
+              <Route path="statements/:id" element={<StatementDetailPage />} />
+              <Route path="reconciliations" element={<ReconciliationsPage />} />
+              <Route path="reconciliations/:id" element={<ReconciliationPage />} />
+              <Route path="suspense" element={<SuspensePage />} />
+              <Route path="balance-sheet" element={<BalanceSheetPage />} />
             </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />

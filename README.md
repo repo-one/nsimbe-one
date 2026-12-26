@@ -9,17 +9,17 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 3 of 10: Suppliers, customers and contractors
+## Part 4 of 10: Bank reconciliation
 
-Everything in Part 2, plus buying, selling and contractors: purchase orders matched to deliveries and invoices, supplier payments and credit notes, customer invoices with retention and receipts, contractor timesheets where disputed hours are not paid, and one page for approvals.
+Everything in Part 3, plus banking: bank statements brought in from CSV files, transactions matched to the books by set rules or by hand with a reason, bank fees and unidentified receipts dealt with, and a reconciliation that is signed off only when nothing is left unexplained.
 
-**Day 3 in 30 seconds**
+**Day 4 in 30 seconds**
 
-https://github.com/user-attachments/assets/aed07b32-9281-4181-a721-8ca889f1208e
+https://github.com/user-attachments/assets/1a4de49f-c862-4795-a8fc-042b68b39f99
 
-**Day 3, the longer look** (1 minute 27 seconds)
+**Day 4, the longer look** (1 minute 18 seconds)
 
-https://github.com/user-attachments/assets/b4708982-0e7b-4274-a15b-24a70e9ac807
+https://github.com/user-attachments/assets/de627826-f6a9-4432-8961-18a170847156
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
@@ -70,6 +70,14 @@ npm run e2e
 ```
 
 ## Earlier days
+
+**Day 3: suppliers, customers and contractors**, in 30 seconds
+
+https://github.com/user-attachments/assets/aed07b32-9281-4181-a721-8ca889f1208e
+
+Day 3, the longer look (1 minute 27 seconds)
+
+https://github.com/user-attachments/assets/b4708982-0e7b-4274-a15b-24a70e9ac807
 
 **Day 2: general ledger**, in 30 seconds
 

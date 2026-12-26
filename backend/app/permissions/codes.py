@@ -25,5 +25,20 @@ TIMESHEETS_RECORD = "timesheets.record"
 TIMESHEETS_APPROVE = "timesheets.approve"
 FX_RATES_READ = "fx.rates.read"
 
+# Day 4: banking and reconciliation (day-04-plan.md, "Permissions added on Day 4").
+BANK_READ = "bank.read"
+BANK_ACCOUNTS_MANAGE = "bank.accounts.manage"
+BANK_STATEMENTS_IMPORT = "bank.statements.import"
+BANK_RECONCILIATIONS_PREPARE = "bank.reconciliations.prepare"
+BANK_RECONCILIATIONS_APPROVE = "bank.reconciliations.approve"
+GL_OPENING_BALANCES_PREPARE = "gl.opening_balances.prepare"
+GL_OPENING_BALANCES_APPROVE = "gl.opening_balances.approve"
+GL_ACCOUNT_RECS_PREPARE = "gl.account_recs.prepare"
+GL_ACCOUNT_RECS_REVIEW = "gl.account_recs.review"
+
+# A balance sheet reconciliation can be read by the people who prepare or review one as well as
+# by bank readers.
+BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)
+
 # Purchase orders can be read by AP readers and by the people who record goods against them.
 PO_READ = (AP_READ, GRN_RECORD)

@@ -11,7 +11,7 @@ import { formatDate, plural } from '../../services/format'
 import { glApi } from '../../services/glApi'
 import type { JournalStatus, JournalSummary } from '../../types/gl'
 import { JournalStatusBadge, Money } from './GlUi'
-import { STATUS_LABEL, TYPE_LABEL, useCurrencyFor, useGlCompany, useGlLink } from './glCommon'
+import { SOURCE_LABEL, STATUS_LABEL, TYPE_LABEL, useCurrencyFor, useGlCompany, useGlLink } from './glCommon'
 
 const STATUSES: JournalStatus[] = ['draft', 'pending_approval', 'approved', 'posted', 'rejected']
 
@@ -62,6 +62,7 @@ function JournalsTable({ journals, entity }: { journals: JournalSummary[]; entit
                 <th scope="col">Number</th>
                 <th scope="col">GL date</th>
                 <th scope="col">Type</th>
+                <th scope="col">Source</th>
                 <th scope="col">Description</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="text-right">
@@ -83,6 +84,7 @@ function JournalsTable({ journals, entity }: { journals: JournalSummary[]; entit
                   </th>
                   <td className="num whitespace-nowrap">{formatDate(journal.gl_date)}</td>
                   <td>{TYPE_LABEL[journal.journal_type] ?? journal.journal_type}</td>
+                  <td>{SOURCE_LABEL[journal.source] ?? journal.source}</td>
                   <td className="min-w-48">{journal.description}</td>
                   <td>
                     <JournalStatusBadge status={journal.status} />

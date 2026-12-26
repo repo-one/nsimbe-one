@@ -2,8 +2,8 @@
 
 Money is integer minor units. Exchange rates are stored as 4 dp text ("1.0000") and converted
 with Decimal. The immutability rules (posted journals, ledger entries) are SQLite triggers
-created by migrations 0002 and 0003 (the Day 3 ledger hardening); they are not expressible in the
-model.
+created by migrations 0002, 0003 (the Day 3 ledger hardening) and 0004 (the bank_ref tie); they
+are not expressible in the model.
 """
 
 from datetime import date, datetime
@@ -31,6 +31,10 @@ JOURNAL_SOURCES = (
     "ap_payment",
     "ar_invoice",
     "ar_receipt",
+    "opening_balance",
+    "bank_charges",
+    "bank_suspense",
+    "suspense_clearance",
 )
 COUNTERPARTY_TYPES = ("customer", "supplier", "contractor")
 JOURNAL_TYPES = ("standard", "accrual", "prepayment", "reclassification", "correction", "reversal")
@@ -80,7 +84,8 @@ class JournalHeader(Base):
     __table_args__ = (
         CheckConstraint(
             "source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice',"
-            " 'ar_receipt')",
+            " 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense',"
+            " 'suspense_clearance')",
             name="source_values",
         ),
         CheckConstraint(
@@ -115,6 +120,12 @@ class JournalHeader(Base):
             "reverses_journal_id",
             unique=True,
             sqlite_where=text("status <> 'rejected'"),
+        ),
+        Index(
+            "uq_journal_headers_opening_balance_live",
+            "company_id",
+            unique=True,
+            sqlite_where=text("source = 'opening_balance' AND status <> 'rejected'"),
         ),
     )
 
@@ -178,6 +189,7 @@ class JournalLine(Base):
     counterparty_type: Mapped[str | None] = mapped_column(String(10))
     counterparty_code: Mapped[str | None] = mapped_column(String(30))
     reference: Mapped[str | None] = mapped_column(String(50))
+    bank_ref: Mapped[str | None] = mapped_column(String(30))
 
 
 class LedgerEntry(Base):
@@ -218,4 +230,5 @@ class LedgerEntry(Base):
     counterparty_type: Mapped[str | None] = mapped_column(String(10))
     counterparty_code: Mapped[str | None] = mapped_column(String(30))
     reference: Mapped[str | None] = mapped_column(String(50))
+    bank_ref: Mapped[str | None] = mapped_column(String(30))
     posted_at: Mapped[datetime] = mapped_column(default=utc_now)

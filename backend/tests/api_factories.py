@@ -519,12 +519,49 @@ DAY3_ROUTES = {
     ("GET", "/approvals"),
 }
 
+DAY4_ROUTES = {
+    ("GET", "/bank-accounts"),
+    ("GET", "/bank-accounts/{account_id}"),
+    ("POST", "/bank-accounts"),
+    ("PUT", "/bank-accounts/{account_id}"),
+    ("GET", "/bank-accounts/{account_id}/mappings"),
+    ("POST", "/bank-accounts/{account_id}/mappings"),
+    ("PUT", "/statement-mappings/{mapping_id}"),
+    ("POST", "/bank-statements/preview"),
+    ("POST", "/bank-statements"),
+    ("GET", "/bank-statements"),
+    ("GET", "/bank-statements/{statement_id}"),
+    ("GET", "/reconciliations"),
+    ("POST", "/reconciliations"),
+    ("GET", "/reconciliations/{reconciliation_id}"),
+    ("POST", "/reconciliations/{reconciliation_id}/run-matching"),
+    ("POST", "/reconciliations/{reconciliation_id}/manual-matches"),
+    ("POST", "/reconciliations/{reconciliation_id}/matches/{match_id}/reverse"),
+    ("POST", "/reconciliations/{reconciliation_id}/exceptions/{exception_id}/confirm"),
+    ("POST", "/reconciliations/{reconciliation_id}/exceptions/{exception_id}/reject"),
+    ("POST", "/reconciliations/{reconciliation_id}/adjustments"),
+    ("POST", "/reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/approve"),
+    ("POST", "/reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/reject"),
+    ("POST", "/reconciliations/{reconciliation_id}/submit"),
+    ("POST", "/reconciliations/{reconciliation_id}/sign-off"),
+    ("POST", "/reconciliations/{reconciliation_id}/reject-signoff"),
+    ("GET", "/suspense-items"),
+    ("GET", "/suspense-items/{item_id}"),
+    ("POST", "/suspense-items/{item_id}/clearance"),
+    ("POST", "/suspense-items/{item_id}/clearance/approve"),
+    ("POST", "/suspense-items/{item_id}/clearance/reject"),
+    ("GET", "/balance-sheet-reconciliations"),
+    ("POST", "/balance-sheet-reconciliations"),
+    ("POST", "/balance-sheet-reconciliations/{record_id}/review"),
+    ("POST", "/balance-sheet-reconciliations/{record_id}/reject"),
+}
 
-@pytest.fixture(scope="module")
-def d3_template(tmp_path_factory) -> Path:
+
+def seeded_template(directory: Path) -> Path:
+    """A migrated database with the real seed (every demo actor, empty of transactions)."""
     from app.demo_data.seed import run_seed
 
-    path = tmp_path_factory.mktemp("d3_api") / "template.sqlite3"
+    path = directory / "template.sqlite3"
     url = f"sqlite:///{path.as_posix()}"
     config = Config(str(ALEMBIC_INI))
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
@@ -535,6 +572,11 @@ def d3_template(tmp_path_factory) -> Path:
     finally:
         engine.dispose()
     return path
+
+
+@pytest.fixture(scope="module")
+def d3_template(tmp_path_factory) -> Path:
+    return seeded_template(tmp_path_factory.mktemp("d3_api"))
 
 
 def open_env(template: Path, directory: Path) -> GlEnv:
@@ -808,3 +850,119 @@ class D3Api:
 @pytest.fixture
 def api(d3_env) -> D3Api:
     return D3Api(d3_env)
+
+
+# --- Day 4 worlds -----------------------------------------------------------------------
+# The bar ledger side of scenario D built through the API once per test process (A/B/C walked,
+# opening balances, L1 L2 L3 L8 L9, the G-J2 stand-in), then the statement imported and the
+# reconciliation started. Tests copy these databases (`open_env`); nobody changes the templates.
+
+
+@pytest.fixture(scope="session")
+def d4_ledger_template(tmp_path_factory) -> Path:
+    """Seeded database with the ledger side of scenario D posted; nothing banking yet."""
+    import bar_journeys
+
+    base = seeded_template(tmp_path_factory.mktemp("d4_base"))
+    env = open_env(base, tmp_path_factory.mktemp("d4_ledger_env"))
+    try:
+        ctx = bar_journeys.walk_abc(env)
+        bar_journeys.post_ledger_side(ctx)
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture(scope="session")
+def d4_recon_template(d4_ledger_template, tmp_path_factory) -> Path:
+    """The same, with the bar statement imported and its reconciliation started."""
+    import bar_journeys
+
+    env = open_env(d4_ledger_template, tmp_path_factory.mktemp("d4_recon_env"))
+    try:
+        ctx = {
+            "env": env,
+            "company": env.company_ids["MCUK"],
+            "clients": {},
+        }
+        bar_journeys.import_bar_statement(ctx)
+        bar_journeys.start_bar_reconciliation(ctx)
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture
+def d4_ledger_env(d4_ledger_template, tmp_path):
+    env = open_env(d4_ledger_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+@pytest.fixture
+def d4_recon_env(d4_recon_template, tmp_path):
+    env = open_env(d4_recon_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+def d4_context(env: GlEnv) -> dict:
+    return {"env": env, "company": env.company_ids["MCUK"], "clients": {}}
+
+
+def _first_reconciliation(ctx: dict) -> dict:
+    import bar_journeys
+
+    items = bar_journeys.api(
+        ctx, "harriet.lowe", "GET", "/reconciliations", company_id=ctx["company"]
+    )["items"]
+    ctx["rec0"] = bar_journeys.api(ctx, "harriet.lowe", "GET", f"/reconciliations/{items[0]['id']}")
+    return ctx["rec0"]
+
+
+@pytest.fixture(scope="session")
+def d4_adjusted_template(d4_recon_template, tmp_path_factory) -> Path:
+    """Proposals confirmed, both adjustments posted (suspense item open); not yet submitted."""
+    import bar_journeys
+
+    env = open_env(d4_recon_template, tmp_path_factory.mktemp("d4_adjusted_env"))
+    try:
+        ctx = d4_context(env)
+        _first_reconciliation(ctx)
+        bar_journeys.adjust_bar_reconciliation(ctx)
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture(scope="session")
+def d4_closed_template(d4_adjusted_template, tmp_path_factory) -> Path:
+    """The bar reconciliation submitted and signed off (closed)."""
+    import bar_journeys
+
+    env = open_env(d4_adjusted_template, tmp_path_factory.mktemp("d4_closed_env"))
+    try:
+        ctx = d4_context(env)
+        rec = _first_reconciliation(ctx)
+        bar_journeys.sign_off_bar_reconciliation(ctx, rec)
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture
+def d4_adjusted_env(d4_adjusted_template, tmp_path):
+    env = open_env(d4_adjusted_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+@pytest.fixture
+def d4_closed_env(d4_closed_template, tmp_path):
+    env = open_env(d4_closed_template, tmp_path)
+    yield env
+    close_env(env)

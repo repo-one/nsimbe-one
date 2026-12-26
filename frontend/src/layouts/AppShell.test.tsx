@@ -82,7 +82,7 @@ describe('entity selector', () => {
 })
 
 describe('navigation', () => {
-  it('lists all 14 destinations; Finance Home, General Ledger, Accounts Payable, Accounts Receivable, Procurement and Administration are links', async () => {
+  it('lists all 14 destinations; Finance Home, General Ledger, Accounts Payable, Accounts Receivable, Banking and Reconciliation, Procurement and Administration are links', async () => {
     mockApi(shellRoutes())
     renderApp('/?entity=MCUK')
 
@@ -92,7 +92,6 @@ describe('navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Administration' })).toBeInTheDocument()
 
     const disabled = [
-      'Banking and Reconciliation',
       'FX and Treasury',
       'Project Finance',
       'Payroll',
@@ -108,8 +107,8 @@ describe('navigation', () => {
       expect(item).toHaveTextContent('Not built yet')
       expect(item).not.toHaveAttribute('tabindex')
     }
-    expect(within(nav).getAllByText('Not built yet')).toHaveLength(8)
-    expect(within(nav).getAllByRole('link')).toHaveLength(6)
+    expect(within(nav).getAllByText('Not built yet')).toHaveLength(7)
+    expect(within(nav).getAllByRole('link')).toHaveLength(7)
   })
 
   it('has a skip link, one main landmark and one h1', async () => {
@@ -137,7 +136,7 @@ describe('mobile navigation drawer', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     const close = within(dialog).getByRole('button', { name: 'Close menu' })
     expect(close).toHaveFocus()
-    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(8)
+    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(7)
 
     // Shift+Tab from the first control wraps to the last (Sign out); Tab wraps back.
     await user.tab({ shift: true })

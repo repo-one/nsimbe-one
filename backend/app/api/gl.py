@@ -7,11 +7,11 @@ from sqlalchemy.orm import Session
 from app.api.errors import FORBIDDEN, NOT_FOUND, UNAUTHENTICATED
 from app.database.session import get_db
 from app.permissions.access import AccessContext
-from app.permissions.dependencies import require_permission
+from app.permissions.dependencies import current_access, require_permission
 from app.schemas import gl as schemas
 from app.schemas.common import ErrorResponse
 from app.services import gl as service
-from app.services.errors import ApiError
+from app.services.errors import ApiError, forbidden
 from app.services.settings import get_demo_date
 
 router = APIRouter()
@@ -34,9 +34,27 @@ OptionalDate = Annotated[date | None, Query(ge=schemas.MIN_DATE, le=schemas.MAX_
 ACCOUNTS_READ = Depends(require_permission(service.READ_ACCOUNTS))
 PROJECTS_READ = Depends(require_permission(service.READ_PROJECTS))
 JOURNALS_READ = Depends(require_permission(service.READ_JOURNALS))
-JOURNALS_PREPARE = Depends(require_permission(service.PREPARE))
-JOURNALS_APPROVE = Depends(require_permission(service.APPROVE))
-JOURNALS_POST = Depends(require_permission(service.POST))
+
+
+def _require_any_permission(*codes: str):
+    """401 without a session, 403 unless the caller holds one of `codes` somewhere.
+
+    Manual and opening-balance journals need different permission codes; which one applies depends
+    on the journal's source, so the exact per-company check happens in the service.
+    """
+
+    def dependency(access: AccessContext = Depends(current_access)) -> AccessContext:
+        if not access.permissions.intersection(codes):
+            raise forbidden()
+        return access
+
+    return dependency
+
+
+JOURNALS_PREPARE = Depends(_require_any_permission(service.PREPARE, service.OB_PREPARE))
+JOURNALS_APPROVE = Depends(_require_any_permission(service.APPROVE, service.OB_APPROVE))
+JOURNALS_POST = Depends(_require_any_permission(service.POST, service.OB_APPROVE))
+JOURNALS_REVERSE = Depends(require_permission(service.PREPARE))
 LEDGER_READ = Depends(require_permission(service.READ_LEDGER))
 
 
@@ -116,7 +134,8 @@ def get_journal(
     tags=["journals"],
     summary="Create a draft journal",
     description=(
-        "Needs `gl.journals.prepare` in the journal's company. Structural errors save nothing."
+        "Needs `gl.journals.prepare` in the journal's company (an `opening_balance` journal "
+        "needs `gl.opening_balances.prepare` instead). Structural errors save nothing."
     ),
     responses={**_PROTECTED, **NOT_FOUND, **_REJECTED},
 )
@@ -170,7 +189,8 @@ def submit_journal(
     tags=["journals"],
     summary="Approve a journal",
     description=(
-        "Needs `gl.journals.approve` in the company; the approver must differ from the preparer "
+        "Needs `gl.journals.approve` in the company (`gl.opening_balances.approve` for an "
+        "opening-balance journal); the approver must differ from the preparer "
         "(403 `segregation_of_duties`). The journal is re-validated; a failure rejects it."
     ),
     responses={**_PROTECTED, **NOT_FOUND, **_CONFLICT, **_REJECTED},
@@ -227,7 +247,9 @@ def post_journal(
     summary="Reverse a posted journal",
     description=(
         "Creates the reversal journal (sides swapped) in `pending_approval`. 409 "
-        "`already_reversed` or `cannot_reverse_reversal`; invalid -> 422, nothing saved."
+        "`already_reversed`, `cannot_reverse_reversal` or `subledger_journal` (sub-ledger, "
+        "opening-balance and bank journals are corrected through their own process); invalid -> "
+        "422, nothing saved."
     ),
     responses={**_PROTECTED, **NOT_FOUND, **_CONFLICT, **_REJECTED},
 )
@@ -235,7 +257,7 @@ def reverse_journal(
     journal_id: JournalId,
     body: schemas.ReverseInput,
     db: Session = Depends(get_db),
-    access: AccessContext = JOURNALS_PREPARE,
+    access: AccessContext = JOURNALS_REVERSE,
 ) -> schemas.Journal:
     return service.reverse_journal(db, access, journal_id, body.gl_date, body.reason)
 

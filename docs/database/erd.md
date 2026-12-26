@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1, Day 2 and Day 3)
+# Entity relationship diagram (Day 1, Day 2, Day 3 and Day 4)
 
-Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger` and `0003_day3_ap_ar_contractors`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors` and `0004_day4_banking_reconciliation`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -501,6 +501,235 @@ Notes on the Day 3 relationships:
 - **Triggers are not drawn.** The 78 Day 3 triggers (4 ledger hardening, 74 document integrity) are in `data-dictionary.md`.
 - **Not built:** `debtor_ageing`, `customer_statements`, `timesheet_approvals`, `purchase_approvals`, `requisitions`, `supplier_contacts`, `customer_contacts`, `contractor_contracts`, `customer_credit_notes` (computed on request, kept in `audit_logs`, or no consumer yet).
 
+## Day 4 entities (revision 0004)
+
+12 new tables and 58 foreign keys from them (the count is checked against `PRAGMA foreign_key_list` by the script that generated these diagrams). Cardinality notation is as above; `||--o|` marks a NOT NULL foreign key that is also UNIQUE (at most one child per parent) and `|o--o|` a nullable one. A foreign key that is unique only among active rows (a partial unique index, as on `reconciliation_match_items`) is drawn as an ordinary one-to-many line and described in the notes. Tables that belong to another diagram, to Day 1 to Day 3, appear as stubs showing only their primary key.
+
+### Diagram 4: bank accounts, mappings, statements and statement rows
+
+```mermaid
+erDiagram
+    bank_accounts {
+        INTEGER id PK
+        INTEGER company_id FK
+        CHAR currency_code FK
+        INTEGER gl_account_id FK
+    }
+    reconciliation_rules {
+        INTEGER id PK
+        INTEGER bank_account_id FK
+        INTEGER fee_account_id FK
+        INTEGER suspense_account_id FK
+    }
+    statement_import_mappings {
+        INTEGER id PK
+        INTEGER bank_account_id FK
+    }
+    bank_statements {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER bank_account_id FK
+        INTEGER mapping_id FK
+        INTEGER imported_by_user_id FK
+    }
+    bank_transactions {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER bank_account_id FK
+        INTEGER statement_id FK
+        CHAR currency_code FK
+        INTEGER duplicate_of_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ bank_accounts : "company_id (NOT NULL)"
+    currencies ||--o{ bank_accounts : "currency_code (NOT NULL)"
+    chart_of_accounts ||--o{ bank_accounts : "gl_account_id (NOT NULL)"
+    bank_accounts ||--o| reconciliation_rules : "bank_account_id (NOT NULL, UNIQUE)"
+    chart_of_accounts ||--o{ reconciliation_rules : "fee_account_id (NOT NULL)"
+    chart_of_accounts ||--o{ reconciliation_rules : "suspense_account_id (NOT NULL)"
+    bank_accounts ||--o{ statement_import_mappings : "bank_account_id (NOT NULL)"
+    companies ||--o{ bank_statements : "company_id (NOT NULL)"
+    bank_accounts ||--o{ bank_statements : "bank_account_id (NOT NULL)"
+    statement_import_mappings |o--o{ bank_statements : "mapping_id (nullable)"
+    users ||--o{ bank_statements : "imported_by_user_id (NOT NULL)"
+    companies ||--o{ bank_transactions : "company_id (NOT NULL)"
+    bank_accounts ||--o{ bank_transactions : "bank_account_id (NOT NULL)"
+    bank_statements ||--o{ bank_transactions : "statement_id (NOT NULL)"
+    currencies ||--o{ bank_transactions : "currency_code (NOT NULL)"
+    bank_transactions |o--o{ bank_transactions : "duplicate_of_id (nullable)"
+```
+
+Tables drawn only as stubs (PK only) because they belong to another diagram or day: chart_of_accounts, companies, currencies, users.
+
+### Diagram 5: reconciliation, matching, adjustments, suspense and balance sheet reconciliations
+
+```mermaid
+erDiagram
+    reconciliation_sessions {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER bank_account_id FK
+        INTEGER statement_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER signed_off_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    reconciliation_matches {
+        INTEGER id PK
+        INTEGER session_id FK
+        INTEGER created_by_user_id FK
+        INTEGER reversed_by_user_id FK
+    }
+    reconciliation_match_items {
+        INTEGER id PK
+        INTEGER match_id FK
+        INTEGER bank_transaction_id FK
+        INTEGER ledger_entry_id FK
+    }
+    reconciliation_adjustments {
+        INTEGER id PK
+        INTEGER session_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    reconciliation_exceptions {
+        INTEGER id PK
+        INTEGER session_id FK
+        INTEGER bank_transaction_id FK
+        INTEGER ledger_entry_id FK
+        INTEGER adjustment_id FK
+        INTEGER match_id FK
+        INTEGER created_by_user_id FK
+        INTEGER resolved_by_user_id FK
+    }
+    suspense_items {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER bank_account_id FK
+        INTEGER bank_transaction_id FK
+        INTEGER session_id FK
+        CHAR currency_code FK
+        INTEGER journal_id FK
+        INTEGER clearing_account_id FK
+        INTEGER clearance_prepared_by_user_id FK
+        INTEGER clearance_approved_by_user_id FK
+        INTEGER clearing_journal_id FK
+    }
+    balance_sheet_reconciliations {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER account_id FK
+        INTEGER period_id FK
+        CHAR currency_code FK
+        INTEGER prepared_by_user_id FK
+        INTEGER reviewed_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    bank_statements {
+        INTEGER id PK
+    }
+    bank_transactions {
+        INTEGER id PK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    ledger_entries {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ reconciliation_sessions : "company_id (NOT NULL)"
+    bank_accounts ||--o{ reconciliation_sessions : "bank_account_id (NOT NULL)"
+    bank_statements ||--o| reconciliation_sessions : "statement_id (NOT NULL, UNIQUE)"
+    users ||--o{ reconciliation_sessions : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ reconciliation_sessions : "submitted_by_user_id (nullable)"
+    users |o--o{ reconciliation_sessions : "signed_off_by_user_id (nullable)"
+    users |o--o{ reconciliation_sessions : "rejected_by_user_id (nullable)"
+    reconciliation_sessions ||--o{ reconciliation_matches : "session_id (NOT NULL)"
+    users ||--o{ reconciliation_matches : "created_by_user_id (NOT NULL)"
+    users |o--o{ reconciliation_matches : "reversed_by_user_id (nullable)"
+    reconciliation_matches ||--o{ reconciliation_match_items : "match_id (NOT NULL)"
+    bank_transactions |o--o{ reconciliation_match_items : "bank_transaction_id (nullable)"
+    ledger_entries |o--o{ reconciliation_match_items : "ledger_entry_id (nullable)"
+    reconciliation_sessions ||--o{ reconciliation_adjustments : "session_id (NOT NULL)"
+    users ||--o{ reconciliation_adjustments : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ reconciliation_adjustments : "approved_by_user_id (nullable)"
+    users |o--o{ reconciliation_adjustments : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| reconciliation_adjustments : "journal_id (nullable, UNIQUE)"
+    reconciliation_sessions ||--o{ reconciliation_exceptions : "session_id (NOT NULL)"
+    bank_transactions |o--o{ reconciliation_exceptions : "bank_transaction_id (nullable)"
+    ledger_entries |o--o{ reconciliation_exceptions : "ledger_entry_id (nullable)"
+    reconciliation_adjustments |o--o{ reconciliation_exceptions : "adjustment_id (nullable)"
+    reconciliation_matches |o--o{ reconciliation_exceptions : "match_id (nullable)"
+    users ||--o{ reconciliation_exceptions : "created_by_user_id (NOT NULL)"
+    users |o--o{ reconciliation_exceptions : "resolved_by_user_id (nullable)"
+    companies ||--o{ suspense_items : "company_id (NOT NULL)"
+    bank_accounts ||--o{ suspense_items : "bank_account_id (NOT NULL)"
+    bank_transactions ||--o| suspense_items : "bank_transaction_id (NOT NULL, UNIQUE)"
+    reconciliation_sessions ||--o{ suspense_items : "session_id (NOT NULL)"
+    currencies ||--o{ suspense_items : "currency_code (NOT NULL)"
+    journal_headers ||--o{ suspense_items : "journal_id (NOT NULL)"
+    chart_of_accounts |o--o{ suspense_items : "clearing_account_id (nullable)"
+    users |o--o{ suspense_items : "clearance_prepared_by_user_id (nullable)"
+    users |o--o{ suspense_items : "clearance_approved_by_user_id (nullable)"
+    journal_headers |o--o| suspense_items : "clearing_journal_id (nullable, UNIQUE)"
+    companies ||--o{ balance_sheet_reconciliations : "company_id (NOT NULL)"
+    chart_of_accounts ||--o{ balance_sheet_reconciliations : "account_id (NOT NULL)"
+    financial_periods ||--o{ balance_sheet_reconciliations : "period_id (NOT NULL)"
+    currencies ||--o{ balance_sheet_reconciliations : "currency_code (NOT NULL)"
+    users ||--o{ balance_sheet_reconciliations : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ balance_sheet_reconciliations : "reviewed_by_user_id (nullable)"
+    users |o--o{ balance_sheet_reconciliations : "rejected_by_user_id (nullable)"
+```
+
+Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, bank_statements, bank_transactions, chart_of_accounts, companies, currencies, financial_periods, journal_headers, ledger_entries, users.
+
+Notes on the Day 4 relationships:
+
+- **A reconciliation is one per statement.** `reconciliation_sessions.statement_id` is UNIQUE, so a statement has at most one session; the session's bank account is the statement's (an engine rule, not a foreign key chain).
+- **The ledger side is never stored.** There is no table of ledger balances or ledger lines for a reconciliation. A session reads `ledger_entries` of the bank account's GL account (`bank_accounts.gl_account_id`) when it is asked for its figures; `reconciliation_match_items.ledger_entry_id` and `reconciliation_exceptions.ledger_entry_id` point at the immutable entry, and nothing is written to the entry when it is matched. Once the session is closed its figures come from the snapshot columns on `reconciliation_sessions`.
+- **A match is a header with items.** `reconciliation_matches` holds the rule, reason and who; `reconciliation_match_items` holds one row per statement row or ledger entry, each naming exactly one of the two (CHECK). Partial unique indexes `uq_reconciliation_match_items_ledger_entry_id_active` and `uq_reconciliation_match_items_bank_transaction_id_active` (WHERE `is_active = 1`) let an entry or a row sit in at most one active match while keeping reversed matches for audit.
+- **Exceptions point at what resolved them.** `reconciliation_exceptions.match_id` (nullable) names the match that resolved a proposal; `adjustment_id` (nullable) names the adjustment that is to resolve, or has resolved, a bank fee or an unmatched bank row. An exception names a statement row, a ledger entry, or both (a proposed pair).
+- **Adjustments, suspense and the journals.** `reconciliation_adjustments.journal_id` (UNIQUE, nullable) is the posted `bank_charges` or `bank_suspense` journal. `suspense_items.journal_id` is that suspense journal (not UNIQUE: one journal can open several items), and `suspense_items.clearing_journal_id` (UNIQUE, nullable) is the `suspense_clearance` journal. The journals point back by value: `journal_headers.source` and `source_reference` (`{session number}/ADJ-{id}`, or `SUSP-{bank transaction ID}`), and each journal line and ledger entry carries `bank_ref`, the bank transaction ID, which is a plain column and not a foreign key.
+- **Duplicates.** `bank_transactions.duplicate_of_id` is a self-reference (the earlier non-duplicate row, possibly from an earlier statement). `bank_transactions` carries `company_id` and `bank_account_id` as well as `statement_id` (copies of the statement's, so a bank transaction ID can be unique per account).
+- **Balance sheet reconciliations are standalone.** `balance_sheet_reconciliations` has no foreign key to the session or the sub-ledgers it draws on; its support figure is copied into the row at preparation.
+- **Users.** The three user columns on `reconciliation_sessions` (preparer, submitter, signer) plus the rejecter, and the preparer, approver and rejecter columns elsewhere, are shown as separate lines to `users`; CHECKs (listed in `data-dictionary.md`) keep approver and preparer apart.
+- **Triggers are not drawn.** The 18 Day 4 banking triggers are in `data-dictionary.md`.
+- **Not built:** a table of bank statement lines per ledger entry, rate and revaluation tables for foreign-currency bank accounts (Day 5), a rules-edit history, and any link from the AP or AR documents to a bank account (they still post to 1010).
+
 ## Seed dependency order
 
 Derived from the FKs. A table must be loaded after every table it references.
@@ -533,5 +762,16 @@ Day 3 additions (migration 0003). The seed (version `day03.1`) inserts `exchange
 20. `payment_batch_lines`
 
 `seed --reset` deletes in reverse of this order; the Day 3 tables are emptied before the Day 2 tables because `journal_id` points at `journal_headers`.
+
+Day 4 additions (migration 0004). The seed (version `day04.1`) inserts `bank_accounts`, `reconciliation_rules` and `statement_import_mappings` only (and, outside this list, the 9 Day 4 permissions and 7 bank GL accounts); everything else is written at runtime. Load order derived from the foreign keys (tables in the same row do not depend on each other; each also needs the Day 1 to Day 3 tables it names, `companies`, `currencies`, `chart_of_accounts`, `users`, `financial_periods`, `journal_headers` and `ledger_entries`):
+
+21. `balance_sheet_reconciliations`, `bank_accounts`
+22. `reconciliation_rules`, `statement_import_mappings`
+23. `bank_statements`
+24. `bank_transactions`, `reconciliation_sessions`
+25. `reconciliation_adjustments`, `reconciliation_matches`, `suspense_items`
+26. `reconciliation_exceptions`, `reconciliation_match_items`
+
+`seed --reset` deletes in reverse: the Day 4 tables are emptied before the Day 3 and Day 2 tables because they point at `journal_headers` and `ledger_entries`.
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

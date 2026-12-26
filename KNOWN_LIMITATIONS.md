@@ -1,19 +1,19 @@
 # Known limitations
 
-Updated: Day 3 (2026-11-17). Each entry says what is missing, why, and when it is expected.
+Updated: Day 4 (2026-11-18). Each entry says what is missing, why, and when it is expected.
 
 ## Simulated / synthetic
 - All company, user and organisation data is synthetic. Registration numbers carry a `SYN-` prefix; email addresses use the reserved `.example` domain. No real person or company is represented.
 
 ## Incomplete features
-- Built: Finance Home, Administration (read-only), General Ledger (Day 2) and, from Day 3, Accounts Payable, Procurement, Accounts Receivable and an Approvals page. The other 8 destinations are shown disabled as "Not built yet".
+- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3) and Banking and Reconciliation (Day 4). The other 7 destinations are shown disabled as "Not built yet".
 - No create/edit screens for users, roles, departments or periods on Day 1 (records come from the seed).
 - `subsidiaries` table not built; group facts are `system_settings` rows until consolidation work needs a table.
 - Exchange rates (Day 3): only the 8 synthetic EURGBP rates of the bar (CONVENTIONS §4), exact date only; any other currency pair or date is refused (`rate_not_found`). No rate maintenance screen (Day 5). Manual journals stay functional-currency only (`foreign_currency_not_supported`); sub-ledger documents may be in a foreign currency and apply the §6 rounding-residue rule.
 - General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are a minimal reference list (12) for the journal project dimension; budgets, contracts and costs are Day 6. From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is a Day 9 control), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
 - Trial balance and ledger are cumulative from the first ledger entry; income and expense are not yet rolled into retained earnings at year end (Day 9). No cached balances or reporting snapshots (Day 8). No pagination on journal, ledger or account lists.
 - Drafts cannot be deleted; a rejected journal is final (start a new one). No "copy journal" action.
-- AP and AR post through the ledger engine from Day 3; bank and payroll postings arrive on Days 4 and 7.
+- AP and AR post through the ledger engine from Day 3, bank adjustments and suspense clearances from Day 4; payroll postings arrive on Day 7.
 - Day 2 database hardening B2-P1-1..5 closed on Day 3 (P0). Remaining raw-SQL gaps: a ledger entry is tied to its line by account, side and functional amount but not by currency, transaction amount or dimensions; the database does not itself check that a journal balances before `posted`; documents and payment batches have no status-transition triggers (the engines own the transitions) (backlog B3-P0-1/2, B3-P1-1).
 - Financial periods: the financial year runs 1 October to 30 September (bar CONVENTIONS s.2). FY2025/26 is seeded `closed` (the 30 Sep 2026 year-end close is taken as done, not performed by the app) and Oct-Nov 2026 `open`; the period-close workflow arrives on Day 9.
 - `GET /health` on an existing but unmigrated database file returns 500 rather than a structured response (backlog B-P3-7).
@@ -29,7 +29,7 @@ Updated: Day 3 (2026-11-17). Each entry says what is missing, why, and when it i
   variance. No requisitions or multi-level approval.
 - **Settlement.** Foreign-currency documents are paid or received in full only; partial settlement is for
   functional-currency documents. No cash on account: a receipt must be allocated in full (unidentified receipts
-  are Day 4's suspense flow). Payments and receipts use GL account 1010 only (bank accounts arrive on Day 4).
+  are Day 4's suspense flow). Payments and receipts use GL account 1010 only (bank accounts exist from Day 4; choosing one in AP/AR is Day 5).
   A fully credited invoice is closed as `credited`; any FX difference between it and its credit note stays in
   2100 until Day 5.
 - **FX.** Carrying amount = the posted functional amount (no revaluation until Day 5). Realised FX on settlement
@@ -44,6 +44,35 @@ Updated: Day 3 (2026-11-17). Each entry says what is missing, why, and when it i
 - **UI.** Lists sort within the loaded page (the API has no sort parameter); pickers load at most 200 records;
   one 640 kB JavaScript bundle. Customer search also matches customer ids (B3-P5-1). Further items:
   `docs/stage-reports/day-03-backlog.md`.
+
+## Banking and reconciliation (Day 4)
+- **No bank feeds.** Statements arrive only as CSV files imported through a saved column mapping; no bank API,
+  no MT940/CAMT.053/BAI2 parsing, no automatic daily import. Bank names and account numbers are synthetic
+  (`SYN-****NNNN`, "(demo)").
+- **Matching rules** R0-R5 are fixed in code (scenario D order); their parameters (date tolerance, fee keywords,
+  fee and suspense accounts) are seeded per bank account and shown read-only — no rule-editing screen. Matching is
+  one-to-one automatically; one-to-many and many-to-many only by manual match with a reason.
+- **Foreign-currency bank accounts** reconcile in their own currency, but fee and suspense adjustments on them are
+  refused until Day 5 (FX); an entry in another currency or a revaluation line on a bank GL account is raised as
+  `currency_mismatch` and blocks sign-off.
+- **Opening balances** are entered through the API only (no screen); one take-on journal per company, not
+  reversible. Opening open items are not loaded into the AR/AP sub-ledgers, so scenario H's opening debtors and
+  creditors (Harbour, Kestrel, Northgate, Apex) and their October settlements L1/L2/L3/L8/L9 are manual journals on
+  1100/2100, not sub-ledger documents.
+- **Payroll stand-in.** Scenario D's L5 (net pay PAYROLL-UK-2026-10, scenario G G-J2) is posted by the Day 4 bar
+  journeys as a manual journal with G-J2's exact lines, until payroll exists (Day 7). Day 7 must adopt it (post
+  G-J1, not G-J2 again) in the shared e2e database.
+- **AP/AR bank choice.** Supplier payments and customer receipts still post to GL 1010 only; choosing another of
+  the 15 bank accounts is Day 5 (treasury).
+- **Displayed reference.** A receipt's cash-book line shows its receipt number (e.g. RCT-UK-0001); matching also
+  uses the invoice numbers on the same journal.
+- **Suspense clearing** works (preparer and approver) but the bar's clearance H-J5 is Day 9's; reopening a signed-off
+  reconciliation is not supported (sign-off is final; corrections go in the next period).
+- **Audit log.** `audit_logs` has no immutability trigger (Day 1 design); the seed removes the audit rows of its own
+  setup calls to stay deterministic (backlog B4-P3-3). Audit-log protection is a Day 9 control.
+- **CSV hardening.** Unquoted extra columns, non-ASCII digits and control characters are not refused at parse time
+  (the balance check still refuses an inconsistent file) — backlog B4-P1-1..3.
+- Further non-blocking items: `docs/stage-reports/day-04-backlog.md`.
 
 ## Security limitations
 - Local username/password only; no SSO, MFA, password reset or account lockout. No login rate limiting.

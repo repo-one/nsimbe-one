@@ -465,7 +465,7 @@ def test_a_gl_date_outside_every_period_is_422_period_not_found(world):
     _assert_nothing_saved(world)
 
 
-@pytest.mark.parametrize("source", ["manual", "bank_import", "", None])
+@pytest.mark.parametrize("source", ["manual", "opening_balance", "bank_import", "", None])
 def test_only_the_sub_ledger_sources_are_accepted(world, source):
     with pytest.raises(JournalError) as caught:
         _post(world, source)
@@ -477,6 +477,9 @@ def test_only_the_sub_ledger_sources_are_accepted(world, source):
         "ap_payment",
         "ar_invoice",
         "ar_receipt",
+        "bank_charges",
+        "bank_suspense",
+        "suspense_clearance",
     }
 
 
