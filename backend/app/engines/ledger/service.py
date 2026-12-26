@@ -37,11 +37,14 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
-from app.engines.ledger.money import format_rate
+from app.engines.errors import DocumentError
+from app.engines.fx_rates import rate_for
+from app.engines.ledger.money import convert_half_up, format_rate
 from app.engines.ledger.validation import (
     AccountInfo,
     JournalLineInput,
     PeriodInfo,
+    Reason,
     ValidationResult,
     validate_journal,
 )
@@ -51,6 +54,7 @@ from app.models import (
     Company,
     Contractor,
     CostCentre,
+    Currency,
     Customer,
     FinancialPeriod,
     JournalHeader,
@@ -63,6 +67,11 @@ from app.models import (
 from app.models.ledger import COUNTERPARTY_TYPES, JOURNAL_TYPES
 
 SERIES = "MJ"
+OPENING = "opening_balance"
+# Sources that go through the draft -> submit -> approve -> post workflow of this module.
+WORKFLOW_SOURCES = ("manual", OPENING)
+SERIES_BY_SOURCE = {"manual": SERIES, OPENING: "OB"}
+OPENING_ACCOUNT_TYPES = ("asset", "liability", "equity")
 # Entity prefix used in journal numbers MJ-{prefix}-YYYY-MM-NNNN.
 ENTITY_PREFIXES = {"MCUK": "UK", "MIEG": "EU", "MPME": "ME"}
 MAX_AMOUNT_MINOR = 10**13
@@ -108,6 +117,9 @@ class LineInput:
     counterparty_type: str | None = None
     counterparty_code: str | None = None
     reference: str | None = None
+    # Opening-balance journals only: functional per 1 transaction unit (4 dp text). When None the
+    # `exchange_rates` rate of the GL date is looked up. Manual journals refuse it.
+    exchange_rate: str | None = None
 
 
 @dataclass
@@ -118,6 +130,7 @@ class JournalInput:
     description: str
     lines: list[LineInput] = field(default_factory=list)
     reference: str | None = None
+    source: str = "manual"  # "manual" or "opening_balance"
 
 
 # --- helpers ------------------------------------------------------------------------------
@@ -227,6 +240,110 @@ def _audit(
     )
 
 
+# --- opening-balance (take-on) rules ------------------------------------------------------
+
+_OPENING_CONFLICTS = frozenset({"opening_balance_exists", "opening_balance_ledger_not_empty"})
+
+
+def opening_balance_reasons(
+    session: Session,
+    *,
+    company_id: int,
+    gl_date: date,
+    period: FinancialPeriod | None,
+    accounts: dict[int, ChartOfAccount],
+    own_journal_id: int | None = None,
+) -> list[Reason]:
+    """Every opening-balance rule that the journal breaks (Day 4 plan, "Opening-balance journal").
+
+    (1) the GL date is the last day of a closed period and no later period is closed (the
+    closed-period rule is waived for this source and this period only); (2) the company has no
+    posted ledger entry on or before the date; (3) no other live opening-balance journal exists;
+    (4) asset, liability and equity accounts only (`accounts`: line number -> account).
+    """
+    reasons: list[Reason] = []
+    if period is not None:
+        later_closed = session.scalars(
+            select(FinancialPeriod.id).where(
+                FinancialPeriod.company_id == company_id,
+                FinancialPeriod.start_date > period.end_date,
+                FinancialPeriod.status == "closed",
+            )
+        ).first()
+        if period.status != "closed" or period.end_date != gl_date:
+            reasons.append(
+                Reason(
+                    "opening_balance_date_invalid",
+                    f"The opening-balance GL date must be the last day of a closed period; "
+                    f"{gl_date} is not (period {period.name} is {period.status}, "
+                    f"ending {period.end_date}).",
+                )
+            )
+        elif later_closed is not None:
+            reasons.append(
+                Reason(
+                    "opening_balance_date_invalid",
+                    f"Period {period.name} is followed by a closed period; the opening balances "
+                    "must be dated at the end of the last closed period.",
+                )
+            )
+    posted_entry = session.scalars(
+        select(LedgerEntry.id)
+        .where(LedgerEntry.company_id == company_id, LedgerEntry.gl_date <= gl_date)
+        .limit(1)
+    ).first()
+    if posted_entry is not None:
+        reasons.append(
+            Reason(
+                "opening_balance_ledger_not_empty",
+                f"The company already has posted ledger entries on or before {gl_date}; "
+                "opening balances can only be taken on before any posting.",
+            )
+        )
+    other_live = select(JournalHeader.journal_number, JournalHeader.id).where(
+        JournalHeader.company_id == company_id,
+        JournalHeader.source == OPENING,
+        JournalHeader.status != REJECTED,
+    )
+    if own_journal_id is not None:
+        other_live = other_live.where(JournalHeader.id != own_journal_id)
+    if session.execute(other_live.limit(1)).first() is not None:
+        reasons.append(
+            Reason(
+                "opening_balance_exists",
+                "The company already has a live opening-balance journal; only one is allowed.",
+            )
+        )
+    reasons.extend(opening_balance_account_reasons(accounts))
+    return reasons
+
+
+def opening_balance_account_reasons(accounts: dict[int, ChartOfAccount]) -> list[Reason]:
+    """Rule (4): asset, liability and equity accounts only (line number -> account)."""
+    return [
+        Reason(
+            "opening_balance_account_type",
+            f"Line {number}: account {account.code} is {account.account_type}; opening "
+            "balances take asset, liability and equity accounts only.",
+            number,
+        )
+        for number, account in accounts.items()
+        if account.account_type not in OPENING_ACCOUNT_TYPES
+    ]
+
+
+def _opening_error(reasons: list[Reason]) -> JournalError:
+    """The first broken rule as a refusal (409 for state conflicts, 422 otherwise)."""
+    first = reasons[0]
+    status = 409 if first.code in _OPENING_CONFLICTS else 422
+    return JournalError(
+        first.code,
+        first.message,
+        status,
+        {"reasons": [reason.as_dict() for reason in reasons]},
+    )
+
+
 def _next_number(session: Session, company: Company, gl_date: date, series: str = SERIES) -> str:
     """Gapless {MJ|AP|AR}-{UK|EU|ME}-YYYY-MM-NNNN per company, series and GL calendar month."""
     prefix = ENTITY_PREFIXES.get(company.code)
@@ -276,6 +393,8 @@ def _run_validation(
     gl_date: date,
     period: FinancialPeriod | None,
     lines: list[JournalLine],
+    source: str = "manual",
+    journal_id: int | None = None,
 ) -> ValidationResult:
     account_rows = {
         account.id: account
@@ -313,16 +432,41 @@ def _run_validation(
         )
         for line in lines
     ]
-    return validate_journal(
+    opening = source == OPENING
+    # An opening-balance journal is dated in a CLOSED period: the generic period rule is waived for
+    # it and `opening_balance_reasons` decides whether the period qualifies.
+    period_info = None
+    if period is not None:
+        period_info = PeriodInfo(period.name, "open" if opening else period.status)
+    result = validate_journal(
         company_id=company.id,
         functional_currency=company.functional_currency_code,
         gl_date=gl_date,
-        period=PeriodInfo(period.name, period.status) if period else None,
+        period=period_info,
         lines=inputs,
         accounts={
             account.code: AccountInfo(account.code, account.is_active, account.control_type)
             for account in account_rows.values()
         },
+    )
+    if not opening:
+        return result
+    extra = opening_balance_reasons(
+        session,
+        company_id=company.id,
+        gl_date=gl_date,
+        period=period,
+        accounts={line.line_number: account_rows[line.account_id] for line in lines},
+        own_journal_id=journal_id,
+    )
+    if not extra:
+        return result
+    return ValidationResult(
+        ok=False,
+        reasons=(*result.reasons, *extra),
+        total_debit_minor=result.total_debit_minor,
+        total_credit_minor=result.total_credit_minor,
+        imbalance_minor=result.imbalance_minor,
     )
 
 
@@ -423,11 +567,75 @@ def _lookup_references(session: Session, company: Company, line, number: int):
     return account, project, cost_centre
 
 
-def _resolve_input(session: Session, data: JournalInput):
+def _line_currency_and_rate(
+    session: Session, company: Company, data: JournalInput, line: LineInput, number: int
+) -> tuple[str, str, int]:
+    """(currency, rate text, functional amount) of one input line.
+
+    Manual journals are in the functional currency at rate 1.0000 (Day 2). Opening-balance lines
+    may be in a foreign currency: the rate is always the `exchange_rates` rate of the GL date
+    (422 `rate_not_found` when there is none); a rate supplied by the client must equal it (422
+    `exchange_rate_mismatch`). The functional amount is HALF_UP(transaction x rate).
+    """
+    label = f"Line {number}"
+    functional_currency = company.functional_currency_code
+    currency = line.currency_code or functional_currency
+    if data.source != OPENING:
+        if line.exchange_rate is not None:
+            raise _fail(
+                "exchange_rate_not_supported",
+                f"{label}: an exchange rate can only be given on an opening-balance journal.",
+                422,
+                line=number,
+            )
+        if currency != functional_currency:
+            raise _fail(
+                "foreign_currency_not_supported",
+                f"{label}: manual journals are in {functional_currency} only on Day 2.",
+                422,
+                line=number,
+            )
+        return currency, UNIT_RATE, line.amount_minor
+    if session.get(Currency, currency) is None:
+        raise _fail(
+            "unknown_currency", f"{label}: currency {currency!r} does not exist.", 422, line=number
+        )
+    try:
+        rate = rate_for(session, currency, functional_currency, data.gl_date)
+        if line.exchange_rate is not None and format_rate(line.exchange_rate) != format_rate(rate):
+            raise _fail(
+                "exchange_rate_mismatch",
+                f"{label}: exchange rate {line.exchange_rate} differs from the "
+                f"{currency}/{functional_currency} rate of {data.gl_date} ({rate}).",
+                422,
+                line=number,
+                rate=rate,
+            )
+    except DocumentError as error:  # rate_not_found: 422, nothing saved
+        raise JournalError(
+            error.code,
+            f"{label}: {error.message}",
+            error.http_status,
+            {**error.extra, "line": number},
+        ) from error
+    except (TypeError, ValueError) as error:
+        raise _fail(
+            "invalid_rate", f"{label}: exchange rate is not valid: {error}.", 422, line=number
+        ) from error
+    return currency, rate, convert_half_up(line.amount_minor, rate)
+
+
+def _resolve_input(session: Session, data: JournalInput, own_journal_id: int | None = None):
     """Check the input and resolve codes to rows. Raises JournalError (nothing saved)."""
     company = session.get(Company, data.company_id)
     if company is None:
         raise _fail("not_found", "Company not found.", 404)
+    if data.source not in WORKFLOW_SOURCES:
+        raise _fail(
+            "invalid_source",
+            f"Source {data.source!r} cannot be entered here; use manual or opening_balance.",
+            422,
+        )
     if data.journal_type not in JOURNAL_TYPES or data.journal_type == "reversal":
         raise _fail(
             "invalid_journal_type", f"Journal type {data.journal_type!r} is not allowed.", 422
@@ -443,6 +651,19 @@ def _resolve_input(session: Session, data: JournalInput):
         raise _fail(
             "period_not_found", f"No financial period exists for GL date {data.gl_date}.", 422
         )
+
+    if data.source == OPENING:
+        # Date, empty-ledger and one-live rules first: they do not depend on any line.
+        broken = opening_balance_reasons(
+            session,
+            company_id=company.id,
+            gl_date=data.gl_date,
+            period=period,
+            accounts={},
+            own_journal_id=own_journal_id,
+        )
+        if broken:
+            raise _opening_error(broken)
 
     resolved = []
     for number, line in enumerate(data.lines, start=1):
@@ -460,15 +681,7 @@ def _resolve_input(session: Session, data: JournalInput):
                 422,
                 line=number,
             )
-        currency = line.currency_code or company.functional_currency_code
-        if currency != company.functional_currency_code:
-            raise _fail(
-                "foreign_currency_not_supported",
-                f"{label}: manual journals are in "
-                f"{company.functional_currency_code} only on Day 2.",
-                422,
-                line=number,
-            )
+        currency, rate, functional = _line_currency_and_rate(session, company, data, line, number)
         if line.counterparty_type not in (None, *COUNTERPARTY_TYPES):
             raise _fail(
                 "invalid_counterparty_type",
@@ -492,13 +705,17 @@ def _resolve_input(session: Session, data: JournalInput):
             session, company.id, number, line.counterparty_type, line.counterparty_code
         )
         account, project, cost_centre = _lookup_references(session, company, line, number)
-        resolved.append((number, line, account, project, cost_centre, currency))
+        resolved.append((number, line, account, project, cost_centre, currency, rate, functional))
+    if data.source == OPENING:
+        broken = opening_balance_account_reasons({item[0]: item[2] for item in resolved})
+        if broken:
+            raise _opening_error(broken)
     return company, period, resolved
 
 
 def _write_lines(session: Session, journal: JournalHeader, resolved) -> None:
     total_debit = total_credit = 0
-    for number, line, account, project, cost_centre, currency in resolved:
+    for number, line, account, project, cost_centre, currency, rate, functional in resolved:
         session.add(
             JournalLine(
                 journal_id=journal.id,
@@ -507,8 +724,8 @@ def _write_lines(session: Session, journal: JournalHeader, resolved) -> None:
                 side=line.side,
                 currency_code=currency,
                 transaction_amount_minor=line.amount_minor,
-                exchange_rate=UNIT_RATE,
-                functional_amount_minor=line.amount_minor,
+                exchange_rate=rate,
+                functional_amount_minor=functional,
                 description=line.description,
                 project_id=project.id if project else None,
                 cost_centre_id=cost_centre.id if cost_centre else None,
@@ -518,9 +735,9 @@ def _write_lines(session: Session, journal: JournalHeader, resolved) -> None:
             )
         )
         if line.side == "Dr":
-            total_debit += line.amount_minor
+            total_debit += functional
         else:
-            total_credit += line.amount_minor
+            total_credit += functional
     journal.total_debit_minor = total_debit
     journal.total_credit_minor = total_credit
     session.flush()
@@ -534,7 +751,7 @@ def create_draft(session: Session, user_id: int, data: JournalInput) -> JournalH
     company, period, resolved = _resolve_input(session, data)
     journal = JournalHeader(
         company_id=company.id,
-        source="manual",
+        source=data.source,
         journal_type=data.journal_type,
         gl_date=data.gl_date,
         period_id=period.id,
@@ -563,7 +780,9 @@ def update_draft(
         raise _fail("forbidden", "Only the preparer can edit a draft.", 403)
     if data.company_id != journal.company_id:
         raise _fail("company_mismatch", "A journal cannot move to another company.", 422)
-    _, period, resolved = _resolve_input(session, data)
+    if data.source != journal.source:
+        raise _fail("source_mismatch", "A journal cannot change its source.", 422)
+    _, period, resolved = _resolve_input(session, data, journal.id)
     journal.journal_type = data.journal_type
     journal.gl_date = data.gl_date
     journal.period_id = period.id
@@ -596,8 +815,12 @@ def submit(session: Session, user_id: int, journal_id: int) -> JournalHeader:
         gl_date=journal.gl_date,
         period=_fresh_period(session, journal.period_id),
         lines=lines,
+        source=journal.source,
+        journal_id=journal.id,
     )
-    journal.journal_number = _next_number(session, company, journal.gl_date)
+    journal.journal_number = _next_number(
+        session, company, journal.gl_date, SERIES_BY_SOURCE[journal.source]
+    )
     journal.submitted_at = utc_now()
     if not result.ok:
         raise _reject_for_validation(session, user_id, journal, result)
@@ -624,6 +847,8 @@ def approve(session: Session, user_id: int, journal_id: int) -> JournalHeader:
         gl_date=journal.gl_date,
         period=_fresh_period(session, journal.period_id),
         lines=_lines(session, journal.id),
+        source=journal.source,
+        journal_id=journal.id,
     )
     if not result.ok:
         raise _reject_for_validation(session, user_id, journal, result)
@@ -683,7 +908,24 @@ def _post_approved(
             403,
         )
     period = _fresh_period(session, journal.period_id)
-    if period.status != "open":
+    lines = _lines(session, journal.id)
+    if journal.source == OPENING:
+        # Posted into a closed period (the rule is waived for this source and period only), but
+        # only while the opening-balance rules still hold at the moment of posting.
+        accounts = {
+            line.line_number: session.get(ChartOfAccount, line.account_id) for line in lines
+        }
+        broken = opening_balance_reasons(
+            session,
+            company_id=journal.company_id,
+            gl_date=journal.gl_date,
+            period=period,
+            accounts=accounts,
+            own_journal_id=journal.id,
+        )
+        if broken:
+            raise _opening_error(broken)
+    elif period.status != "open":
         raise _fail(
             "period_not_open",
             f"Period {period.name} is {period.status}; the journal cannot be posted.",
@@ -691,7 +933,7 @@ def _post_approved(
             period_status=period.status,
         )
     posted_at = utc_now()
-    for line in _lines(session, journal.id):
+    for line in lines:
         is_debit = line.side == "Dr"
         session.add(
             LedgerEntry(
@@ -711,6 +953,7 @@ def _post_approved(
                 counterparty_type=line.counterparty_type,
                 counterparty_code=line.counterparty_code,
                 reference=line.reference,
+                bank_ref=line.bank_ref,
                 posted_at=posted_at,
             )
         )
@@ -739,7 +982,8 @@ def create_reversal(
         raise _fail(
             "subledger_journal",
             f"Journal {original.journal_number} comes from {original.source} "
-            f"{original.source_reference}; correct it through that document, not by reversal.",
+            f"{original.source_reference or '(no source document)'}; correct it through that "
+            "document or process, not by reversal.",
             409,
             source=original.source,
             source_reference=original.source_reference,

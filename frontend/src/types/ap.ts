@@ -613,6 +613,14 @@ export type ApprovalType =
   | 'timesheet'
   | 'customer_invoice'
   | 'customer_receipt'
+  // Day 4 (see types/bank.ts): for `bank_adjustment` and `reconciliation_signoff` the item `id` is the
+  // reconciliation id and `number` its session number; `suspense_clearance` id = suspense item id; `opening_balance_journal`
+  // id = journal id; `bsr_review` id = the balance sheet reconciliation id and `period_id` is set.
+  | 'bank_adjustment'
+  | 'reconciliation_signoff'
+  | 'suspense_clearance'
+  | 'opening_balance_journal'
+  | 'bsr_review'
 
 export interface ApprovalItem {
   type: ApprovalType
@@ -621,8 +629,10 @@ export interface ApprovalItem {
   counterparty: string
   currency_code: string
   amount_minor: number
-  action: 'approve' | 'release'
+  action: 'approve' | 'release' | 'sign_off' | 'review'
   submitted_at: string | null
+  /** Day 4: the financial period of a `bsr_review` item. */
+  period_id?: number | null
 }
 
 export interface ApprovalQueue {

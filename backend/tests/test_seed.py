@@ -16,7 +16,7 @@ from app.database.session import create_db_engine
 from app.demo_data import SEED_TIMESTAMP, access, companies
 from app.demo_data import periods as period_data
 from app.demo_data import seed as seed_module
-from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
+from app.demo_data.gl_reference import BAR_CHART_OF_ACCOUNTS, CHART_OF_ACCOUNTS, PROJECTS
 from app.demo_data.seed import SeedRefused, run_seed
 from app.engines.ledger import service as ledger_service
 from app.engines.ledger.service import JournalInput, LineInput
@@ -44,15 +44,15 @@ EXPECTED_ROW_COUNTS = {
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 34,  # 6 Day 1 + 7 Day 2 + 21 Day 3
-    "role_permissions": 187,  # 62 Day 1 + 45 Day 2 + 80 Day 3 grants
+    "permissions": 43,  # 6 Day 1 + 7 Day 2 + 21 Day 3 + 9 Day 4
+    "role_permissions": 212,  # 62 Day 1 + 45 Day 2 + 80 Day 3 + 25 Day 4 grants
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
     "system_settings": 5,
     "user_sessions": 0,
     "audit_logs": 0,
-    "chart_of_accounts": 33,
+    "chart_of_accounts": 40,  # 33 bar accounts + 7 bank GL accounts (Day 4)
     "projects": 12,
     "journal_sequences": 0,
     "journal_headers": 0,
@@ -80,6 +80,20 @@ EXPECTED_ROW_COUNTS = {
     "receipt_allocations": 0,
     "timesheets": 0,
     "timesheet_lines": 0,
+    # Day 4 (seed day04.1): 15 bank accounts with their rules and standard mappings; no statements,
+    # bank transactions, sessions, matches, adjustments, exceptions, suspense items or BSRs
+    "bank_accounts": 15,
+    "reconciliation_rules": 15,
+    "statement_import_mappings": 15,
+    "bank_statements": 0,
+    "bank_transactions": 0,
+    "reconciliation_sessions": 0,
+    "reconciliation_matches": 0,
+    "reconciliation_match_items": 0,
+    "reconciliation_adjustments": 0,
+    "reconciliation_exceptions": 0,
+    "suspense_items": 0,
+    "balance_sheet_reconciliations": 0,
 }
 
 
@@ -343,7 +357,7 @@ def test_system_settings_rows(seeded):
         "group.name": "Marrenby Construction Group",
         "group.reporting_currency": "GBP",
         "demo.date": "2026-11-16",
-        "seed.version": "day03.1",
+        "seed.version": "day04.1",
         "data.classification": "synthetic",
     }
     assert all(row.updated_at == SEED_TIMESTAMP for row in seeded.scalars(select(SystemSetting)))
@@ -460,7 +474,7 @@ def test_cli_seeds_writes_report_and_never_prints_password(cli_env, capsys, db_s
     assert seed_module.main([]) == 0
     output = capsys.readouterr()
     assert DEMO_PASSWORD not in output.out + output.err
-    assert "20 PASS, 0 FAIL, 10 NOT APPLICABLE" in output.out
+    assert "24 PASS, 0 FAIL, 13 NOT APPLICABLE" in output.out
     report = (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert "NOT APPLICABLE" in report
     assert "no journal records exist at seed time" in report
@@ -582,7 +596,8 @@ def post_journals_directly(session: Session) -> None:
 
 def test_seeded_chart_of_accounts_equals_the_reference_exactly(seeded):
     rows = seeded.scalars(select(ChartOfAccount).order_by(ChartOfAccount.id)).all()
-    assert len(rows) == 33
+    assert len(rows) == 40  # the 33 bar accounts and the 7 Day 4 bank GL accounts
+    assert len(BAR_CHART_OF_ACCOUNTS) == 33
     assert [
         {
             "code": r.code,
@@ -650,7 +665,7 @@ def test_day2_permissions_and_grants_match_the_plan(seeded):
             assert not role_codes & {"SYS_ADMIN", "EMPLOYEE"}, code
     write = {"gl.journals.prepare", "gl.journals.approve", "gl.journals.post"}
     assert not any("AUDITOR" in holders[code] for code in write)
-    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 187
+    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 212
 
 
 def test_the_general_ledger_starts_empty_after_seed(seeded):
@@ -661,7 +676,9 @@ def test_the_general_ledger_starts_empty_after_seed(seeded):
 def test_reset_works_on_a_database_with_posted_and_rejected_journals(engine, db_session):
     run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
     triggers_before = trigger_definitions(db_session)
-    assert len(triggers_before) == 85  # 0002: seven, 0003: four ledger + 74 sub-ledger
+    assert (
+        len(triggers_before) == 103
+    )  # 0002: seven, 0003: four ledger + 74 sub-ledger, 0004: +18 (banking tables)
     post_journals_directly(db_session)
     assert row_counts(db_session)["ledger_entries"] == 2
     with pytest.raises(Exception, match="immutable"):  # the triggers really are active

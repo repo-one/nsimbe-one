@@ -442,9 +442,11 @@ def test_a_populated_day2_database_upgrades_with_empty_day3_tables_and_downgrade
     sub_ledger = {
         name
         for name in _triggers(database_url)
-        if not name.startswith(("trg_journal", "trg_ledger"))
+        if not name.startswith(("trg_journal", "trg_ledger", "trg_rec_", "trg_bank_"))
     }
-    assert len(sub_ledger) == 74  # 11 ledger triggers + these = 85 in total
+    # 11 ledger triggers + these = 85 Day 3 triggers; head adds the 18 Day 4 banking triggers
+    # (trg_rec_* and trg_bank_*, migration 0004 banking section) = 103 in total.
+    assert len(sub_ledger) == 74
 
     command.downgrade(alembic_config, "0002_day2_general_ledger")
     assert _tables(database_url) == before
@@ -469,11 +471,15 @@ def test_downgrade_refuses_when_a_day3_table_holds_rows_and_changes_nothing(
             )
         )
     engine.dispose()
-    triggers_before = _triggers(database_url)
+    # The downgrade first steps back over 0004 (empty banking tables: their triggers go), then is
+    # refused at 0003 because exchange_rates holds a row; everything of Day 3 is left as it was.
+    day3_triggers_before = {
+        name for name in _triggers(database_url) if not name.startswith(("trg_rec_", "trg_bank_"))
+    }
     with pytest.raises(RuntimeError, match="exchange_rates: 1"):
         command.downgrade(alembic_config, "0002_day2_general_ledger")
     assert NEW_TABLES <= _tables(database_url)
-    assert _triggers(database_url) == triggers_before
+    assert _triggers(database_url) == day3_triggers_before
 
 
 def test_the_models_and_the_migration_agree_alembic_check_finds_no_drift(
@@ -2213,4 +2219,5 @@ def test_the_eleven_ledger_triggers_are_still_there_beside_the_sub_ledger_ones(w
         f"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND {LEDGER_TRIGGER_FILTER}",
     )
     assert ledger == 11
-    assert total == 85
+    # 85 Day 3 triggers + the 18 Day 4 banking triggers of migration 0004 (trg_rec_*, trg_bank_*).
+    assert total == 85 + 18

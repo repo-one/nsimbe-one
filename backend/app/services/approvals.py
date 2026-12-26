@@ -8,16 +8,26 @@ from sqlalchemy.orm import Session
 
 from app.engines.contractors.timesheets import value_of_hours
 from app.models import (
+    BalanceSheetReconciliation,
+    BankAccount,
+    BankStatement,
+    BankTransaction,
+    ChartOfAccount,
     Contractor,
     ContractorAssignment,
     Customer,
     CustomerInvoice,
     CustomerReceipt,
+    FinancialPeriod,
+    JournalHeader,
     PaymentBatch,
     PurchaseOrder,
+    ReconciliationAdjustment,
+    ReconciliationSession,
     Supplier,
     SupplierCreditNote,
     SupplierInvoice,
+    SuspenseItem,
     Timesheet,
 )
 from app.permissions import codes
@@ -30,6 +40,127 @@ def _names(db: Session, model: Any) -> dict[int, str]:
     return dict(db.execute(select(model.id, model.name)).all())
 
 
+def _banking_items(db: Session, held, me: int, company_id: int, add) -> None:
+    """Day 4: adjustments, reconciliation sign-offs, suspense clearances, opening-balance journals
+    and balance sheet reconciliation reviews awaiting the caller (never their own)."""
+    if codes.BANK_RECONCILIATIONS_APPROVE in held:
+        chart = {a.id: a for a in db.scalars(select(ChartOfAccount))}
+        banks = {
+            b.id: b
+            for b in db.scalars(select(BankAccount).where(BankAccount.company_id == company_id))
+        }
+        # One item per reconciliation (several adjustments may be pending at once).
+        pending: dict[int, list[ReconciliationAdjustment]] = {}
+        for adjustment in db.scalars(
+            select(ReconciliationAdjustment)
+            .join(
+                ReconciliationSession,
+                ReconciliationSession.id == ReconciliationAdjustment.session_id,
+            )
+            .where(
+                ReconciliationSession.company_id == company_id,
+                ReconciliationSession.status == "in_progress",
+                ReconciliationAdjustment.status == "pending_approval",
+                ReconciliationAdjustment.prepared_by_user_id != me,
+            )
+            .order_by(ReconciliationAdjustment.id)
+        ):
+            pending.setdefault(adjustment.session_id, []).append(adjustment)
+        for session_id, adjustments in pending.items():
+            rec = db.get(ReconciliationSession, session_id)
+            bank = banks[rec.bank_account_id]
+            kinds = " and ".join(
+                "bank charges" if a.kind == "bank_charges" else "suspense" for a in adjustments
+            )
+            add(
+                "bank_adjustment",
+                rec,
+                rec.session_number,
+                f"{bank.code}: {kinds}",
+                sum(a.total_minor for a in adjustments),
+                bank.currency_code,
+                min(a.prepared_at for a in adjustments),
+            )
+        for rec in db.scalars(
+            select(ReconciliationSession).where(
+                ReconciliationSession.company_id == company_id,
+                ReconciliationSession.status == "pending_signoff",
+                ReconciliationSession.prepared_by_user_id != me,
+                ReconciliationSession.submitted_by_user_id != me,
+            )
+        ):
+            bank = banks[rec.bank_account_id]
+            statement = db.get(BankStatement, rec.statement_id)
+            add(
+                "reconciliation_signoff",
+                rec,
+                rec.session_number,
+                f"{bank.code}: {bank.name}",
+                statement.closing_balance_minor,
+                bank.currency_code,
+                rec.submitted_at,
+                "sign_off",
+            )
+        for item in db.scalars(
+            select(SuspenseItem).where(
+                SuspenseItem.company_id == company_id,
+                SuspenseItem.status == "pending_clearance",
+                SuspenseItem.clearance_prepared_by_user_id != me,
+            )
+        ):
+            target = chart[item.clearing_account_id]
+            txn = db.get(BankTransaction, item.bank_transaction_id)
+            add(
+                "suspense_clearance",
+                item,
+                txn.bank_txn_id,
+                f"To {target.code} {target.name}",
+                abs(item.amount_minor),
+                item.currency_code,
+                item.clearance_prepared_at,
+            )
+    if codes.GL_OPENING_BALANCES_APPROVE in held:
+        for journal in db.scalars(
+            select(JournalHeader).where(
+                JournalHeader.company_id == company_id,
+                JournalHeader.source == "opening_balance",
+                JournalHeader.status == "pending_approval",
+                JournalHeader.prepared_by_user_id != me,
+            )
+        ):
+            add(
+                "opening_balance_journal",
+                journal,
+                journal.journal_number or f"Draft D-{journal.id}",
+                "Opening balances (take-on)",
+                journal.total_debit_minor,
+                journal.currency_code,
+                journal.submitted_at,
+            )
+    if codes.GL_ACCOUNT_RECS_REVIEW in held:
+        chart = {a.id: a for a in db.scalars(select(ChartOfAccount))}
+        for record in db.scalars(
+            select(BalanceSheetReconciliation).where(
+                BalanceSheetReconciliation.company_id == company_id,
+                BalanceSheetReconciliation.status == "prepared",
+                BalanceSheetReconciliation.prepared_by_user_id != me,
+            )
+        ):
+            account = chart[record.account_id]
+            period = db.get(FinancialPeriod, record.period_id)
+            add(
+                "bsr_review",
+                record,
+                f"{account.code} {period.name}",
+                account.name,
+                record.gl_balance_minor,
+                record.currency_code,
+                record.prepared_at,
+                "review",
+                record.period_id,
+            )
+
+
 def approval_queue(db: Session, access: AccessContext, company_id: int) -> schemas.ApprovalQueue:
     """Documents in `company_id` that the caller may decide now (never their own)."""
     require_company(access, company_id)
@@ -37,7 +168,17 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
     me = access.user.id
     items: list[schemas.ApprovalItem] = []
 
-    def add(kind, row, number, counterparty, amount, currency, submitted, action="approve"):
+    def add(
+        kind,
+        row,
+        number,
+        counterparty,
+        amount,
+        currency,
+        submitted,
+        action="approve",
+        period_id=None,
+    ):
         items.append(
             schemas.ApprovalItem(
                 type=kind,
@@ -48,6 +189,7 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
                 currency_code=currency,
                 submitted_at=submitted,
                 action=action,
+                period_id=period_id,
             )
         )
 
@@ -184,5 +326,6 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
                 receipt.currency_code,
                 receipt.submitted_at,
             )
+    _banking_items(db, held, me, company_id, add)
     items.sort(key=lambda item: (item.submitted_at or datetime.max, item.type, item.id))
     return schemas.ApprovalQueue(company_id=company_id, items=items, total=len(items))

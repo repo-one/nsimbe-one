@@ -1,5 +1,19 @@
 from app.models.access import Permission, Role, RolePermission, User, UserRole, UserSession
 from app.models.audit import AuditLog
+from app.models.banking import (
+    BalanceSheetReconciliation,
+    BankAccount,
+    BankStatement,
+    BankTransaction,
+    ReconciliationAdjustment,
+    ReconciliationException,
+    ReconciliationMatch,
+    ReconciliationMatchItem,
+    ReconciliationRule,
+    ReconciliationSession,
+    StatementImportMapping,
+    SuspenseItem,
+)
 from app.models.contractors import Contractor, ContractorAssignment, Timesheet, TimesheetLine
 from app.models.fx import ExchangeRate
 from app.models.ledger import (
@@ -31,6 +45,10 @@ from app.models.reference import Currency, SystemSetting
 
 __all__ = [
     "AuditLog",
+    "BalanceSheetReconciliation",
+    "BankAccount",
+    "BankStatement",
+    "BankTransaction",
     "ChartOfAccount",
     "Company",
     "Contractor",
@@ -57,13 +75,21 @@ __all__ = [
     "PurchaseOrder",
     "PurchaseOrderLine",
     "ReceiptAllocation",
+    "ReconciliationAdjustment",
+    "ReconciliationException",
+    "ReconciliationMatch",
+    "ReconciliationMatchItem",
+    "ReconciliationRule",
+    "ReconciliationSession",
     "Role",
     "RolePermission",
+    "StatementImportMapping",
     "Supplier",
     "SupplierCreditNote",
     "SupplierInvoice",
     "SupplierInvoiceLine",
     "SupplierPayment",
+    "SuspenseItem",
     "SystemSetting",
     "Timesheet",
     "TimesheetLine",

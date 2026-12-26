@@ -240,7 +240,7 @@ test('bar journey: 100,000.00 materials accrual posted, unbalanced twin rejected
     await expect(entries.first()).toContainText(accrual.id)
     const credit = accrual.lines.find((line) => line.account === '2160')
     if (!credit) throw new Error('The bar has no 2160 line')
-    await expect(entries.first().locator("td").nth(6)).toHaveText(fmt(credit.functional_amount_minor))
+    await expect(entries.first().locator("td").nth(7)).toHaveText(fmt(credit.functional_amount_minor))
     await expect(page.getByRole('region', { name: 'Ledger entries for 2160' })).not.toContainText(rejectedCase.id)
     await shot('09-ledger-2160')
 

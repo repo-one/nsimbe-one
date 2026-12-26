@@ -1,4 +1,4 @@
-"""Tests for the Day 3 seed (version day03.1): master data only, deterministic, bar-exact.
+"""Tests for the Day 3 seed data (written for day03.1, now day04.1): deterministic, bar-exact.
 
 The bar's rates, party codes and attributes are read from `docs/financial-rules/bar/` at run time,
 and the Day 3 permission grants from `docs/architecture/day-03-plan.md`, so a change to either
@@ -123,11 +123,11 @@ def bar_yaml(name: str) -> dict:
 # --- counts, split, codes -------------------------------------------------------------------------
 
 
-def test_seed_version_is_day03_1(seeded):
-    assert SEED_VERSION == "day03.1"
+def test_seed_version_is_day04_1_the_day3_data_is_unchanged(seeded):
+    assert SEED_VERSION == "day04.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day03.1"
+        == "day04.1"
     )
 
 
@@ -415,7 +415,7 @@ def test_day3_permissions_and_grants_equal_the_plan_table(seeded):
         holders.setdefault(permission_code, set()).add(role_code)
     for code, roles in plan.items():
         assert holders.get(code) == roles, code
-    assert seeded.scalar(select(func.count()).select_from(Permission)) == 13 + 21
+    assert seeded.scalar(select(func.count()).select_from(Permission)) == 13 + 21 + 9
     day3_codes = set(plan)
     day3_grant_count = sum(len(roles) for roles in plan.values())
     assert day3_grant_count == 80

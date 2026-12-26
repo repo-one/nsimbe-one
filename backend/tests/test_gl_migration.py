@@ -63,7 +63,7 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
     tables, triggers, version = _schema(database_url)
     assert DAY2_TABLES <= tables
     assert triggers == TRIGGERS | DAY3_TRIGGERS
-    assert version == "0003_day3_ap_ar_contractors"
+    assert version == "0004_day4_banking_reconciliation"
 
     command.downgrade(alembic_config, "0001_day1_foundation")
     tables, triggers, version = _schema(database_url)
@@ -109,7 +109,7 @@ def test_upgrade_from_a_day1_database_that_holds_data(database_url, alembic_conf
         assert after == before
         insert_chart_of_accounts(session)  # the new tables are usable on the upgraded database
         session.commit()
-        assert session.scalar(text("SELECT count(*) FROM chart_of_accounts")) == 33
+        assert session.scalar(text("SELECT count(*) FROM chart_of_accounts")) == 40
     upgraded_engine.dispose()
 
 

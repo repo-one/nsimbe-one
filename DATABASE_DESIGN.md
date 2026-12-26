@@ -1,9 +1,9 @@
-# Database design (Day 1, Day 2 and Day 3)
+# Database design (Day 1, Day 2, Day 3 and Day 4)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
-`0002_day2_general_ledger` and `0003_day3_ap_ar_contractors`, as it exists after Day 3 (41 tables
-including `alembic_version`, 85 triggers). Sections 1 to 8 are the Day 1 and Day 2 design, updated where Day 3
-changes them; section 9 is the Day 3 design. This is a design document: it explains the
+`0002_day2_general_ledger`, `0003_day3_ap_ar_contractors` and `0004_day4_banking_reconciliation`, as it exists after
+Day 4 (53 tables including `alembic_version`, 103 triggers). Sections 1 to 8 are the Day 1 and Day 2 design, updated
+where Day 3 and Day 4 change them; section 9 is the Day 3 design and section 10 the Day 4 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -16,9 +16,9 @@ repeated here; see:
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
 The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
-`0002_day2_general_ledger.py` and `0003_day3_ap_ar_contractors.py` (schema and triggers), `backend/app/models/` (ORM),
+`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py` and `0004_day4_banking_reconciliation.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
-engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/demo_data/` (seed and validation).
+engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/demo_data/` (seed and validation).
 
 All data in the database is synthetic. `system_settings` holds `data.classification = synthetic`.
 
@@ -59,13 +59,13 @@ header, an account, a project and a cost centre; `ledger_entries` point at the h
 ### 1.3 Deliberately not built
 
 Not built on Day 1 or Day 2 (each arrives with the day that has a consumer for it). Day 3 has since built
-`exchange_rates` and the AP, procurement, AR and contractor slices (section 9); what is still not built after Day 3 is
-listed in 9.10.
+`exchange_rates` and the AP, procurement, AR and contractor slices (section 9; what Day 3 left out is listed in 9.10), and
+Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 left out is listed in 10.11).
 
 - In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
   (synthetic bar rates only; rate maintenance, closing rates and revaluation are Day 5).
 - Whole domains: People and relationships (beyond the Day 3 `contractors`); Projects and contracts (beyond the
-  minimal `projects`); Banking and reconciliation; FX and treasury; Payroll and expenses; Reporting and FP&A.
+  minimal `projects`); FX and treasury; Payroll and expenses; Reporting and FP&A.
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
 - Remaining Infrastructure tables (`import_jobs`, `export_jobs`, `notifications`, `attachments`,
@@ -371,13 +371,14 @@ balances. The list as it stood on Day 2:
 
 ## 4. Migration procedure
 
-Three revisions exist, in a linear chain:
+Four revisions exist, in a linear chain:
 
 | Revision | Down revision | Creates |
 |---|---|---|
 | `0001_day1_foundation` | none | the 13 Day 1 tables; `downgrade` drops them in reverse dependency order |
 | `0002_day2_general_ledger` | `0001_day1_foundation` | `chart_of_accounts`, `journal_sequences`, `projects`, `journal_headers`, `journal_lines`, `ledger_entries`, their indexes and the 7 triggers; `downgrade` drops the triggers, then the tables in reverse order |
 | `0003_day3_ap_ar_contractors` | `0002_day2_general_ledger` | rebuilds `journal_headers`, `journal_lines`, `ledger_entries` (new CHECKs, `source_reference`), 4 ledger-hardening triggers, 21 new tables, their indexes and 74 document-integrity triggers; behaviour of `upgrade` and `downgrade` in 9.9 |
+| `0004_day4_banking_reconciliation` | `0003_day3_ap_ar_contractors` | rebuilds `journal_headers` (four new sources, one partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (`trg_ledger_entries_match_line` also ties `bank_ref`), creates 12 banking tables, 17 indexes and 18 triggers; `downgrade` refuses if any Day 4 row or `bank_ref` exists (10.9) |
 
 Alembic config: `backend/alembic.ini`; scripts in `backend/migrations/`; `render_as_batch=True`. The
 database URL is `NSIMBE_DATABASE_URL`, default `data/db/nsimbe.sqlite3` under the repo root (the
@@ -391,9 +392,9 @@ From the repo root, in PowerShell:
 ```powershell
 cd backend
 .venv\Scripts\alembic upgrade head      # create or upgrade the schema
-.venv\Scripts\alembic current           # shows 0003_day3_ap_ar_contractors (head)
-.venv\Scripts\alembic downgrade -1      # undo Day 3 only: refuses if any Day 3 row exists (9.9)
-.venv\Scripts\alembic downgrade 0001_day1_foundation   # undo Day 2 as well: drops the GL tables and triggers
+.venv\Scripts\alembic current           # shows 0004_day4_banking_reconciliation (head)
+.venv\Scripts\alembic downgrade -1      # undo Day 4 only: refuses if any Day 4 row exists (10.9)
+.venv\Scripts\alembic downgrade 0001_day1_foundation   # undo Days 2 to 4 (each step refuses if it holds data): drops the GL tables and triggers
 .venv\Scripts\alembic downgrade base    # drops every table (destroys the data)
 ```
 
@@ -519,6 +520,26 @@ every journal.
    found). Result on the finished file: 0 differences over 41 tables, 480 columns, 134 foreign keys, 142 CHECK constraints, 49 UNIQUE constraints, 41 primary keys, 58 indexes and 85 triggers (the Day 1 and Day 2 sections included).
 4. The scripts are scratch files, not part of the repository. To repeat the check, regenerate a temporary database and
    compare the Type, Null, Default, PK, FK, UNIQUE, CHECK, index and trigger cells by hand or with a script of your own.
+
+**Day 4 (P7)** repeated the method for all 53 tables:
+
+1. A temporary SQLite file in a scratch folder was migrated with `NSIMBE_DATABASE_URL=sqlite:///<temp>.sqlite3
+   backend\.venv\Scripts\python.exe -m alembic upgrade head` (never the development database), giving
+   `alembic_version` `0004_day4_banking_reconciliation`.
+2. A generator script read `PRAGMA table_info` for type, nullability, default and primary key, the table DDL in
+   `sqlite_master` for constraint names, CHECK expressions, UNIQUE and FK constraints, `sqlite_master` for the 76 named
+   indexes (partial-index WHERE clauses included) and the 103 triggers (table, event and the `RAISE(ABORT, ...)` message),
+   and wrote the 12 Day 4 table sections and the Day 4 trigger table. Only the meanings (purposes and column descriptions)
+   are hand-written. The changes to the three ledger tables' existing sections (`source`, the new index, `bank_ref`, the
+   changed trigger) were applied by hand.
+3. A separate comparison script parsed the finished markdown and compared it with the database for **every** table, the
+   Day 1 to Day 3 sections included. It was checked to detect errors by deliberately corrupting a copy (a changed type, a
+   changed CHECK, a changed trigger event: 3 of 3 found). Result on the finished file: 0 differences over 53 tables, 663
+   columns, 192 foreign keys, 203 CHECK constraints, 60 UNIQUE constraints, 53 primary keys, 76 indexes and 103
+   triggers.
+4. As on Day 3, the scripts are scratch files, not part of the repository, and no test in the repository compares the
+   dictionary with the database (the `test_docs_*` test covers the OpenAPI file only). Statements about when a trigger fires
+   and what it prevents, and every column description, are hand-written and are not machine-checked.
 
 ## 9. Day 3: accounts payable, procurement, accounts receivable, contractors, and ledger hardening (revision 0003)
 
@@ -758,3 +779,265 @@ describe:
 - `chart_of_accounts.control_type` still allows only `customer` and `supplier`; account 2100 accepts a contractor
   counterparty through the engine rule, not through the chart.
 - The plan's trigger count (74 plus 4) is as built: 85 triggers at head including the seven Day 2 triggers.
+
+## 10. Day 4: banking, reconciliation and the opening-balance journal (revision 0004)
+
+Source: `backend/migrations/versions/0004_day4_banking_reconciliation.py`, `backend/app/models/{ledger,banking}.py`,
+`backend/app/engines/banking/`, `backend/app/engines/ledger/{service,subledger,queries}.py`, seed
+`backend/app/demo_data/{banking,day4_access,validation_day4}.py`. Column-level detail is in
+`docs/database/data-dictionary.md`; the diagrams (4 and 5) are in `docs/database/erd.md`; the endpoints are in
+`API_SPECIFICATION.md` sections 13 to 15. All data is synthetic: the bank names are fictional ("Synthetic Bank plc
+(demo)"), the account numbers are masked `SYN-****NNNN`, and no real bank detail is held anywhere.
+
+### 10.1 What Day 4 adds
+
+| Part | Tables or columns | Role |
+|---|---|---|
+| Ledger | `journal_headers` (rebuilt), `journal_lines.bank_ref`, `ledger_entries.bank_ref` | Four new journal sources, one partial unique index, and the bank transaction ID carried on bank journals. |
+| Bank master data | `bank_accounts`, `reconciliation_rules`, `statement_import_mappings` | The accounts that are reconciled, their matching parameters and their saved CSV column mappings. |
+| Statements | `bank_statements`, `bank_transactions` | An imported statement and its rows (signed amounts, duplicates marked). |
+| Reconciliation | `reconciliation_sessions`, `reconciliation_matches`, `reconciliation_match_items`, `reconciliation_exceptions` | One session per statement, the matches (auto, manual, adjustment) and the exceptions every rule raises. |
+| Adjustments and suspense | `reconciliation_adjustments`, `suspense_items` | The fee and suspense journals proposed from exceptions, and the register that clears suspense to a named account. |
+| Balance sheet | `balance_sheet_reconciliations` | A balance sheet account's period reconciliation with its supporting figure. |
+
+12 new tables, 58 foreign keys from them, 18 new triggers and 18 new indexes (17 on the banking tables, 1 on
+`journal_headers`). At head the database has 53 tables including `alembic_version` (52 application tables), 663
+columns, 76 named indexes and 103 triggers. All nine PART 5.2 banking tables exist (`bank_accounts`,
+`bank_statements`, `bank_transactions`, `reconciliation_sessions`, `reconciliation_matches`,
+`reconciliation_exceptions`, `reconciliation_rules`, `suspense_items`, `balance_sheet_reconciliations`); three more
+are added (`statement_import_mappings`, `reconciliation_match_items` and `reconciliation_adjustments`).
+
+### 10.2 Money and signs
+
+Money is still integer minor units. Signed columns on Day 4: `bank_transactions.amount_minor` (positive is money in, negative is money out, never 0),
+`suspense_items.amount_minor` (the same sign as its bank row), `reconciliation_exceptions.amount_minor`,
+`bank_statements.opening_balance_minor` and `closing_balance_minor`, the snapshot columns `statement_closing_minor`,
+`ledger_before_adjustments_minor`, `adjustments_minor`, `adjusted_ledger_minor`, `unadjusted_difference_minor`,
+`reconciled_bank_minor`, `unreconciled_difference_minor` and `unmatched_bank_minor`, and on
+`balance_sheet_reconciliations` `gl_balance_minor`, `supporting_balance_minor` and `difference_minor` (debit positive).
+Every other Day 4 amount is positive or a count: `unpresented_payments_minor`, `deposits_in_transit_minor`,
+`bank_fees_minor` (sum of absolute amounts) and `reconciliation_adjustments.total_minor`. A statement CSV is parsed in the engine with `Decimal` from text:
+optional sign, digits with correctly placed thousands commas, at most two decimals, otherwise a row error. The stated
+opening and closing balances of a statement are decimal strings in the API and are parsed the same way. No float
+touches the parse, the figures or the storage.
+
+The ledger side of a match is signed from the entry: debit is positive (money in), credit is negative (money out),
+using the entry's **transaction** amount and currency, so a statement row and a ledger line of the same account are
+compared in the account's own currency.
+
+### 10.3 Ledger changes (the first part of 0004)
+
+SQLite cannot alter a CHECK in place, so the migration rebuilds `journal_headers` exactly as 0003 rebuilt the three
+ledger tables: an explicit transaction, `PRAGMA defer_foreign_keys = ON`, the eleven ledger triggers dropped, rows
+copied to a scratch table, the table dropped and created again with the same column, index and constraint names, the
+rows copied back in id order (ids are preserved, so the child tables' references hold again at commit) and the
+triggers recreated. `journal_lines` and `ledger_entries` are not rebuilt: `bank_ref` is added to
+them with `ALTER TABLE ADD COLUMN`, which is why it is the last column of each.
+
+- **New sources.** The `source` CHECK allows `opening_balance`, `bank_charges`, `bank_suspense` and
+  `suspense_clearance` as well as the six Day 3 values. Series: `OB` for the opening-balance journal (`OB-UK-2026-09-0001`)
+  and `BK` for the three bank sources (`BK-UK-2026-10-0001`), numbered per company, series and GL month from
+  `journal_sequences` like `MJ`, `AP` and `AR`.
+- **One take-on journal per company.** The partial unique index `uq_journal_headers_opening_balance_live`
+  (`company_id` WHERE `source = 'opening_balance' AND status <> 'rejected'`) allows at most one live opening-balance
+  journal per company. A rejected one does not count, so it can be replaced.
+- **`bank_ref`.** `journal_lines.bank_ref` and `ledger_entries.bank_ref` are `VARCHAR(30)` NULL. The engine writes
+  it only on lines of the three bank sources (422 `bank_ref_not_allowed` on any other source, 422 `invalid_bank_ref`
+  for a blank or over-long value), copies it from the line to the ledger entry, and the extended trigger
+  `trg_ledger_entries_match_line` requires the entry's `bank_ref` to equal the line's (NULL-safe, `IS`), so the two cannot
+  disagree. The other ten ledger triggers are recreated unchanged. There is no foreign key: `bank_ref` is the bank
+  transaction ID as text, which is unique only among the non-duplicate rows of one bank account.
+- **Two kinds of `bank_ref`.** A journal line posted before the statement existed (the Day 3 payments, the receipts,
+  the manual journals) is immutable, so it can never gain a `bank_ref`; the API shows the bank transaction ID of the
+  active reconciliation match that clears it (`resolve_bank_refs`, computed on read, never stored). A journal created from a bank row
+  (the fee and suspense adjustments, the suspense clearance) stores it on the line and the entry.
+- **Opening-balance rules** live in the engine (`engines/ledger/service.py`, `opening_balance_reasons`), not in
+  CHECKs: the GL date is the last day of a **closed** period and no later period is closed (the closed-period rule is
+  waived for this source and this period only); the company has no posted ledger entry on or before that date; the
+  accounts are asset, liability or equity; foreign-currency lines use the `exchange_rates` rate of the GL date;
+  permissions `gl.opening_balances.prepare` and `gl.opening_balances.approve` apply instead of the manual-journal ones. The
+  database enforces only the source value, the single-live-journal index and the usual approver-is-not-preparer
+  CHECKs. In the seeded calendar the last closed period ends 30 September 2026.
+- Bank-source journals are posted by the banking engines through `post_subledger_journal` (draft, pending, approved,
+  posted in one transaction, preparer and approver given), so they are validated like every other journal and are
+  never saved if validation fails. They cannot be reversed through `POST /journals/{id}/reverse` (409
+  `subledger_journal`), nor can the opening-balance journal.
+
+### 10.4 The banking tables
+
+- **`bank_accounts`** (code `BA-{UK|EU|ME}-{CCY}-{NN}`, CHECKs tie the prefix format and the currency to the code; the
+  engine ties the prefix to the company). `UNIQUE (company_id, gl_account_id)` gives a GL account to one bank account
+  per company. The seed creates 15 (five for MCUK, five for MIEG and five for MPME) over nine GL accounts: the chart
+  gains seven bank accounts (`1011`, `1012`, `1021`, `1022`, `1030`, `1031`, `1040`), joining the Day 2 accounts 1010 and 1020, and has 40 accounts after Day 4.
+  Day 3 payments and receipts still post to 1010 whichever bank account exists (Day 5 treasury work).
+- **`reconciliation_rules`** (one row per bank account, UNIQUE): `date_tolerance_days` 0 to 31, `fee_keywords`, the fee
+  expense account and the suspense account. The seeded values are scenario D's (3, `FEE,CHARGE`, 6500, 2900). Only
+  the parameters are data; the order R0 to R5 is fixed in `engines/banking/matching.py`.
+- **`statement_import_mappings`**: header or not, delimiter, date format, and the bank transaction ID, date and reference
+  columns plus either one signed amount column or a debit and a credit column (CHECK `amount_xor_debit_credit`).
+- **`bank_statements`**: one per file; `UNIQUE (bank_account_id, file_sha256)` makes the same file unimportable twice
+  (409 `statement_already_imported`); `rows_imported` and `duplicates_excluded` are counted. The engine refuses an import
+  whose non-duplicate rows do not take the opening balance to the closing balance and one whose period overlaps an
+  earlier statement of the account; the database enforces neither.
+- **`bank_transactions`**: `UNIQUE (statement_id, row_number)`; a partial unique index on
+  (`bank_account_id`, `bank_txn_id`) WHERE `status <> 'duplicate'` makes a bank transaction ID unique per account among
+  live rows (R0). A duplicate is stored with `status = 'duplicate'` and `duplicate_of_id` (a CHECK ties the two). Every
+  column except `status` is immutable and rows cannot be deleted (two triggers).
+- **`reconciliation_sessions`**: `statement_id` UNIQUE (one session per statement), `session_number`
+  `REC-{UK|EU|ME}-{YYYY}-{NNNN}` UNIQUE, status `in_progress`, `pending_signoff`, `closed`. 19 snapshot columns, all NULL
+  until sign-off (10.6).
+- **`reconciliation_matches` and `reconciliation_match_items`**: a match header with the rule (`R1`, `manual`,
+  `R2_confirmed`, `adjustment`; CHECK `type_matches_rule`), a reason of 5 to 500 characters for manual matches (CHECK
+  `manual_has_reason`) and the reversal record (CHECK `reversed_has_who_when_why`). Each item names exactly one statement
+  row or one ledger entry (CHECK `exactly_one_side`). Two partial unique indexes (WHERE `is_active = 1`) put a ledger
+  entry and a statement row in at most one active match; undoing a match sets `status = 'reversed'` and its items
+  inactive, and keeps both rows for audit.
+- **`reconciliation_exceptions`**: type and rule tied by CHECK `type_matches_rule`; at least one of statement row and ledger
+  entry (CHECK `names_a_row_or_a_line`); status `open`, `resolved`, `excluded`, `timing`, `superseded`. Running matching
+  again supersedes the `open` and `timing` rows (kept, never deleted) and creates the current ones.
+- **`reconciliation_adjustments`**: kind `bank_charges` or `suspense`, `journal_id` UNIQUE, CHECKs for the approver and
+  for a total above zero, and two triggers that refuse an approved or posted adjustment without a journal.
+- **`suspense_items`**: one per statement row posted to suspense (`bank_transaction_id` UNIQUE); the clearing target,
+  GL date, reason, preparer and approver, and the clearing journal (`clearing_journal_id` UNIQUE).
+- **`balance_sheet_reconciliations`**: `difference_minor = gl_balance_minor - supporting_balance_minor` (CHECK), a
+  reviewed row needs a reviewer and a difference of 0 (CHECK), and one live row per company, account and period (partial
+  unique index WHERE `status <> 'rejected'`).
+
+### 10.5 How a reconciliation's ledger side is computed
+
+Nothing about the ledger is stored while a reconciliation is open, and nothing can be typed in. `reconciliation_figures()`
+(`engines/banking/sessions.py`) asks the ledger every time, through `account_balance()`
+(`engines/ledger/queries.py`): the signed sum (debit +, credit -) of the **transaction** amounts of the entries of the
+company on the bank account's GL account, with transaction currency equal to the account's currency, GL date up to the
+period end. In that sum:
+
+| Figure | How it is computed |
+|---|---|
+| Statement closing balance | The stated closing balance of the statement (verified at import against opening plus rows). |
+| Ledger balance before adjustments | `account_balance` as above, excluding the journals of this session's posted adjustments (the opening-balance journal is included, so it is the full balance of the account). |
+| Adjustments | The same balance with those journals included, less the balance without them. |
+| Adjusted ledger balance | Before adjustments plus adjustments (equals the ledger balance at the period end once the adjustments are posted). |
+| Unadjusted difference | Statement closing less ledger before adjustments. |
+| Unpresented payments, deposits in transit | The totals (shown positive) of the open R5 exceptions of the two types (status `timing`). |
+| Reconciled bank balance | Statement closing less unpresented payments plus deposits in transit. |
+| Unreconciled difference | Reconciled bank balance less adjusted ledger balance. Must be 0 to submit and to sign off. |
+| Counts and totals | Statement rows (duplicates included), duplicates excluded, active R1 matches, R2 proposals raised (whatever their later resolution), R3 fee rows and their absolute total, R4 rows and their signed total, unpresented and in-transit counts. |
+
+A ledger entry in another transaction currency, or a revaluation entry with a transaction amount of 0, is not a
+candidate for matching and is raised as a `currency_mismatch` exception, which blocks sign-off (Day 5 owns the
+revaluation of foreign-currency bank accounts). The matching candidates are the entries of the account up to the
+period end that are not in an active match and are not from the opening-balance journal, so an unmatched line of an
+earlier period carries forward into the next session.
+
+### 10.6 Immutability and sign-off
+
+Sign-off (`close_reconciliation`) writes the 19 figures into the session's snapshot columns, `status = 'closed'` and
+the signer in one UPDATE. Four CHECKs hold the shape together: a closed session has a signer, a time and all 19 snapshot
+columns (`closed_has_signoff_and_snapshot`); a session that is not closed has none (`snapshot_only_when_closed`); a
+pending session has a submitter and a time (`pending_has_submitter`); and the signer is neither the preparer nor the
+submitter (`signoff_not_preparer`, `signoff_not_submitter`). From that moment 14 triggers freeze the reconciliation:
+no insert, update or delete of its matches, match items, exceptions and adjustments (12 triggers), no update or delete of
+the session row (2). A closed session answers with its snapshot, so its figures do not move even if the ledger does. The
+engine never reopens a closed session, and there is no endpoint that does.
+
+The snapshot is the figures; the evidence behind them is protected separately. Statement rows are immutable except
+`status`, ledger entries are immutable, and the matches and exceptions of a closed session are frozen. A raw SQL update
+could still flip the `status` of a statement row of a closed session (the trigger allows that column); the engine never
+does.
+
+### 10.7 Segregation of duties in the database
+
+CHECK constraints (each passes while the approver column is NULL, so each is paired with a status rule or a trigger):
+
+| Table | CHECK | Rule |
+|---|---|---|
+| `reconciliation_sessions` | `signoff_not_preparer`, `signoff_not_submitter`, `closed_has_signoff_and_snapshot`, `pending_has_submitter` | the signer is neither the preparer nor the submitter; closed needs a signer; pending needs a submitter |
+| `reconciliation_adjustments` | `approver_not_preparer`, `posted_has_approver` | the approver is not the preparer; posted needs an approver |
+| `suspense_items` | `clearance_approver_not_preparer`, `cleared_has_journal_and_approver`, `clearance_has_target_and_preparer` | the approver of a clearance is not its preparer; cleared needs a journal and an approver; a clearance has a target and a preparer |
+| `balance_sheet_reconciliations` | `reviewer_not_preparer`, `reviewed_has_reviewer_and_agrees` | the reviewer is not the preparer; reviewed needs a reviewer and a difference of 0 |
+| `journal_headers` | `approver_not_preparer`, `approved_has_distinct_approver` (Day 3) | covers the opening-balance journal and the bank journals |
+
+Not enforced by the database, only by the engine and the API: that each user holds the permission in the record's company,
+that the preparer does not reject their own pending item (403 `segregation_of_duties`), that a sign-off rejecter is
+neither preparer nor submitter, and the statement checks of 10.4.
+
+### 10.8 The 18 Day 4 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md` ("Day 4
+triggers: banking and reconciliation"). By group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Closed session freezes its children | 12 | `reconciliation_matches`, `reconciliation_exceptions`, `reconciliation_adjustments` and `reconciliation_match_items` take no insert, update or delete once the session is `closed` (an update is refused if the old or the new parent is closed). |
+| Closed session row | 2 | A closed session, snapshot figures and sign-off columns included, cannot be updated or deleted. |
+| Bank transactions | 2 | A bank transaction changes only its `status` (every other column compared NULL-safe) and is never deleted. |
+| Adjustment needs its journal | 2 | An adjustment with an approver, or with status `posted`, must have `journal_id` (insert and update). |
+
+The ledger now carries 11 triggers (Day 2 and Day 3), so the database has 85 + 18 = 103. As on Day 3, the triggers are raw
+SQL in the migration (`_banking_triggers()`), apply to every writer including the seed, and the seed's reset saves and
+recreates all of them from `sqlite_master`.
+
+### 10.9 Migration 0004: upgrade and downgrade behaviour
+
+`upgrade()` runs `_upgrade_ledger()` and then `_upgrade_banking()`.
+
+- **Ledger section.** As 10.3. A failure rolls the whole rebuild back.
+- **Banking section.** Creates the 12 tables from `CREATE TABLE` text compiled from the models and frozen in the migration, the
+  17 banking indexes, and the 18 triggers. A test checks the models and the migration agree (`alembic check` finds no drift).
+- **Upgrade of a database that holds data.** A seeded Day 3 database with posted A, B and C journals upgrades with every
+  journal, line and ledger entry intact (existing `bank_ref` is NULL), every Day 2 and Day 3 trigger kept, and the
+  banking tables empty.
+- **`downgrade()`** first calls `_check_downgrade_allowed()` (refuses if any journal has one of the four new sources or any
+  journal line or ledger entry carries a `bank_ref`) and `_check_banking_tables_empty()` (refuses if any of the 12 banking
+  tables holds a row, naming the tables and counts), both before anything changes, with `RuntimeError` "Cannot downgrade
+  0004_day4_banking_reconciliation to 0003_day3_ap_ar_contractors ... Restore a Day 3 backup instead." On a database with
+  no Day 4 rows it drops the banking triggers and tables (children first), then the ledger triggers, the two `bank_ref`
+  columns and the opening-balance index, rebuilds `journal_headers` to its Day 3 shape and recreates the eleven triggers.
+  As on Day 3, downgrade is a development convenience, not a rollback for a database in use: there is no backup
+  procedure (section 7).
+- Upgrade from 0003, downgrade and upgrade again are tested (`backend/tests/test_d4_ledger_migration.py` and
+  `test_d4_schema*.py`).
+
+### 10.10 What the seed does and does not load
+
+Seed version `day04.1` adds the nine Day 4 permissions and their role grants, the seven bank GL accounts, 15 bank accounts
+with their 15 `reconciliation_rules` rows and 15 standard CSV mappings. It loads **no** statement, bank transaction, session,
+journal or opening balance: the ledger stays empty, because the Day 2 trial balance and scenario H depend on it. The
+scenario D ledger (opening balances, the AP and AR journals, the manual journals L1, L2, L3, L8, L9 and the payroll stand-in)
+is created through the application by the bar journeys. The Day 4 data-quality checks (`validation_day4.py`: the bank account
+plan, GL links, rules, mappings, statement integrity, bank journal traceability, match integrity, opening-balance journals)
+run on the master data, and report NOT APPLICABLE on a fresh seed for the checks that need transactions.
+
+### 10.11 Not built on Day 4
+
+- **Bank feeds and other file formats**: only CSV text sent in the request body (at most 1 MB and 5,000 rows); no OFX, MT940,
+  CAMT or bank API, no file storage (the file text is hashed, not kept).
+- **Editing the matching rules**: the `reconciliation_rules` row is created with its account and displayed; no endpoint
+  edits it, and the thresholds R1 to R5 have no amount tolerance (equal to the minor unit).
+- **Foreign-currency adjustments and revaluation**: an adjustment on a bank account whose currency is not the company's
+  functional currency is refused (422 `foreign_currency_adjustment_not_supported`); a ledger entry in another currency or a
+  revaluation line raises `currency_mismatch`. Realised and unrealised FX on bank accounts is Day 5.
+- **Other bank accounts in AP and AR**: payments and receipts still post to 1010.
+- **Opening open items** (the debtors and creditors in the opening balance) are not loaded into the AR and AP sub-ledgers; the
+  scenario D journals L1, L2, L3, L8 and L9 are manual journals that clear them, as the plan decided.
+- **Re-opening a closed reconciliation** and **correcting an imported statement** (a corrected file with the same transaction
+  IDs is a different file whose every row is an R0 duplicate of the first import).
+- **A screen to enter the opening-balance journal** (API only; the journal screens show it).
+- **Day 5 to Day 10 tables** as in 1.3.
+
+### 10.12 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-04-plan.md`, the code is what this document and the dictionary describe:
+
+- Columns and indexes beyond the plan's lists: `bank_statements.mapping_id`; `bank_accounts.created_at` and `updated_at`;
+  `statement_import_mappings.created_at` and `updated_at`; `reconciliation_rules.updated_at`;
+  `reconciliation_sessions.created_at`; `reconciliation_exceptions.created_by_user_id`, `created_at` and `note`;
+  `suspense_items.session_id` and `bank_account_id`; `balance_sheet_reconciliations.currency_code`; and 61 named CHECKs
+  on the new tables for value sets, positivity, lengths, the state patterns ("reversed or rejected has who, when and why") and segregation of duties.
+- `balance_sheet_reconciliations.support_source` is stored as `bank_reconciliation`, `subledger`, `suspense` or `manual`; the API
+  names the middle two `sub_ledger` and `suspense_register`.
+- The plan's trigger list ("closed session freezes its children; bank transactions immutable except status; an approved
+  adjustment needs its journal") is as built (18 triggers); the plan froze the snapshot columns of a closed session; the built trigger
+  `trg_rec_sessions_closed_no_update` refuses any update of a closed session row, and a second refuses its deletion.
+- `reconciliation_exceptions.status` includes `superseded` (kept rows replaced by a later run of matching), which the
+  plan's list also had; `timing` marks R5 items so they do not block sign-off.

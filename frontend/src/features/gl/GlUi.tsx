@@ -184,6 +184,7 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
             <th scope="col">Cost centre</th>
             <th scope="col">Counterparty</th>
             <th scope="col">Reference</th>
+            <th scope="col">Bank ref</th>
             <th scope="col">Description</th>
           </tr>
         </thead>
@@ -209,6 +210,7 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
               <td>{line.cost_centre ? line.cost_centre.code : ''}</td>
               <td>{line.counterparty_code ? `${line.counterparty_code} (${line.counterparty_type ?? ''})` : ''}</td>
               <td>{line.reference ?? ''}</td>
+              <td className="code">{line.bank_ref ?? ''}</td>
               <td>{line.description ?? ''}</td>
             </tr>
           ))}
@@ -224,7 +226,7 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
             <td className="px-3 py-1.5 text-right font-semibold">
               <Money minor={journal.total_credit_minor} currency={currency} />
             </td>
-            <td colSpan={showTransaction ? 6 : 5} />
+            <td colSpan={showTransaction ? 7 : 6} />
           </tr>
         </tfoot>
       </table>

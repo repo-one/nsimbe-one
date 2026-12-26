@@ -1,11 +1,11 @@
-# API specification (Day 1, Day 2 and Day 3)
+# API specification (Day 1, Day 2, Day 3 and Day 4)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
 
 The machine-readable spec is [`docs/api/openapi.json`](docs/api/openapi.json), generated from the live
 app. A test (`backend/tests/test_docs_openapi.py`) fails if the committed file differs from
-`app.openapi()` or if an endpoint of the Day 1 or Day 2 plan's contract table is missing. Regenerate after any
+`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 or Day 4 route lists. Regenerate after any
 API change, from the repo root (PowerShell):
 
 ```powershell
@@ -18,12 +18,12 @@ isolation). Everything here was checked against the routers in `backend/app/api/
 described in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) and
 [`docs/database/data-dictionary.md`](docs/database/data-dictionary.md).
 
-There are 100 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8) and the 75 of Day 3 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75 were counted from the committed `docs/api/openapi.json`, which has 100 operations. Day 1's
+There are 134 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10) and the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75 and the 34 were counted from the committed `docs/api/openapi.json`, which has 134 operations. Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
 only writes are the ones login and logout make to `user_sessions`, `users.last_login_at` and
 `audit_logs`. Day 2 adds the journal workflow: seven endpoints that create, change and post journals
 and write audit rows (sections 8 and 9). Day 2 documents all nine PART 13 headings for every
 endpoint (method, purpose, request schema, response schema, validation, permissions, error handling,
-database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10. Endpoints for the remaining PART 13 resources (bank reconciliations, FX transactions and revaluations, project budgets, costs and forecasts, employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
+database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, and Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13. Endpoints for the remaining PART 13 resources (FX transactions and revaluations, project budgets, costs and forecasts, employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
 
 ## 1. Authentication
 
@@ -415,10 +415,46 @@ for a company they cannot access. A user with the permission and no access gets 
 | POST /customer-receipts/{receipt_id}/reject | `ar.receipts.approve` in the receipt's company. | Sets `status` rejected and the rejection columns; one `audit_logs` row | `customer_receipt.rejected` |
 | GET /debtor-ageing | `ar.read` in `company_id`. | Read-only: `customer_invoices`, `customer_receipts`, `receipt_allocations`, `customers`, `system_settings` | none |
 | GET /approvals | Company access only (no single permission code): each document type appears only if the caller holds its approve (or release) permission in that company. | Read-only | none |
+| GET /bank-accounts | `bank.read` in `company_id`. | Read-only: `bank_accounts`, `chart_of_accounts`, `ledger_entries`, `reconciliation_sessions` | None |
+| GET /bank-accounts/{account_id} | `bank.read` in the account's company. | Read-only: as the list, plus `reconciliation_rules`, `statement_import_mappings`, `bank_statements` | None |
+| POST /bank-accounts | `bank.accounts.manage` in `company_id`. | One transaction | `bank_account.created`, `detail_json` `{code, currency, gl_account}`; `bank_account.rules_created` |
+| PUT /bank-accounts/{account_id} | `bank.accounts.manage` in the account's company. | Updates the `bank_accounts` row (`updated_at`); one `audit_logs` row | `bank_account.updated`, `detail_json` `{changed: [field names]}` |
+| GET /bank-accounts/{account_id}/mappings | `bank.read` in the account's company. | Read-only: `statement_import_mappings` | None |
+| POST /bank-accounts/{account_id}/mappings | `bank.accounts.manage` in the account's company. | Inserts one `statement_import_mappings` row; one `audit_logs` row | `statement_mapping.created`, `detail_json` `{bank_account, name}` |
+| PUT /statement-mappings/{mapping_id} | `bank.accounts.manage` in the mapping's company (the mapping's account decides it). | Updates the `statement_import_mappings` row; one `audit_logs` row | `statement_mapping.updated`, `detail_json` `{changed: [field names]}` |
+| POST /bank-statements/preview | `bank.statements.import` in the bank account's company. | Read-only: `bank_accounts`, `statement_import_mappings`, `bank_transactions` (for R0), `bank_statements` | None |
+| POST /bank-statements | `bank.statements.import` in the bank account's company. | One transaction | `bank_statement.imported`, `detail_json` `{bank_account, statement_reference, rows, duplicates, file_sha256, closing_balance_minor}` |
+| GET /bank-statements | `bank.read` in `company_id`. | Read-only: `bank_statements`, `bank_accounts`, `reconciliation_sessions`, `users` | None |
+| GET /bank-statements/{statement_id} | `bank.read` in the statement's company. | Read-only: `bank_statements`, `bank_transactions`, `reconciliation_matches`, `reconciliation_match_items`, `reconciliation_exceptions` | None |
+| GET /reconciliations | `bank.read` in `company_id`. | Read-only: `reconciliation_sessions`, `bank_statements`, `bank_accounts`, `reconciliation_exceptions`, and `ledger_entries` for the live figures of open sessions | None |
+| POST /reconciliations | `bank.reconciliations.prepare` in the statement's company. | One transaction | `reconciliation_session.created` `{session_number, bank_account, statement_reference}`; one `reconciliation_match.matched` per R1 pair `{rule: R1, bank_txn_id, ledger_entry_id, amount_minor, session_number}`; `reconciliation_session.matched` `{auto_matches, exceptions, superseded}` |
+| GET /reconciliations/{reconciliation_id} | `bank.read` in the session's company. | Read-only: `reconciliation_*`, `bank_transactions`, `bank_statements`, `bank_accounts`, `ledger_entries`, `journal_headers`, `journal_lines`, the sub-ledger document tables (for `source_document`), `users` | None |
+| POST /reconciliations/{reconciliation_id}/run-matching | `bank.reconciliations.prepare` in the session's company. | As start: new auto-matches and items, `bank_transactions.status`, superseded and new `reconciliation_exceptions` rows | One `reconciliation_match.matched` per new R1 pair and `reconciliation_session.matched` |
+| POST /reconciliations/{reconciliation_id}/manual-matches | `bank.reconciliations.prepare` in the session's company. | Inserts one `reconciliation_matches` row (`match_type` manual, rule `manual`, the reason) and its items, sets the rows `matched`, recomputes the exceptions | `reconciliation_match.matched`, `detail_json` `{rule: manual, reason, session_number, bank_txn_ids, ledger_entry_ids, amount_minor}` |
+| POST /reconciliations/{reconciliation_id}/matches/{match_id}/reverse | `bank.reconciliations.prepare` in the session's company. | Sets the match `status` reversed and `reversed_by_user_id`, `reversed_at`, `reversal_reason`; its items `is_active` 0; the rows `unmatched`; recomputes the exceptions | `reconciliation_match.unmatched`, `detail_json` `{rule, reason, session_number, bank_txn_ids, ledger_entry_ids}` |
+| POST /reconciliations/{reconciliation_id}/exceptions/{exception_id}/confirm | `bank.reconciliations.prepare` in the session's company. | Inserts the match and its two items, sets the row `matched`, sets the exception `resolved` (`match_id`, `resolution` "Confirmed: <reason>", `resolved_by_user_id`, `resolved_at`), recomputes the exceptions | `reconciliation_match.matched` with rule `R2_confirmed` |
+| POST /reconciliations/{reconciliation_id}/exceptions/{exception_id}/reject | `bank.reconciliations.prepare` in the session's company. | Sets the exception `resolved` (`match_id` null, `resolution` "Rejected: <reason>"), recomputes the exceptions | `reconciliation_session.proposal_rejected`, `detail_json` `{exception_id, reason, session_number, bank_txn_id, ledger_entry_id}` |
+| POST /reconciliations/{reconciliation_id}/adjustments | `bank.reconciliations.prepare` in the session's company. The caller becomes the preparer. | Inserts one `reconciliation_adjustments` row (`pending_approval`, `total_minor` the sum of the absolute amounts) and sets `adjustment_id` on the exceptions it covers | `reconciliation_adjustment.prepared`, `detail_json` `{kind, session_number, total_minor, bank_txn_ids, gl_date}` |
+| POST /reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/approve | `bank.reconciliations.approve` in the session's company. The journal is prepared by the adjustment's preparer, approved and posted by the caller. | One transaction | Three `journal.*` rows; `reconciliation_adjustment.approved` `{kind, session_number, journal_id, journal_number}` and `reconciliation_adjustment.posted`; per row `reconciliation_match.matched` (rule `adjustment`); for `suspense` one `suspense_item.created` per row |
+| POST /reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/reject | `bank.reconciliations.approve` in the session's company. | Sets the adjustment `status` rejected, `rejected_by_user_id`, `rejected_at`, `rejection_reason` | `reconciliation_adjustment.rejected`, `detail_json` `{kind, reason, session_number}` |
+| POST /reconciliations/{reconciliation_id}/submit | `bank.reconciliations.prepare` in the session's company. The submitter may be the preparer; the signer may be neither. | Sets `status` pending_signoff, `submitted_by_user_id`, `submitted_at`, and clears any earlier sign-off rejection | `reconciliation_session.submitted`, `detail_json` `{session_number}` |
+| POST /reconciliations/{reconciliation_id}/sign-off | `bank.reconciliations.approve` in the session's company. | One UPDATE sets `status` closed, `signed_off_by_user_id`, `signed_off_at` and the 19 snapshot columns together (CHECKs `closed_has_signoff_and_snapshot`, `signoff_not_preparer`, `signoff_not_submitter`) | `reconciliation_session.signed_off`, `detail_json` `{session_number}` plus the 19 snapshot figures |
+| POST /reconciliations/{reconciliation_id}/reject-signoff | `bank.reconciliations.approve` in the session's company. | Sets `status` in_progress, clears the submitter and submission time, stores `rejection_reason`, `rejected_by_user_id`, `rejected_at` (shown as `signoff_rejection`) | `reconciliation_session.rejected`, `detail_json` `{session_number, reason, submitted_by}` |
+| GET /suspense-items | `bank.read` in `company_id`. | Read-only: `suspense_items`, `bank_transactions`, `reconciliation_sessions`, `bank_accounts`, `system_settings` | None |
+| GET /suspense-items/{item_id} | `bank.read` in the item's company. | Read-only | None |
+| POST /suspense-items/{item_id}/clearance | `bank.reconciliations.prepare` in the item's company. The caller becomes the preparer of the clearance. | Updates the `suspense_items` row: `status` pending_clearance and the clearing columns (account, counterparty, GL date, reason, preparer, time) | `suspense_item.prepared`, `detail_json` `{account_code, counterparty_code, gl_date, reason, amount_minor}` |
+| POST /suspense-items/{item_id}/clearance/approve | `bank.reconciliations.approve` in the item's company. The journal is prepared by the clearance's preparer, approved and posted by the caller. | One transaction | Three `journal.*` rows; `suspense_item.approved` `{journal_id, journal_number}` and `suspense_item.cleared` `{account_code, journal_id, amount_minor, gl_date}` |
+| POST /suspense-items/{item_id}/clearance/reject | `bank.reconciliations.approve` in the item's company. | Sets `status` open and clears `clearing_account_id`, counterparty, GL date, reason, preparer and time | `suspense_item.rejected`, `detail_json` `{reason, account_id, gl_date, prepared_by, prepared_reason}` |
+| GET /balance-sheet-reconciliations | Any one of `bank.read`, `gl.account_recs.prepare`, `gl.account_recs.review` in `company_id`. | Read-only: `chart_of_accounts`, `ledger_entries`, `bank_accounts`, `reconciliation_sessions`, the sub-ledger document tables, `suspense_items`, `balance_sheet_reconciliations`, `financial_periods` | None |
+| POST /balance-sheet-reconciliations | `gl.account_recs.prepare` in `company_id`. The caller becomes the preparer. | Inserts one `balance_sheet_reconciliations` row (`prepared`, `difference_minor` = GL less supporting; the CHECK and the partial unique index back the engine); one `audit_logs` row | `balance_sheet_reconciliation.prepared`, `detail_json` `{account_code, period, source, gl_balance_minor, supporting_balance_minor, difference_minor, currency_code}` |
+| POST /balance-sheet-reconciliations/{record_id}/review | `gl.account_recs.review` in the record's company. | Sets `status` reviewed, `reviewed_by_user_id`, `reviewed_at` (CHECKs `reviewer_not_preparer`, `reviewed_has_reviewer_and_agrees`) | `balance_sheet_reconciliation.approved`, `detail_json` `{account_code, period, difference_minor}` |
+| POST /balance-sheet-reconciliations/{record_id}/reject | `gl.account_recs.review` in the record's company. | Sets `status` rejected, `rejected_by_user_id`, `rejected_at`, `rejection_reason`; frees the partial unique index | `balance_sheet_reconciliation.rejected`, `detail_json` `{reason}` |
+
+Day 4 adds the 34 rows above (details in section 13) and changes the journal, ledger and approvals endpoints listed in 13.9: `POST /journals` and the workflow steps take the opening-balance permissions for `source: opening_balance`, journal lines and ledger entries carry `bank_ref`, and `GET /approvals` lists five more item types.
 
 ## 7. Known limitations and open issues
 
-Day 3 limits are listed in section 12; the items below are from Days 1 and 2 and still stand unless section 12 says otherwise.
+Day 3 limits are listed in section 12 and Day 4 limits in section 15; the items below are from Days 1 and 2 and still stand unless section 12 or 15 says otherwise.
 
 - `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults: served at the application root (not
   under `/api/v1`) and unauthenticated. Acceptable for local development on synthetic data; they should
@@ -442,7 +478,7 @@ Day 3 limits are listed in section 12; the items below are from Days 1 and 2 and
 - Read-only reference data: there are no endpoints to create or change users, roles, departments,
   cost centres, periods, accounts or projects; those records come from the seed.
 - Day 2 journal limits: manual journals only, in the company's functional currency (422
-  `foreign_currency_not_supported` otherwise); counterparty codes are free text with no reference
+  `foreign_currency_not_supported` otherwise; Day 4's opening-balance journal is the one exception, 13.9); counterparty codes are free text with no reference
   check until Day 3; one approver, no approval matrix; lists are not paginated; the trial balance has
   no year-end roll-forward. `GET /projects` checks company access but not a per-company
   `projects.read`. The journals list shows every journal of the company, other users' drafts
@@ -1478,7 +1514,7 @@ Generated from the live OpenAPI components. Requests refuse unknown fields (422)
 - **Response schema:** 200 `ExchangeRatePage` (`{items, total}`: the page of rows and the count before paging).
 - **Validation:** `from` and `to` are three upper-case letters; `date_from` and `date_to` are dates from 2000-01-01 to 2100-12-31; `date_from` after `date_to` is 422 `invalid_date_range`. Day 3 holds the eight EURGBP rows of the bar, all with `is_synthetic` true and source `synthetic_bar`.
 - **Permissions:** `fx.rates.read`, judged as held anywhere (the rates are group-wide reference data, so there is no company parameter).
-- **Error handling:** 401 `not_authenticated`; 403 `forbidden`; 422 `invalid_date_range`; 422 list body..
+- **Error handling:** 401 `not_authenticated`; 403 `forbidden`; 422 `invalid_date_range`; 422 list body.
 - **Database effects:** Read-only: `exchange_rates`.
 - **Audit effects:** None.
 
@@ -2399,7 +2435,7 @@ Generated from the live OpenAPI components. Requests refuse unknown fields (422)
 - **Response schema:** 200 `ApprovalQueue`.
 - **Validation:** `company_id` required.
 - **Permissions:** Company access only (no single permission code): each document type appears only if the caller holds its approve (or release) permission in that company.
-- **Error handling:** 401 `not_authenticated`; 404 `not_found` (company not accessible); 422 list body. A caller without any approve permission gets 200 with `items` empty..
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (company not accessible); 422 list body. A caller without any approve permission gets 200 with `items` empty.
 - **Database effects:** Read-only.
 - **Audit effects:** None.
 
@@ -2443,6 +2479,1027 @@ Where the code differs from `docs/architecture/day-03-plan.md`, the code is desc
 - **The approval queue has no permission code**: it needs company access and returns only what the caller may decide.
 - **`GET /exchange-rates` is group-wide** (permission held anywhere, no company parameter) and paged.
 - **Payment journals** are prepared by the batch creator, approved by the batch approver and posted by the releaser (the plan said `posted_by` = the releaser; the preparer and approver were not specified).
-- **Not built, by design:** requisitions, supplier and customer contacts, customer credit notes, contractor contracts, multi-level approvals, tolerances on the three-way match (zero tolerance), bank accounts other than 1010, partial settlement of foreign-currency documents, cash on account, FX revaluation (Day 5) and rate maintenance (Day 5). Exchange rates are synthetic.
+- **Not built, by design:** requisitions, supplier and customer contacts, customer credit notes, contractor contracts, multi-level approvals, tolerances on the three-way match (zero tolerance), bank accounts other than 1010 (Day 4 builds bank accounts and reconciliation, section 13, but AP and AR still post to 1010), partial settlement of foreign-currency documents, cash on account, FX revaluation (Day 5) and rate maintenance (Day 5). Exchange rates are synthetic.
 - **No CSRF token** on the Day 3 writes either; the Day 1 and Day 2 position in section 7 stands.
 - **Lists are paged** (`limit`/`offset`, `total`), unlike the Day 2 journals list, which is not.
+
+## 13. Day 4 endpoints: banking, reconciliation, suspense, balance sheet reconciliations, opening balances
+
+Thirty-four endpoints under `/api/v1`, all requiring the session cookie: 7 for bank accounts and CSV mappings, 4 for bank statements, 14 for reconciliations, 5 for the suspense register and 4 for balance sheet reconciliations (11 that only read, the statement preview included, and 23 that write). The accounting rules live in `backend/app/engines/banking/` (statements, matching, manual matching, adjustments, suspense, sign-off, balance sheet reconciliations) and `backend/app/engines/ledger/` (the opening-balance rules, `bank_ref`, `account_balance`); postings go through the ledger engine (`engines/ledger/subledger.py`). The API layer (`backend/app/api/{bank,reconciliations,suspense}.py` and `backend/app/services/{bank,bank_common,reconciliations,suspense,bsr,approvals}.py`) checks permissions per company, shapes the responses and owns the transaction. The OpenAPI file has the same paths and schemas; this section adds the behaviour it cannot carry. Day 4 also changes the journal, ledger and approval endpoints (13.9). Tables and columns are in `DATABASE_DESIGN.md` section 10 and `docs/database/data-dictionary.md`.
+
+Nothing in this section is simulated: every figure on a reconciliation is computed by the engine from imported statement rows and the posted ledger, and every state change is a database write inside one transaction. What is not built is listed in section 15.
+
+### 13.1 Conventions shared by every Day 4 endpoint
+
+**Order of checks.** The first failing check decides the response:
+
+1. No valid session: 401 `not_authenticated`, before request validation.
+2. Request validation by the schema (types, bounds, patterns, unknown fields refused): 422 with FastAPI's list body (section 2).
+3. Company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`.
+4. Service guards where they exist: the preparer of an adjustment, a suspense clearance, a balance sheet reconciliation, or the preparer or submitter of a submitted reconciliation cannot reject it (403 `segregation_of_duties`).
+5. The engine: status (409 `invalid_status`), segregation of duties (403 `segregation_of_duties`), then the rules (the 409 and 422 codes under each endpoint).
+
+**Per-company permissions.** As Days 2 and 3: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment, which counts in every company. The nine Day 4 permissions are in 13.2. `GET /balance-sheet-reconciliations` is judged as any one of three permissions; `GET /approvals` needs only access to the company.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any error rolls back everything, so a refused action leaves the data as it was. Posting a journal (an adjustment, a suspense clearance) happens inside the same transaction as the change to the adjustment or item, so an adjustment is never approved without its journal and a journal never posts without its adjustment. A database IntegrityError that slips past the engine returns 409 `conflict` ("The change conflicts with existing data; reload and try again.").
+
+**Statuses.**
+
+| Record | Statuses | Moves |
+|---|---|---|
+| Reconciliation | `in_progress`, `pending_signoff`, `closed` | submit moves `in_progress` to `pending_signoff`; sign-off moves it to `closed`; rejecting a sign-off returns it to `in_progress`. `closed` is final: nothing reopens it. |
+| Adjustment | `pending_approval`, `posted`, `rejected` | approve posts; reject ends it (a new one may be proposed). |
+| Suspense item | `open`, `pending_clearance`, `cleared` | prepare moves `open` to `pending_clearance`; approve clears it; reject returns it to `open`. |
+| Balance sheet reconciliation | `prepared`, `reviewed`, `rejected` | review or reject from `prepared`; a rejected one may be replaced. |
+| Bank transaction (row) | `unmatched`, `matched`, `duplicate` | set by import (R0) and by matching. |
+| Exception | `open`, `resolved`, `excluded`, `timing`, `superseded` | `excluded` is a duplicate; `timing` an unpresented payment or deposit in transit (does not block sign-off); `superseded` is an earlier run's open or timing row, kept. |
+
+**Segregation of duties** (engine, API and database): the approver of an adjustment is not its preparer; the approver of a suspense clearance is not its preparer; the signer of a reconciliation is neither its preparer nor its submitter (the preparer may submit); the reviewer of a balance sheet reconciliation is not its preparer; the approver of an opening-balance journal is not its preparer (`ck_journal_headers_approver_not_preparer`). The CHECK constraints are listed in `DATABASE_DESIGN.md` 10.7. The approval queue and `allowed_actions` hide what the caller may not do; the endpoints re-check everything.
+
+**`allowed_actions`.** Reconciliations, matches, exceptions, adjustments, statements, suspense items, bank accounts and balance sheet rows carry `allowed_actions`, computed on the server for the caller from status, per-company permission, segregation of duties and, for reconciliations, the blocking reasons. The UI shows only these.
+
+**Money and signs.** Amounts are integer `*_minor`. `bank_transactions.amount_minor`, suspense `amount_minor`, exception `amount_minor`, and the figures that can be negative are signed: positive is money in (a debit on the bank GL account), negative is money out. Statement CSV amounts and the stated opening and closing balances are parsed with `Decimal` from text, optional sign, correctly placed thousands commas, at most two decimals, never float. Figures of a reconciliation are in the bank account's currency (the transaction amounts of its GL account); figures in different currencies are never added.
+
+**Statement import.** The request is JSON, not multipart: the file is read by the client as text and sent as `csv_text` (at most 1,000,000 bytes of UTF-8 and 5,000 data rows). A UTF-8 byte-order mark and blank lines are ignored; `row_number` counts data rows from 1 (header and blank lines excluded); a row outside the statement period is a row error. A bank transaction ID repeated within the file, or already stored for the account, is an R0 duplicate (compared exactly after trimming). The file identity is the SHA-256 of the whole text, so only a byte-identical file is "the same file".
+
+**Matching rules** (scenario D, applied in this order, deterministic, per bank account's tolerance, fee keywords and accounts): R0 duplicate import; R1 auto-match (same signed amount, within the tolerance in days, and a match key of the ledger line inside the statement reference, both normalised: upper case, whitespace removed; a line's match keys are every non-empty reference on its journal: header reference, source reference and each line reference); R2 reference mismatch (same amount and dates, no reference match: a proposal, never auto-matched); R3 bank fee (a remaining row whose reference contains a fee keyword); R4 unmatched bank item; R5 timing differences (a remaining ledger line: `unpresented_payment` for a credit to the bank GL account, `deposit_in_transit` for a debit; no journal). Candidate ledger lines are the entries of the account's GL account up to the period end, not in an active match and not from the opening-balance journal; an unmatched line of an earlier period carries forward. A line in another transaction currency, or a revaluation line (transaction amount 0), raises `currency_mismatch` and blocks sign-off.
+
+**Reconciliation figures.** Live from the ledger while the session is open; the sign-off snapshot once closed. Statement closing balance; ledger balance before adjustments (signed sum of the transaction amounts of entries on the GL account to the period end, without this session's adjustment journals; the opening balance included); adjustments; adjusted ledger balance; unadjusted difference (statement closing less ledger before adjustments); unpresented payments and deposits in transit (open R5 totals, positive); reconciled bank balance (closing less unpresented plus in transit); unreconciled difference (reconciled bank less adjusted ledger); and ten counts and totals, eight counts and two totals (`statement_rows_imported`, `duplicate_rows_excluded`, `auto_matched_pairs`, `reference_mismatch_count`, `bank_fee_rows`, `bank_fees_minor`, `unmatched_bank_rows`, `unmatched_bank_minor`, `unpresented_payment_count`, `deposit_in_transit_count`); the nine balances and the ten counts and totals are the 19 snapshot columns of a closed session.
+
+**Lists.** Every Day 4 list takes `company_id` (required) and `limit` (1 to 200, default 50) and `offset`; the response is `{items, total}`. `GET /bank-accounts/{id}/mappings` returns the same shape with every mapping and takes no paging parameters.
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: `detail.reasons` on `reconciliation_blocked`; `detail.blocking`, `detail.errors` and `detail.balance` on the statement import refusals; `detail.session_id` on `reconciliation_exists` (reconciliation start); `detail.adjustment_id` on `adjustment_pending`; `detail.bank_txn_id` on `adjustment_stale`; `detail.bank_total_minor`, `ledger_total_minor`, `difference_minor` on `totals_differ`; `detail.difference_minor` on `difference_not_zero`.
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company |
+| 404 | `not_found` | the record or company does not exist or is not accessible |
+| 409 | `invalid_status` | the action needs another status |
+| 403 | `segregation_of_duties` | the same person in two roles of one record |
+| 409 | `period_not_open` | a journal's GL date is in a closed or future period (also 422 `period_not_found`) |
+| 422 | `journal_invalid` | the ledger engine refused the journal; nothing was saved |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | list body | request-schema violation |
+
+### 13.2 Day 4 permission catalogue
+
+Nine permissions added by `backend/app/demo_data/day4_access.py`, judged per company. SYS_ADMIN and EMPLOYEE hold none; AUDITOR holds `bank.read` only.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `bank.read` | View bank accounts, statements, reconciliations, suspense items, matching rules and CSV mappings. | `GROUP_FD`, `FD`, `FC`, `FM`, `TREASURY_ANALYST`, `AUDITOR` |
+| `bank.accounts.manage` | Create and edit bank accounts and their CSV mappings. | `FC`, `TREASURY_ANALYST` |
+| `bank.statements.import` | Preview and import bank statements. | `FM`, `TREASURY_ANALYST` |
+| `bank.reconciliations.prepare` | Start a reconciliation, run matching, match and unmatch by hand, decide proposals, propose adjustments, prepare suspense clearances, submit for sign-off. | `FM`, `TREASURY_ANALYST` |
+| `bank.reconciliations.approve` | Approve or reject adjustments and suspense clearances prepared by someone else; sign off or reject a reconciliation. | `GROUP_FD`, `FD`, `FC` |
+| `gl.opening_balances.prepare` | Create, edit and submit the opening-balance (take-on) journal (instead of `gl.journals.prepare`). | `FC` |
+| `gl.opening_balances.approve` | Approve, reject and post an opening-balance journal prepared by someone else (instead of `gl.journals.approve` and `gl.journals.post`). | `GROUP_FD`, `FD` |
+| `gl.account_recs.prepare` | Prepare balance sheet reconciliations. | `FC`, `FM`, `TREASURY_ANALYST`, `PROJECT_ACCOUNTANT` |
+| `gl.account_recs.review` | Review or reject balance sheet reconciliations prepared by someone else. | `GROUP_FD`, `FD`, `FC` |
+
+In the demonstration data (MCUK) the bar journey for scenario D uses: `richard.ashworth` (Financial Controller) to prepare the opening balances, and to approve adjustments, sign off and review; `alison.crowther` (Finance Director) to approve and post the opening balances; `james.holloway` (Finance Manager) to prepare the manual journals L1, L2, L3, L8, L9 and the payroll stand-in; `harriet.lowe` (Treasury Analyst) to import, match, confirm proposals, prepare adjustments and submit.
+
+### 13.3 Day 4 schemas
+
+Generated from the live OpenAPI components. The Day 4 request schemas refuse unknown fields (422); `JournalInput` and `JournalLineInput` are the Day 2 schemas and ignore unknown fields. Bounds are those of the schema; the engine may be stricter (stated per endpoint).
+
+**Request schemas**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `BankAccountInput` | `bank_name` | string (min length 1; max length 100) | yes |
+| `BankAccountInput` | `code` | string (pattern `^BA-(UK|EU|ME)-[A-Z]{3}-[0-9]{2}$`) | yes |
+| `BankAccountInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `BankAccountInput` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `BankAccountInput` | `gl_account_code` | string (pattern `^[0-9]{4}$`) | yes |
+| `BankAccountInput` | `is_active` | boolean | no |
+| `BankAccountInput` | `masked_account_number` | string (min length 1; max length 20) | yes |
+| `BankAccountInput` | `name` | string (min length 1; max length 100) | yes |
+| `BankAccountInput` | `opened_on` | date or null | no |
+| `BankAccountInput` | `purpose` | string (one of `operating`, `payroll`, `deposit`, `foreign_currency`) | yes |
+| `StatementMappingInput` | `col_amount` | string (min length 1; max length 100) or null | no |
+| `StatementMappingInput` | `col_bank_txn_id` | string (min length 1; max length 100) | yes |
+| `StatementMappingInput` | `col_credit` | string (min length 1; max length 100) or null | no |
+| `StatementMappingInput` | `col_date` | string (min length 1; max length 100) | yes |
+| `StatementMappingInput` | `col_debit` | string (min length 1; max length 100) or null | no |
+| `StatementMappingInput` | `col_reference` | string (min length 1; max length 100) | yes |
+| `StatementMappingInput` | `date_format` | string (one of `YYYY-MM-DD`, `DD/MM/YYYY`) | yes |
+| `StatementMappingInput` | `delimiter` | string (one of `,`, `;`, `(tab)`) | yes |
+| `StatementMappingInput` | `has_header` | boolean | yes |
+| `StatementMappingInput` | `name` | string (min length 1; max length 100) | yes |
+| `StatementImportInput` | `bank_account_id` | integer (min 1; max 2147483647) | yes |
+| `StatementImportInput` | `closing_balance` | string (min length 1; max length 30) | yes |
+| `StatementImportInput` | `csv_text` | string (max length 5000000) | yes |
+| `StatementImportInput` | `file_name` | string (min length 1; max length 200) | yes |
+| `StatementImportInput` | `mapping_id` | integer (min 1; max 2147483647) | yes |
+| `StatementImportInput` | `opening_balance` | string (min length 1; max length 30) | yes |
+| `StatementImportInput` | `period_end` | date | yes |
+| `StatementImportInput` | `period_start` | date | yes |
+| `StatementImportInput` | `statement_reference` | string (min length 1; max length 50) | yes |
+| `StartReconciliationInput` | `statement_id` | integer (min 1; max 2147483647) | yes |
+| `ManualMatchInput` | `bank_transaction_ids` | array of integer (min 1; max 2147483647), 1 to 500 items | yes |
+| `ManualMatchInput` | `ledger_entry_ids` | array of integer (min 1; max 2147483647), 1 to 500 items | yes |
+| `ManualMatchInput` | `reason` | string (min length 5; max length 500) | yes |
+| `ReasonInput` | `reason` | string (min length 5; max length 500) | yes |
+| `AdjustmentInput` | `kind` | string (one of `bank_charges`, `suspense`) | yes |
+| `ClearanceInput` | `account_code` | string (pattern `^[0-9]{4}$`) | yes |
+| `ClearanceInput` | `counterparty_code` | string (min length 0; max length 30) or null | no |
+| `ClearanceInput` | `counterparty_type` | string (one of `customer`, `supplier`) or null | no |
+| `ClearanceInput` | `gl_date` | date | yes |
+| `ClearanceInput` | `reason` | string (min length 5; max length 500) | yes |
+| `BsrPrepareInput` | `account_code` | string (pattern `^[0-9]{4}$`) | yes |
+| `BsrPrepareInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `BsrPrepareInput` | `explanation` | string (min length 1; max length 1000) | yes |
+| `BsrPrepareInput` | `period_id` | integer (min 1; max 2147483647) | yes |
+| `BsrPrepareInput` | `supporting_balance_minor` | integer (min -10000000000000; max 10000000000000) or null | no |
+| `JournalInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `JournalInput` | `description` | string (min length 1; max length 500) | yes |
+| `JournalInput` | `gl_date` | date | yes |
+| `JournalInput` | `journal_type` | string (one of `standard`, `accrual`, `prepayment`, `reclassification`, `correction`) | yes |
+| `JournalInput` | `lines` | array of JournalLineInput, 1 to 200 items | yes |
+| `JournalInput` | `reference` | string (max length 50) or null | no |
+| `JournalInput` | `source` | string (one of `manual`, `opening_balance`) | no |
+| `JournalLineInput` | `account_code` | string (pattern `^[0-9]{4}$`) | yes |
+| `JournalLineInput` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `JournalLineInput` | `cost_centre_code` | string (max length 30) or null | no |
+| `JournalLineInput` | `counterparty_code` | string (max length 30) or null | no |
+| `JournalLineInput` | `counterparty_type` | string (one of `customer`, `supplier`) or null | no |
+| `JournalLineInput` | `currency_code` | string (pattern `^[A-Z]{3}$`) or null | no |
+| `JournalLineInput` | `description` | string (max length 200) or null | no |
+| `JournalLineInput` | `exchange_rate` | string (pattern `^[0-9]{1,9}([.][0-9]{1,4})?$`) or null | no |
+| `JournalLineInput` | `project_code` | string (max length 20) or null | no |
+| `JournalLineInput` | `reference` | string (max length 50) or null | no |
+| `JournalLineInput` | `side` | string (one of `Dr`, `Cr`) | yes |
+
+**Response schemas** (fields of the top-level document; nested schemas such as `UserRef`, `JournalLink` and `GlAccountRef` are in `docs/api/openapi.json`)
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `BankAccountSummary` | `allowed_actions` | array of string (one of `edit`, `manage_mappings`) | yes |
+| `BankAccountSummary` | `bank_name` | string | yes |
+| `BankAccountSummary` | `code` | string | yes |
+| `BankAccountSummary` | `company_id` | integer | yes |
+| `BankAccountSummary` | `currency_code` | string | yes |
+| `BankAccountSummary` | `gl_account` | GlAccountRef | yes |
+| `BankAccountSummary` | `id` | integer | yes |
+| `BankAccountSummary` | `is_active` | boolean | yes |
+| `BankAccountSummary` | `last_reconciled_period_end` | date or null | yes |
+| `BankAccountSummary` | `ledger_balance_minor` | integer | yes |
+| `BankAccountSummary` | `masked_account_number` | string | yes |
+| `BankAccountSummary` | `name` | string | yes |
+| `BankAccountSummary` | `opened_on` | date or null | yes |
+| `BankAccountSummary` | `purpose` | string (one of `operating`, `payroll`, `deposit`, `foreign_currency`) | yes |
+| `BankAccountDetail` | `allowed_actions` | array of string (one of `edit`, `manage_mappings`) | yes |
+| `BankAccountDetail` | `bank_name` | string | yes |
+| `BankAccountDetail` | `code` | string | yes |
+| `BankAccountDetail` | `company_id` | integer | yes |
+| `BankAccountDetail` | `currency_code` | string | yes |
+| `BankAccountDetail` | `gl_account` | GlAccountRef | yes |
+| `BankAccountDetail` | `id` | integer | yes |
+| `BankAccountDetail` | `is_active` | boolean | yes |
+| `BankAccountDetail` | `last_reconciled_period_end` | date or null | yes |
+| `BankAccountDetail` | `ledger_balance_minor` | integer | yes |
+| `BankAccountDetail` | `mappings` | array of StatementMapping | yes |
+| `BankAccountDetail` | `masked_account_number` | string | yes |
+| `BankAccountDetail` | `name` | string | yes |
+| `BankAccountDetail` | `opened_on` | date or null | yes |
+| `BankAccountDetail` | `purpose` | string (one of `operating`, `payroll`, `deposit`, `foreign_currency`) | yes |
+| `BankAccountDetail` | `reconciliations` | array of ReconciliationSummary | yes |
+| `BankAccountDetail` | `rules` | ReconciliationRules | yes |
+| `BankAccountDetail` | `statements` | array of BankStatementSummary | yes |
+| `ReconciliationRules` | `date_tolerance_days` | integer | yes |
+| `ReconciliationRules` | `fee_account` | GlAccountRef | yes |
+| `ReconciliationRules` | `fee_keywords` | string | yes |
+| `ReconciliationRules` | `suspense_account` | GlAccountRef | yes |
+| `StatementMapping` | `bank_account_id` | integer | yes |
+| `StatementMapping` | `col_amount` | string or null | yes |
+| `StatementMapping` | `col_bank_txn_id` | string | yes |
+| `StatementMapping` | `col_credit` | string or null | yes |
+| `StatementMapping` | `col_date` | string | yes |
+| `StatementMapping` | `col_debit` | string or null | yes |
+| `StatementMapping` | `col_reference` | string | yes |
+| `StatementMapping` | `date_format` | string (one of `YYYY-MM-DD`, `DD/MM/YYYY`) | yes |
+| `StatementMapping` | `delimiter` | string (one of `,`, `;`, `(tab)`) | yes |
+| `StatementMapping` | `has_header` | boolean | yes |
+| `StatementMapping` | `id` | integer | yes |
+| `StatementMapping` | `name` | string | yes |
+| `BankAccountRef` | `code` | string | yes |
+| `BankAccountRef` | `currency_code` | string | yes |
+| `BankAccountRef` | `gl_account` | GlAccountRef | yes |
+| `BankAccountRef` | `id` | integer | yes |
+| `BankAccountRef` | `name` | string | yes |
+| `BankStatementSummary` | `bank_account` | BankAccountRef | yes |
+| `BankStatementSummary` | `closing_balance_minor` | integer | yes |
+| `BankStatementSummary` | `company_id` | integer | yes |
+| `BankStatementSummary` | `currency_code` | string | yes |
+| `BankStatementSummary` | `duplicates_excluded` | integer | yes |
+| `BankStatementSummary` | `file_name` | string | yes |
+| `BankStatementSummary` | `id` | integer | yes |
+| `BankStatementSummary` | `imported_at` | date-time | yes |
+| `BankStatementSummary` | `imported_by` | UserRef | yes |
+| `BankStatementSummary` | `opening_balance_minor` | integer | yes |
+| `BankStatementSummary` | `period_end` | date | yes |
+| `BankStatementSummary` | `period_start` | date | yes |
+| `BankStatementSummary` | `reconciliation` | ReconciliationLink or null | yes |
+| `BankStatementSummary` | `rows_imported` | integer | yes |
+| `BankStatementSummary` | `statement_reference` | string | yes |
+| `BankStatement` | `allowed_actions` | array of string | yes |
+| `BankStatement` | `bank_account` | BankAccountRef | yes |
+| `BankStatement` | `closing_balance_minor` | integer | yes |
+| `BankStatement` | `company_id` | integer | yes |
+| `BankStatement` | `currency_code` | string | yes |
+| `BankStatement` | `duplicates_excluded` | integer | yes |
+| `BankStatement` | `file_name` | string | yes |
+| `BankStatement` | `id` | integer | yes |
+| `BankStatement` | `imported_at` | date-time | yes |
+| `BankStatement` | `imported_by` | UserRef | yes |
+| `BankStatement` | `opening_balance_minor` | integer | yes |
+| `BankStatement` | `period_end` | date | yes |
+| `BankStatement` | `period_start` | date | yes |
+| `BankStatement` | `reconciliation` | ReconciliationLink or null | yes |
+| `BankStatement` | `rows` | array of BankTransactionRow | yes |
+| `BankStatement` | `rows_imported` | integer | yes |
+| `BankStatement` | `statement_reference` | string | yes |
+| `ReconciliationLink` | `id` | integer | yes |
+| `ReconciliationLink` | `session_number` | string | yes |
+| `ReconciliationLink` | `status` | string (one of `in_progress`, `pending_signoff`, `closed`) | yes |
+| `StatementPreview` | `already_imported` | boolean | yes |
+| `StatementPreview` | `balance_check` | BalanceCheck | yes |
+| `StatementPreview` | `currency_code` | string | yes |
+| `StatementPreview` | `duplicate_count` | integer | yes |
+| `StatementPreview` | `error_count` | integer | yes |
+| `StatementPreview` | `row_count` | integer | yes |
+| `StatementPreview` | `rows` | array of StatementPreviewRow | yes |
+| `StatementPreviewRow` | `amount_minor` | integer or null | yes |
+| `StatementPreviewRow` | `bank_txn_id` | string or null | yes |
+| `StatementPreviewRow` | `duplicate_of_row_number` | integer or null | yes |
+| `StatementPreviewRow` | `errors` | array of string | yes |
+| `StatementPreviewRow` | `is_duplicate` | boolean | yes |
+| `StatementPreviewRow` | `reference` | string or null | yes |
+| `StatementPreviewRow` | `row_number` | integer | yes |
+| `StatementPreviewRow` | `txn_date` | date or null | yes |
+| `BalanceCheck` | `agrees` | boolean | yes |
+| `BalanceCheck` | `closing_balance_minor` | integer | yes |
+| `BalanceCheck` | `computed_closing_minor` | integer | yes |
+| `BalanceCheck` | `difference_minor` | integer | yes |
+| `BalanceCheck` | `opening_balance_minor` | integer | yes |
+| `BalanceCheck` | `rows_counted` | integer | yes |
+| `BalanceCheck` | `rows_net_minor` | integer | yes |
+| `BankTransactionRow` | `amount_minor` | integer | yes |
+| `BankTransactionRow` | `bank_txn_id` | string | yes |
+| `BankTransactionRow` | `duplicate_of_id` | integer or null | yes |
+| `BankTransactionRow` | `exception_type` | string (one of `duplicate_import`, `reference_mismatch`, `bank_fee`, `unmatched_bank`, `unpresented_payment`, `deposit_in_transit`, `currency_mismatch`) or null | yes |
+| `BankTransactionRow` | `id` | integer | yes |
+| `BankTransactionRow` | `match_rule` | string (one of `R1`, `manual`, `R2_confirmed`, `adjustment`) or null | yes |
+| `BankTransactionRow` | `reference` | string | yes |
+| `BankTransactionRow` | `row_number` | integer | yes |
+| `BankTransactionRow` | `status` | string (one of `unmatched`, `matched`, `duplicate`) | yes |
+| `BankTransactionRow` | `txn_date` | date | yes |
+| `ReconciliationSummary` | `bank_account` | BankAccountRef | yes |
+| `ReconciliationSummary` | `company_id` | integer | yes |
+| `ReconciliationSummary` | `created_at` | date-time | yes |
+| `ReconciliationSummary` | `id` | integer | yes |
+| `ReconciliationSummary` | `open_exceptions` | integer | yes |
+| `ReconciliationSummary` | `period_end` | date | yes |
+| `ReconciliationSummary` | `period_start` | date | yes |
+| `ReconciliationSummary` | `prepared_by` | UserRef | yes |
+| `ReconciliationSummary` | `session_number` | string | yes |
+| `ReconciliationSummary` | `signed_off_at` | date-time or null | yes |
+| `ReconciliationSummary` | `signed_off_by` | UserRef or null | yes |
+| `ReconciliationSummary` | `statement_id` | integer | yes |
+| `ReconciliationSummary` | `statement_reference` | string | yes |
+| `ReconciliationSummary` | `status` | string (one of `in_progress`, `pending_signoff`, `closed`) | yes |
+| `ReconciliationSummary` | `unreconciled_difference_minor` | integer | yes |
+| `Reconciliation` | `adjustments` | array of ReconAdjustment | yes |
+| `Reconciliation` | `allowed_actions` | array of string (one of `run_matching`, `manual_match`, `decide_proposal`, `propose_adjustment`, `submit`, `sign_off`, `reject_signoff`) | yes |
+| `Reconciliation` | `bank_account` | BankAccountRef | yes |
+| `Reconciliation` | `company_id` | integer | yes |
+| `Reconciliation` | `created_at` | date-time | yes |
+| `Reconciliation` | `exceptions` | array of ReconException | yes |
+| `Reconciliation` | `figures` | ReconciliationFigures | yes |
+| `Reconciliation` | `id` | integer | yes |
+| `Reconciliation` | `ledger_lines` | array of ReconLedgerLine | yes |
+| `Reconciliation` | `matches` | array of ReconMatch | yes |
+| `Reconciliation` | `open_exceptions` | integer | yes |
+| `Reconciliation` | `period_end` | date | yes |
+| `Reconciliation` | `period_start` | date | yes |
+| `Reconciliation` | `prepared_by` | UserRef | yes |
+| `Reconciliation` | `rows` | array of ReconStatementRow | yes |
+| `Reconciliation` | `rules` | ReconciliationRules | yes |
+| `Reconciliation` | `session_number` | string | yes |
+| `Reconciliation` | `signed_off_at` | date-time or null | yes |
+| `Reconciliation` | `signed_off_by` | UserRef or null | yes |
+| `Reconciliation` | `signoff_rejection` | SignoffRejection or null | yes |
+| `Reconciliation` | `statement_id` | integer | yes |
+| `Reconciliation` | `statement_reference` | string | yes |
+| `Reconciliation` | `status` | string (one of `in_progress`, `pending_signoff`, `closed`) | yes |
+| `Reconciliation` | `submitted_at` | date-time or null | yes |
+| `Reconciliation` | `submitted_by` | UserRef or null | yes |
+| `Reconciliation` | `unreconciled_difference_minor` | integer | yes |
+| `ReconciliationFigures` | `adjusted_ledger_balance_minor` | integer | yes |
+| `ReconciliationFigures` | `adjustments_minor` | integer | yes |
+| `ReconciliationFigures` | `auto_matched_pairs` | integer | yes |
+| `ReconciliationFigures` | `bank_fee_rows` | integer | yes |
+| `ReconciliationFigures` | `bank_fees_minor` | integer | yes |
+| `ReconciliationFigures` | `currency_code` | string | yes |
+| `ReconciliationFigures` | `deposit_in_transit_count` | integer | yes |
+| `ReconciliationFigures` | `deposits_in_transit_minor` | integer | yes |
+| `ReconciliationFigures` | `duplicate_rows_excluded` | integer | yes |
+| `ReconciliationFigures` | `is_snapshot` | boolean | yes |
+| `ReconciliationFigures` | `ledger_balance_before_adjustments_minor` | integer | yes |
+| `ReconciliationFigures` | `reconciled_bank_balance_minor` | integer | yes |
+| `ReconciliationFigures` | `reference_mismatch_count` | integer | yes |
+| `ReconciliationFigures` | `statement_closing_balance_minor` | integer | yes |
+| `ReconciliationFigures` | `statement_rows_imported` | integer | yes |
+| `ReconciliationFigures` | `unadjusted_difference_minor` | integer | yes |
+| `ReconciliationFigures` | `unmatched_bank_minor` | integer | yes |
+| `ReconciliationFigures` | `unmatched_bank_rows` | integer | yes |
+| `ReconciliationFigures` | `unpresented_payment_count` | integer | yes |
+| `ReconciliationFigures` | `unpresented_payments_minor` | integer | yes |
+| `ReconciliationFigures` | `unreconciled_difference_minor` | integer | yes |
+| `ReconStatementRow` | `amount_minor` | integer | yes |
+| `ReconStatementRow` | `bank_txn_id` | string | yes |
+| `ReconStatementRow` | `duplicate_of_id` | integer or null | yes |
+| `ReconStatementRow` | `id` | integer | yes |
+| `ReconStatementRow` | `reference` | string | yes |
+| `ReconStatementRow` | `row_number` | integer | yes |
+| `ReconStatementRow` | `status` | string (one of `unmatched`, `matched`, `duplicate`) | yes |
+| `ReconStatementRow` | `txn_date` | date | yes |
+| `ReconLedgerLine` | `amount_minor` | integer | yes |
+| `ReconLedgerLine` | `bank_ref` | string or null | yes |
+| `ReconLedgerLine` | `currency_code` | string | yes |
+| `ReconLedgerLine` | `description` | string or null | yes |
+| `ReconLedgerLine` | `gl_date` | date | yes |
+| `ReconLedgerLine` | `journal` | JournalLink or null | yes |
+| `ReconLedgerLine` | `ledger_entry_id` | integer | yes |
+| `ReconLedgerLine` | `reference` | string or null | yes |
+| `ReconLedgerLine` | `source_document` | LedgerSourceDocument or null | yes |
+| `LedgerSourceDocument` | `id` | integer | yes |
+| `LedgerSourceDocument` | `number` | string | yes |
+| `LedgerSourceDocument` | `type` | string | yes |
+| `ReconMatch` | `allowed_actions` | array of string | yes |
+| `ReconMatch` | `bank_transaction_ids` | array of integer | yes |
+| `ReconMatch` | `created_at` | date-time | yes |
+| `ReconMatch` | `created_by` | UserRef | yes |
+| `ReconMatch` | `id` | integer | yes |
+| `ReconMatch` | `ledger_entry_ids` | array of integer | yes |
+| `ReconMatch` | `match_type` | string (one of `auto`, `manual`, `adjustment`) | yes |
+| `ReconMatch` | `reason` | string or null | yes |
+| `ReconMatch` | `reversal_reason` | string or null | yes |
+| `ReconMatch` | `reversed_at` | date-time or null | yes |
+| `ReconMatch` | `reversed_by` | UserRef or null | yes |
+| `ReconMatch` | `rule` | string (one of `R1`, `manual`, `R2_confirmed`, `adjustment`) | yes |
+| `ReconMatch` | `status` | string (one of `active`, `reversed`) | yes |
+| `ReconException` | `adjustment_id` | integer or null | yes |
+| `ReconException` | `allowed_actions` | array of string (one of `confirm`, `reject`) | yes |
+| `ReconException` | `amount_minor` | integer | yes |
+| `ReconException` | `bank_transaction_id` | integer or null | yes |
+| `ReconException` | `exception_type` | string (one of `duplicate_import`, `reference_mismatch`, `bank_fee`, `unmatched_bank`, `unpresented_payment`, `deposit_in_transit`, `currency_mismatch`) | yes |
+| `ReconException` | `id` | integer | yes |
+| `ReconException` | `ledger_entry_id` | integer or null | yes |
+| `ReconException` | `match_id` | integer or null | yes |
+| `ReconException` | `note` | string or null | yes |
+| `ReconException` | `resolution` | string or null | yes |
+| `ReconException` | `resolved_at` | date-time or null | yes |
+| `ReconException` | `resolved_by` | UserRef or null | yes |
+| `ReconException` | `rule` | string (one of `R0`, `R2`, `R3`, `R4`, `R5`, `currency`) | yes |
+| `ReconException` | `status` | string (one of `open`, `resolved`, `excluded`, `timing`, `superseded`) | yes |
+| `ReconAdjustment` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `ReconAdjustment` | `approved_at` | date-time or null | yes |
+| `ReconAdjustment` | `approved_by` | UserRef or null | yes |
+| `ReconAdjustment` | `gl_date` | date | yes |
+| `ReconAdjustment` | `id` | integer | yes |
+| `ReconAdjustment` | `journal` | JournalLink or null | yes |
+| `ReconAdjustment` | `kind` | string (one of `bank_charges`, `suspense`) | yes |
+| `ReconAdjustment` | `lines` | array of AdjustmentLine | yes |
+| `ReconAdjustment` | `prepared_at` | date-time | yes |
+| `ReconAdjustment` | `prepared_by` | UserRef | yes |
+| `ReconAdjustment` | `rejected_at` | date-time or null | yes |
+| `ReconAdjustment` | `rejected_by` | UserRef or null | yes |
+| `ReconAdjustment` | `rejection_reason` | string or null | yes |
+| `ReconAdjustment` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `ReconAdjustment` | `total_minor` | integer | yes |
+| `AdjustmentLine` | `account` | GlAccountRef | yes |
+| `AdjustmentLine` | `amount_minor` | integer | yes |
+| `AdjustmentLine` | `bank_ref` | string | yes |
+| `AdjustmentLine` | `line_number` | integer | yes |
+| `AdjustmentLine` | `side` | string (one of `Dr`, `Cr`) | yes |
+| `SignoffRejection` | `reason` | string | yes |
+| `SignoffRejection` | `rejected_at` | date-time | yes |
+| `SignoffRejection` | `rejected_by` | UserRef | yes |
+| `SuspenseItem` | `age_days` | integer | yes |
+| `SuspenseItem` | `allowed_actions` | array of string (one of `prepare_clearance`, `approve_clearance`, `reject_clearance`) | yes |
+| `SuspenseItem` | `amount_minor` | integer | yes |
+| `SuspenseItem` | `bank_account` | BankAccountRef | yes |
+| `SuspenseItem` | `bank_transaction` | SuspenseBankTransaction | yes |
+| `SuspenseItem` | `clearance` | SuspenseClearance or null | yes |
+| `SuspenseItem` | `company_id` | integer | yes |
+| `SuspenseItem` | `currency_code` | string | yes |
+| `SuspenseItem` | `id` | integer | yes |
+| `SuspenseItem` | `journal` | JournalLink or null | yes |
+| `SuspenseItem` | `opened_on` | date | yes |
+| `SuspenseItem` | `session` | SuspenseSession or null | yes |
+| `SuspenseItem` | `status` | string (one of `open`, `pending_clearance`, `cleared`) | yes |
+| `SuspenseBankTransaction` | `bank_txn_id` | string | yes |
+| `SuspenseBankTransaction` | `id` | integer | yes |
+| `SuspenseBankTransaction` | `reference` | string | yes |
+| `SuspenseBankTransaction` | `txn_date` | date | yes |
+| `SuspenseSession` | `id` | integer | yes |
+| `SuspenseSession` | `session_number` | string | yes |
+| `SuspenseClearance` | `account` | GlAccountRef | yes |
+| `SuspenseClearance` | `approved_at` | date-time or null | yes |
+| `SuspenseClearance` | `approved_by` | UserRef or null | yes |
+| `SuspenseClearance` | `counterparty_code` | string or null | yes |
+| `SuspenseClearance` | `counterparty_type` | string (one of `customer`, `supplier`) or null | yes |
+| `SuspenseClearance` | `gl_date` | date | yes |
+| `SuspenseClearance` | `journal` | JournalLink or null | yes |
+| `SuspenseClearance` | `prepared_at` | date-time | yes |
+| `SuspenseClearance` | `prepared_by` | UserRef | yes |
+| `SuspenseClearance` | `reason` | string | yes |
+| `BsrOverview` | `company_id` | integer | yes |
+| `BsrOverview` | `period` | BsrPeriod | yes |
+| `BsrOverview` | `rows` | array of BsrRow | yes |
+| `BsrPeriod` | `end_date` | date | yes |
+| `BsrPeriod` | `id` | integer | yes |
+| `BsrPeriod` | `name` | string | yes |
+| `BsrPeriod` | `start_date` | date | yes |
+| `BsrPeriod` | `status` | string (one of `future`, `open`, `closed`) | yes |
+| `BsrRow` | `account` | BsrAccountRef | yes |
+| `BsrRow` | `allowed_actions` | array of string (one of `prepare`, `review`, `reject`) | yes |
+| `BsrRow` | `currency_code` | string | yes |
+| `BsrRow` | `difference_minor` | integer or null | yes |
+| `BsrRow` | `gl_balance_minor` | integer | yes |
+| `BsrRow` | `reconciliation` | BsrReconciliation or null | yes |
+| `BsrRow` | `support_note` | string or null | yes |
+| `BsrRow` | `support_source` | string (one of `bank_reconciliation`, `sub_ledger`, `suspense_register`, `manual`) | yes |
+| `BsrRow` | `supporting_balance_minor` | integer or null | yes |
+| `BsrAccountRef` | `account_type` | string | yes |
+| `BsrAccountRef` | `code` | string | yes |
+| `BsrAccountRef` | `id` | integer | yes |
+| `BsrAccountRef` | `name` | string | yes |
+| `BsrReconciliation` | `difference_minor` | integer | yes |
+| `BsrReconciliation` | `explanation` | string | yes |
+| `BsrReconciliation` | `gl_balance_minor` | integer | yes |
+| `BsrReconciliation` | `id` | integer | yes |
+| `BsrReconciliation` | `prepared_at` | date-time | yes |
+| `BsrReconciliation` | `prepared_by` | UserRef | yes |
+| `BsrReconciliation` | `rejected_at` | date-time or null | yes |
+| `BsrReconciliation` | `rejected_by` | UserRef or null | yes |
+| `BsrReconciliation` | `rejection_reason` | string or null | yes |
+| `BsrReconciliation` | `reviewed_at` | date-time or null | yes |
+| `BsrReconciliation` | `reviewed_by` | UserRef or null | yes |
+| `BsrReconciliation` | `status` | string (one of `prepared`, `reviewed`, `rejected`) | yes |
+| `BsrReconciliation` | `supporting_balance_minor` | integer | yes |
+| `ApprovalItem` | `action` | string (one of `approve`, `release`, `sign_off`, `review`) | yes |
+| `ApprovalItem` | `amount_minor` | integer | yes |
+| `ApprovalItem` | `counterparty` | string | yes |
+| `ApprovalItem` | `currency_code` | string | yes |
+| `ApprovalItem` | `id` | integer | yes |
+| `ApprovalItem` | `number` | string | yes |
+| `ApprovalItem` | `period_id` | integer or null | no |
+| `ApprovalItem` | `submitted_at` | date-time or null | yes |
+| `ApprovalItem` | `type` | string (one of `purchase_order`, `supplier_invoice`, `supplier_credit_note`, `payment_batch`, `timesheet`, `customer_invoice`, `customer_receipt`, `bank_adjustment`, `reconciliation_signoff`, `suspense_clearance`, `opening_balance_journal`, `bsr_review`) | yes |
+
+### 13.4 Bank accounts and CSV mappings
+
+#### GET /api/v1/bank-accounts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the bank accounts of one company by code, each with the ledger balance in the account's own currency, the period end of its latest closed reconciliation and the caller's `allowed_actions` (`edit`, `manage_mappings`).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `Page[BankAccountSummary]` (`{items, total}`).
+- **Validation:** `company_id` required; `limit` 1 to 200 (default 50), `offset` from 0. `ledger_balance_minor` is the signed sum (debit +, credit -) of the transaction amounts of every posted entry on the account's GL account in the account's currency, whatever the date. `last_reconciled_period_end` is the greatest period end of the account's `closed` sessions, or null.
+- **Permissions:** `bank.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `bank_accounts`, `chart_of_accounts`, `ledger_entries`, `reconciliation_sessions`.
+- **Audit effects:** None.
+
+#### GET /api/v1/bank-accounts/{account_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One bank account with its matching rules (tolerance, fee keywords, fee account, suspense account), its CSV mappings, its statements (newest period first) and its reconciliations (newest first).
+- **Request schema:** Path: `account_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `BankAccountDetail`.
+- **Validation:** Path id only.
+- **Permissions:** `bank.read` in the account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: as the list, plus `reconciliation_rules`, `statement_import_mappings`, `bank_statements`.
+- **Audit effects:** None.
+
+#### POST /api/v1/bank-accounts
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Create a bank account and, with it, its matching rules (tolerance 3 days, fee keywords `FEE,CHARGE`, fee account 6500, suspense account 2900: the scenario D values).
+- **Request schema:** Body: `BankAccountInput` (section 13.3).
+- **Response schema:** 201 `BankAccountDetail`.
+- **Validation:** The schema first: `code` matches `BA-{UK|EU|ME}-{CCY}-{NN}`, `gl_account_code` is four digits, unknown fields are refused. Then the engine, which stops at the first error and saves nothing: the code must carry the company's prefix and the account's currency (422 `invalid_bank_account_code`); the currency must exist and be active (422 `unknown_currency`, `inactive_currency`); `purpose` one of `operating`, `payroll`, `deposit`, `foreign_currency` (422 `invalid_purpose`); `masked_account_number` of the synthetic form `SYN-****NNNN` (422 `invalid_masked_number`); the GL account must exist, be active and be an asset account (422 `invalid_gl_account`); the code unused (409 `duplicate_code`); the GL account not already linked to a bank account of the company (409 `duplicate_gl_account`); the rules' accounts valid (422 `invalid_rule_account`, only if the chart lacks an active 6500 or 2900).
+- **Permissions:** `bank.accounts.manage` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_code`, `duplicate_gl_account`; 422 `invalid_bank_account_code`, `invalid_gl_account`, `unknown_currency`, `inactive_currency`, `invalid_purpose`, `invalid_masked_number`, `invalid_text`, `invalid_date`, `invalid_rule_account`.
+- **Database effects:** One transaction. Inserts one `bank_accounts` row and one `reconciliation_rules` row, and two `audit_logs` rows. `UNIQUE (company_id, gl_account_id)` and the `code` CHECKs back the engine checks.
+- **Audit effects:** `bank_account.created`, `detail_json` `{code, currency, gl_account}`; `bank_account.rules_created`.
+
+#### PUT /api/v1/bank-accounts/{account_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Change a bank account's name, bank name, masked number, purpose, opening date, active flag or GL account. The body is the whole `BankAccountInput`: the code is required by the schema but is fixed and ignored, and an omitted `is_active` is read as true and an omitted `opened_on` as null (the call replaces those fields).
+- **Request schema:** Body: `BankAccountInput` (section 13.3). Path: `account_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `BankAccountDetail`.
+- **Validation:** As create for the fields it changes. `company_id` and `currency_code` must equal the stored values (422 `immutable_field`). The GL account cannot change once the account has a statement (409 `gl_account_locked`) and cannot move to a GL account that already belongs to another bank account of the company (409 `duplicate_gl_account`). `masked_account_number`, `purpose`, `gl_account_code` as create.
+- **Permissions:** `bank.accounts.manage` in the account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `gl_account_locked`, `duplicate_gl_account`; 422 `immutable_field`, `invalid_gl_account`, `invalid_purpose`, `invalid_masked_number`, `invalid_text`, `invalid_date`.
+- **Database effects:** Updates the `bank_accounts` row (`updated_at`); one `audit_logs` row. The reconciliation rules are not touched.
+- **Audit effects:** `bank_account.updated`, `detail_json` `{changed: [field names]}`.
+
+#### GET /api/v1/bank-accounts/{account_id}/mappings
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the CSV mappings saved for a bank account.
+- **Request schema:** Path: `account_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Page[StatementMapping]` (`{items, total}`; not paged, every mapping of the account in id order).
+- **Validation:** Path id only.
+- **Permissions:** `bank.read` in the account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `statement_import_mappings`.
+- **Audit effects:** None.
+
+#### POST /api/v1/bank-accounts/{account_id}/mappings
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Save a CSV mapping for a bank account: which columns hold the bank transaction ID, date, reference and amount.
+- **Request schema:** Body: `StatementMappingInput` (section 13.3). Path: `account_id` (integer, 1 to 2147483647).
+- **Response schema:** 201 `StatementMapping`.
+- **Validation:** The schema first (`delimiter` one of comma, semicolon, tab; `date_format` `YYYY-MM-DD` or `DD/MM/YYYY`). Then the engine: either one signed `col_amount`, or both `col_debit` and `col_credit`, never both forms and never half (422 `invalid_mapping`); without a header row every column must be a 1-based number written as digits; every field needs its own column (422 `invalid_mapping`); the name must be unused on the account (409 `duplicate_name`).
+- **Permissions:** `bank.accounts.manage` in the account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_name`; 422 `invalid_mapping`, `invalid_text`.
+- **Database effects:** Inserts one `statement_import_mappings` row; one `audit_logs` row. CHECK `amount_xor_debit_credit` and `UNIQUE (bank_account_id, name)` back the engine.
+- **Audit effects:** `statement_mapping.created`, `detail_json` `{bank_account, name}`.
+
+#### PUT /api/v1/statement-mappings/{mapping_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Replace a CSV mapping's fields (the whole `StatementMappingInput`).
+- **Request schema:** Body: `StatementMappingInput` (section 13.3). Path: `mapping_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `StatementMapping`.
+- **Validation:** As create; the merged result is validated as a whole. A new name must be unused on the account (409 `duplicate_name`). A mapping already used by an imported statement can still be edited: the statement keeps its `mapping_id` and its rows are not re-read.
+- **Permissions:** `bank.accounts.manage` in the mapping's company (the mapping's account decides it).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_name`; 422 `invalid_mapping`, `invalid_text`.
+- **Database effects:** Updates the `statement_import_mappings` row; one `audit_logs` row.
+- **Audit effects:** `statement_mapping.updated`, `detail_json` `{changed: [field names]}`.
+
+
+### 13.5 Bank statements
+
+#### POST /api/v1/bank-statements/preview
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Parse a statement CSV with a saved mapping exactly as an import would, and report what would happen. Nothing is saved and nothing is audited. Shows every row with its parsed date, reference and signed amount, the errors of each row, the R0 duplicates (a repeated bank transaction ID within the file, in row order, or one already stored for the account) and the balance check: opening balance plus the non-duplicate rows against the stated closing balance.
+- **Request schema:** Body: `StatementImportInput` (section 13.3).
+- **Response schema:** 200 `StatementPreview`.
+- **Validation:** Body `StatementImportInput`. File-level problems are errors (422 `missing_column`, `empty_file`, `no_rows`, `too_many_rows` (more than 5,000 data rows), `invalid_csv`, `invalid_period`; 413 `file_too_large` over 1,000,000 bytes). Row problems are returned in `rows[].errors` (the preview answers 200): a missing or over-long (more than 30 characters) transaction ID, a date that is not in the mapping's format or is outside the statement period, a reference over 200 characters, and an amount that is empty, has more than two decimals, is zero, is over the maximum, has both a debit and a credit, or has a negative debit or credit. Amounts are parsed with `Decimal` from text (optional sign, correctly placed thousands commas, at most two decimals), never float. `balance_check.agrees` is true only when the difference is zero and no row has an error. `already_imported` is true when the same file (SHA-256 of the text) was imported for the account; the preview does not report a period overlap, the import does.
+- **Permissions:** `bank.statements.import` in the bank account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 413 `file_too_large` (over 1,000,000 bytes of UTF-8); 422 `invalid_period`, `mapping_wrong_account`, `invalid_file`, `invalid_csv`, `empty_file`, `missing_column`, `no_rows`, `too_many_rows`, `invalid_text`, `invalid_date`, `invalid_amount`; 404 `not_found` (bank account or mapping); 409 `bank_account_inactive`.
+- **Database effects:** Read-only: `bank_accounts`, `statement_import_mappings`, `bank_transactions` (for R0), `bank_statements`.
+- **Audit effects:** None.
+
+#### POST /api/v1/bank-statements
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Import a statement: store the statement and every row, duplicates included. A duplicate (R0) is stored with status `duplicate` and `duplicate_of_id` and takes no part in matching or in the balance check.
+- **Request schema:** Body: `StatementImportInput` (section 13.3).
+- **Response schema:** 201 `BankStatement` (rows with their status; no reconciliation yet).
+- **Validation:** As the preview, then the import is refused, nothing saved, when: the same file was already imported for the account (409 `statement_already_imported`); the period overlaps an earlier statement of the account (409 `statement_period_overlap`); any row has an error (422 `statement_has_errors`); or opening balance plus the non-duplicate rows does not equal the stated closing balance (422 `statement_unbalanced`, the message carries the sentence "Opening ... + n rows (...) = ..., does not agree to the stated closing balance ... (difference ...)"). When several apply, the first of those in that order names the error; `detail.blocking` lists all of them, `detail.errors` the row errors (`{row_number, line_number, field, code, message}`) and `detail.balance` the balance check.
+- **Permissions:** `bank.statements.import` in the bank account's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `statement_already_imported`, `statement_period_overlap`; 422 `statement_has_errors`, `statement_unbalanced`; and as the preview: 413 `file_too_large` (over 1,000,000 bytes of UTF-8); 422 `invalid_period`, `mapping_wrong_account`, `invalid_file`, `invalid_csv`, `empty_file`, `missing_column`, `no_rows`, `too_many_rows`, `invalid_text`, `invalid_date`, `invalid_amount`; 404 `not_found` (bank account or mapping); 409 `bank_account_inactive`.
+- **Database effects:** One transaction. Inserts one `bank_statements` row (with `file_sha256`, `rows_imported`, `duplicates_excluded`) and one `bank_transactions` row per data row (status `unmatched` or `duplicate`), and one `audit_logs` row. `UNIQUE (bank_account_id, file_sha256)` and the partial unique index on (`bank_account_id`, `bank_txn_id`) WHERE `status <> 'duplicate'` back the engine; a database IntegrityError that gets past it is 409 `conflict`.
+- **Audit effects:** `bank_statement.imported`, `detail_json` `{bank_account, statement_reference, rows, duplicates, file_sha256, closing_balance_minor}`.
+
+#### GET /api/v1/bank-statements
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the imported statements of one company, newest period first, optionally for one bank account. Each carries the link to its reconciliation, if one was started.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `bank_account_id`: integer (min 1; max 2147483647) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `Page[BankStatementSummary]` (`{items, total}`).
+- **Validation:** `company_id` required; `bank_account_id` optional; `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `bank.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `bank_statements`, `bank_accounts`, `reconciliation_sessions`, `users`.
+- **Audit effects:** None.
+
+#### GET /api/v1/bank-statements/{statement_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One statement with every row: its status, the duplicate flag and original, the rule of its active match (`match_rule`) and its open or excluded exception type. Before a reconciliation exists the rows carry neither. `allowed_actions` is `start_reconciliation` when the statement has no reconciliation, the account is active and the caller holds `bank.reconciliations.prepare`.
+- **Request schema:** Path: `statement_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `BankStatement`.
+- **Validation:** Path id only.
+- **Permissions:** `bank.read` in the statement's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `bank_statements`, `bank_transactions`, `reconciliation_matches`, `reconciliation_match_items`, `reconciliation_exceptions`.
+- **Audit effects:** None.
+
+
+### 13.6 Reconciliations
+
+A reconciliation is the matching of one imported statement with the ledger entries of the bank account's GL account. Starting it runs matching; the reconciler then confirms or rejects proposals, matches by hand, and proposes the fee and suspense journals; a second user approves those; the reconciler submits; a third person signs off. The ledger side is read from the ledger every time and never stored or typed in.
+
+#### GET /api/v1/reconciliations
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the reconciliations of one company, newest first, with the unreconciled difference (live from the ledger while open, the snapshot once signed off) and the number of open exceptions.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `bank_account_id`: integer (min 1; max 2147483647) or null; `status`: string (one of `in_progress`, `pending_signoff`, `closed`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `Page[ReconciliationSummary]` (`{items, total}`).
+- **Validation:** `company_id` required; `bank_account_id` and `status` (`in_progress`, `pending_signoff`, `closed`) optional; `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `bank.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `reconciliation_sessions`, `bank_statements`, `bank_accounts`, `reconciliation_exceptions`, and `ledger_entries` for the live figures of open sessions.
+- **Audit effects:** None.
+
+#### POST /api/v1/reconciliations
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Start the reconciliation of an imported statement and run matching R0 to R5 at once: R1 matches are created, and R0, R2, R3, R4, R5 and currency exceptions are raised. The caller becomes the preparer.
+- **Request schema:** Body: `StartReconciliationInput` (section 13.3).
+- **Response schema:** 201 `Reconciliation`.
+- **Validation:** Body `StartReconciliationInput` `{statement_id}`. One per statement (409 `reconciliation_exists`, `detail.session_id`); the bank account must be active (409 `bank_account_inactive`). The session number is `REC-{UK|EU|ME}-{YYYY}-{NNNN}` (year of the period end; 1 plus the highest used in the series).
+- **Permissions:** `bank.reconciliations.prepare` in the statement's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `reconciliation_exists`, `bank_account_inactive`.
+- **Database effects:** One transaction. Inserts one `reconciliation_sessions` row (status `in_progress`), one `reconciliation_matches` row (rule `R1`) and two `reconciliation_match_items` rows per auto-match, sets the matched `bank_transactions.status` to `matched`, inserts the `reconciliation_exceptions` rows, and writes the audit rows. The ledger is only read.
+- **Audit effects:** `reconciliation_session.created` `{session_number, bank_account, statement_reference}`; one `reconciliation_match.matched` per R1 pair `{rule: R1, bank_txn_id, ledger_entry_id, amount_minor, session_number}`; `reconciliation_session.matched` `{auto_matches, exceptions, superseded}`.
+
+#### GET /api/v1/reconciliations/{reconciliation_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Everything the workspace shows: the figures, the account's rules, every statement row, the candidate ledger lines, matches, exceptions, adjustments with their journal lines, who submitted and any sign-off rejection, and the caller's `allowed_actions`.
+- **Request schema:** Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Path id only. `figures` are computed from the ledger on every read while the session is `in_progress` or `pending_signoff` (`is_snapshot` false) and are the sign-off snapshot once `closed` (`is_snapshot` true). `ledger_lines` are the entries of the account's GL account up to the period end that are open or matched in this session (a line matched in an earlier session is not shown), each with its displayed reference (the line reference, else the header reference, else the source reference), its source document and its `bank_ref` (stored, or the bank transaction ID of the active match that clears it). `exceptions` omit `superseded` ones. A pending or rejected adjustment's `lines` are rebuilt from the statement rows its exceptions still name; a posted one's are its journal's lines. `allowed_actions`: with `bank.reconciliations.prepare` on an `in_progress` session `run_matching`, `manual_match`, `decide_proposal` (an open R2 proposal exists), `propose_adjustment` (an open fee or unmatched row without a pending adjustment of its kind, on a functional-currency account) and `submit` (nothing blocks); with `bank.reconciliations.approve` on a `pending_signoff` session, for a user who neither prepared nor submitted it, `sign_off` (nothing blocks) and `reject_signoff`.
+- **Permissions:** `bank.read` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `reconciliation_*`, `bank_transactions`, `bank_statements`, `bank_accounts`, `ledger_entries`, `journal_headers`, `journal_lines`, the sub-ledger document tables (for `source_document`), `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/run-matching
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Run matching again. Active matches and resolved or excluded exceptions are kept; the open and timing exceptions are marked `superseded` (kept) and the current ones are created.
+- **Request schema:** Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** The session must be `in_progress` (409 `invalid_status`). Deterministic: R1 then R2 walk the statement rows in (date, row number) order against the unmatched ledger lines with the same signed amount and a date within the account's tolerance (R1 also needs a match key of the line inside the normalised statement reference); ties go to the smallest date difference, then the earliest GL date, then the lowest ledger entry id; one row to one line. R2 raises a proposal, never a match; a proposal rejected earlier is not proposed again.
+- **Permissions:** `bank.reconciliations.prepare` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`.
+- **Database effects:** As start: new auto-matches and items, `bank_transactions.status`, superseded and new `reconciliation_exceptions` rows.
+- **Audit effects:** One `reconciliation_match.matched` per new R1 pair and `reconciliation_session.matched`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/manual-matches
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Match one or more statement rows to one or more ledger lines of the account by hand. The totals must be equal to the minor unit.
+- **Request schema:** Body: `ManualMatchInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 201 `Reconciliation`.
+- **Validation:** Body `ManualMatchInput` (at least one id each side, at most 500; `reason` 5 to 500 characters). The session must be `in_progress` (409 `invalid_status`). Each row must belong to the session's statement (422 `row_not_in_statement`), not be a duplicate (422 `row_is_duplicate`), be unmatched (409 `row_already_matched`) and not be in a pending adjustment (409 `row_in_pending_adjustment`); each ledger line must be an open line of the account (409 `line_already_matched`; 422 `line_not_available`: wrong account, dated after the period end, another currency, an opening balance); no id twice (422 `invalid_selection`); the signed totals equal (422 `totals_differ`, `detail.bank_total_minor`, `ledger_total_minor`, `difference_minor`).
+- **Permissions:** `bank.reconciliations.prepare` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `row_already_matched`, `row_in_pending_adjustment`, `line_already_matched`; 422 `invalid_reason`, `invalid_selection`, `row_not_in_statement`, `row_is_duplicate`, `line_not_available`, `totals_differ`.
+- **Database effects:** Inserts one `reconciliation_matches` row (`match_type` manual, rule `manual`, the reason) and its items, sets the rows `matched`, recomputes the exceptions.
+- **Audit effects:** `reconciliation_match.matched`, `detail_json` `{rule: manual, reason, session_number, bank_txn_ids, ledger_entry_ids, amount_minor}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/matches/{match_id}/reverse
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Undo a match before sign-off. The match is kept with status `reversed` (who, when, why); its items become inactive and its rows return to `unmatched`. A manual, an R2-confirmed and an auto match can be undone; an adjustment match cannot, because it ties a posted journal to its statement row.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647); `match_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Body `ReasonInput`. The session must be `in_progress` (409 `invalid_status`); the match must belong to it and be active (409 `invalid_status` otherwise); an `adjustment` match is refused (409 `adjustment_match_not_reversible`). A reversed pair may be matched or proposed again by a later run.
+- **Permissions:** `bank.reconciliations.prepare` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 404 `not_found` (match not in this session); 409 `invalid_status`, `adjustment_match_not_reversible`; 422 `invalid_reason`.
+- **Database effects:** Sets the match `status` reversed and `reversed_by_user_id`, `reversed_at`, `reversal_reason`; its items `is_active` 0; the rows `unmatched`; recomputes the exceptions.
+- **Audit effects:** `reconciliation_match.unmatched`, `detail_json` `{rule, reason, session_number, bank_txn_ids, ledger_entry_ids}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/exceptions/{exception_id}/confirm
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Confirm a proposed match (an open R2 `reference_mismatch` exception): it becomes a manual match with rule `R2_confirmed` and the reason.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647); `exception_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Body `ReasonInput`. Session `in_progress` (409 `invalid_status`); the exception must be in this session (404), be a `reference_mismatch` (409 `not_a_proposal`) and be open (409 `invalid_status`); the row and the ledger line must still be open (409 `proposal_stale`: run matching again).
+- **Permissions:** `bank.reconciliations.prepare` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 404 `not_found`; 409 `invalid_status`, `not_a_proposal`, `proposal_stale`; 422 `invalid_reason`.
+- **Database effects:** Inserts the match and its two items, sets the row `matched`, sets the exception `resolved` (`match_id`, `resolution` "Confirmed: <reason>", `resolved_by_user_id`, `resolved_at`), recomputes the exceptions.
+- **Audit effects:** `reconciliation_match.matched` with rule `R2_confirmed`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/exceptions/{exception_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a proposed match: the exception is resolved without a match, the pair is never proposed again, and the row and the line fall through to the fee, unmatched and timing rules.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647); `exception_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** As confirm, without the staleness check.
+- **Permissions:** `bank.reconciliations.prepare` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 404 `not_found`; 409 `invalid_status`, `not_a_proposal`; 422 `invalid_reason`.
+- **Database effects:** Sets the exception `resolved` (`match_id` null, `resolution` "Rejected: <reason>"), recomputes the exceptions.
+- **Audit effects:** `reconciliation_session.proposal_rejected`, `detail_json` `{exception_id, reason, session_number, bank_txn_id, ledger_entry_id}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/adjustments
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Propose an adjustment journal from the open exceptions: `bank_charges` takes all open `bank_fee` rows (per row Dr 6500 / Cr the bank GL account for money out, reversed for money in) and `suspense` takes all open `unmatched_bank` rows (per row Dr the bank GL account / Cr 2900 for money in, reversed for money out). In each row the debit line comes first; every line carries the row's bank transaction ID as `bank_ref`; GL date is the statement period end; the journal is in the account's currency at rate 1.0000. Nothing is posted: the adjustment waits for a second user.
+- **Request schema:** Body: `AdjustmentInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 201 `Reconciliation`.
+- **Validation:** Body `AdjustmentInput` `{kind}`. Session `in_progress` (409 `invalid_status`); the bank account must be in the company's functional currency (422 `foreign_currency_adjustment_not_supported`); one pending adjustment per kind (409 `adjustment_pending`, `detail.adjustment_id`); at least one open exception of the kind (422 `nothing_to_adjust`); the period of the period end must exist and be open (422 `period_not_found`, 409 `period_not_open`). The journal description is `Bank charges`, `Unidentified receipt to suspense`, `Unidentified payment to suspense` or `Unidentified items to suspense`.
+- **Permissions:** `bank.reconciliations.prepare` in the session's company. The caller becomes the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `adjustment_pending`, `period_not_open`; 422 `foreign_currency_adjustment_not_supported`, `nothing_to_adjust`, `period_not_found`, `invalid_kind`.
+- **Database effects:** Inserts one `reconciliation_adjustments` row (`pending_approval`, `total_minor` the sum of the absolute amounts) and sets `adjustment_id` on the exceptions it covers. No journal yet. The pending lines are not stored; they are shown in `adjustments[].lines`.
+- **Audit effects:** `reconciliation_adjustment.prepared`, `detail_json` `{kind, session_number, total_minor, bank_txn_ids, gl_date}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending adjustment: post its journal through the ledger engine (source `bank_charges` or `bank_suspense`, series `BK`), match each bank GL line to its statement row (match type `adjustment`), resolve the exceptions and, for `suspense`, open one suspense item per row. All in one transaction.
+- **Request schema:** Path: `reconciliation_id` (integer, 1 to 2147483647); `adjustment_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Session `in_progress` (409 `invalid_status`); the adjustment must be in this session (404) and `pending_approval` (409 `invalid_status`); the approver must not be the preparer (403 `segregation_of_duties`); every row it covers must still be unmatched with a current open exception of the right type (409 `adjustment_stale`, `detail.bank_txn_id`: reject it and propose again); the ledger engine validates the journal (422 `journal_invalid`; 409 `period_not_open` if the period has closed since).
+- **Permissions:** `bank.reconciliations.approve` in the session's company. The journal is prepared by the adjustment's preparer, approved and posted by the caller.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 404 `not_found`; 409 `invalid_status`, `adjustment_stale`, `period_not_open`; 422 `foreign_currency_adjustment_not_supported`, `journal_invalid`.
+- **Database effects:** One transaction. Inserts a posted `journal_headers` row (`source` `bank_charges` or `bank_suspense`, `source_reference` `{session number}/ADJ-{id}`, number `BK-{UK|EU|ME}-YYYY-MM-NNNN`), its `journal_lines` and `ledger_entries` (each with `bank_ref`); sets the adjustment `journal_id`, `status` posted, `approved_by_user_id`, `approved_at`, `total_minor`; per row inserts a `reconciliation_matches` row (`adjustment`) with two items, sets the row `matched` and the exception `resolved`; for `suspense` inserts one `suspense_items` row per row. The trigger refuses an approved adjustment without its journal.
+- **Audit effects:** Three `journal.*` rows; `reconciliation_adjustment.approved` `{kind, session_number, journal_id, journal_number}` and `reconciliation_adjustment.posted`; per row `reconciliation_match.matched` (rule `adjustment`); for `suspense` one `suspense_item.created` per row.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending adjustment with a reason. Its exceptions stay open, so a new adjustment can be proposed.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647); `adjustment_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Body `ReasonInput`. Session `in_progress` (409 `invalid_status`); adjustment `pending_approval` (409 `invalid_status`); the preparer cannot reject their own (403 `segregation_of_duties`, checked in the service before the engine).
+- **Permissions:** `bank.reconciliations.approve` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 404 `not_found`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** Sets the adjustment `status` rejected, `rejected_by_user_id`, `rejected_at`, `rejection_reason`.
+- **Audit effects:** `reconciliation_adjustment.rejected`, `detail_json` `{kind, reason, session_number}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Submit a reconciliation for sign-off.
+- **Request schema:** Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Session `in_progress` (409 `invalid_status`). Refused while anything blocks: 409 `reconciliation_blocked`: `detail.reasons` is a list of `{code, message, count, difference_minor?}` with every reason at once: `unreconciled_difference` (the difference is not 0), `open_reference_mismatch`, `open_bank_fee`, `open_unmatched_bank`, `open_currency_mismatch` (an open exception of that type) and `adjustment_pending` (an adjustment waiting for approval). The same check runs again at sign-off.
+- **Permissions:** `bank.reconciliations.prepare` in the session's company. The submitter may be the preparer; the signer may be neither.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `reconciliation_blocked`.
+- **Database effects:** Sets `status` pending_signoff, `submitted_by_user_id`, `submitted_at`, and clears any earlier sign-off rejection.
+- **Audit effects:** `reconciliation_session.submitted`, `detail_json` `{session_number}`.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/sign-off
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Sign off a reconciliation: snapshot every figure and close it. From then on the session, its matches, exceptions and adjustments are immutable (database triggers as well as the engine).
+- **Request schema:** Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Session `pending_signoff` (409 `invalid_status`); the signer is neither the preparer nor the submitter (403 `segregation_of_duties`); nothing blocks (409 `reconciliation_blocked`: `detail.reasons` is a list of `{code, message, count, difference_minor?}` with every reason at once: `unreconciled_difference` (the difference is not 0), `open_reference_mismatch`, `open_bank_fee`, `open_unmatched_bank`, `open_currency_mismatch` (an open exception of that type) and `adjustment_pending` (an adjustment waiting for approval).).
+- **Permissions:** `bank.reconciliations.approve` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `reconciliation_blocked`.
+- **Database effects:** One UPDATE sets `status` closed, `signed_off_by_user_id`, `signed_off_at` and the 19 snapshot columns together (CHECKs `closed_has_signoff_and_snapshot`, `signoff_not_preparer`, `signoff_not_submitter`). The 14 freeze triggers then apply.
+- **Audit effects:** `reconciliation_session.signed_off`, `detail_json` `{session_number}` plus the 19 snapshot figures.
+
+#### POST /api/v1/reconciliations/{reconciliation_id}/reject-signoff
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Send a submitted reconciliation back to `in_progress` with a reason.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `Reconciliation`.
+- **Validation:** Body `ReasonInput`. Session `pending_signoff` (409 `invalid_status`); the preparer and the submitter cannot reject it (403 `segregation_of_duties`, checked in the service while it is pending).
+- **Permissions:** `bank.reconciliations.approve` in the session's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** Sets `status` in_progress, clears the submitter and submission time, stores `rejection_reason`, `rejected_by_user_id`, `rejected_at` (shown as `signoff_rejection`).
+- **Audit effects:** `reconciliation_session.rejected`, `detail_json` `{session_number, reason, submitted_by}`.
+
+
+### 13.7 Suspense register
+
+#### GET /api/v1/suspense-items
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the suspense register of one company, oldest first, with each item's age in days at the demonstration date (`age_days`, counted from `opened_on`, never negative).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `status`: string (one of `open`, `pending_clearance`, `cleared`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `Page[SuspenseItem]` (`{items, total}`).
+- **Validation:** `company_id` required; `status` (`open`, `pending_clearance`, `cleared`) optional; `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `bank.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `suspense_items`, `bank_transactions`, `reconciliation_sessions`, `bank_accounts`, `system_settings`.
+- **Audit effects:** None.
+
+#### GET /api/v1/suspense-items/{item_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One suspense item with its bank row, session, journal, clearance (target account, reason, who prepared and approved, clearing journal) and the caller's `allowed_actions` (`prepare_clearance` on an open item with `bank.reconciliations.prepare`; `approve_clearance` and `reject_clearance` on a pending item with `bank.reconciliations.approve` for anyone but the preparer).
+- **Request schema:** Path: `item_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `SuspenseItem`.
+- **Validation:** Path id only.
+- **Permissions:** `bank.read` in the item's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only.
+- **Audit effects:** None.
+
+#### POST /api/v1/suspense-items/{item_id}/clearance
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Prepare the clearance of an open suspense item to a named account. The item becomes `pending_clearance` and waits for a second user. Nothing is posted yet.
+- **Request schema:** Body: `ClearanceInput` (section 13.3). Path: `item_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `SuspenseItem`.
+- **Validation:** Body `ClearanceInput`. The item must be `open` (409 `invalid_status`); `reason` 5 to 500 characters (422 `invalid_reason`); the account must exist and be active (422 `unknown_account`, `account_inactive`) and not be the suspense account or a bank GL account (422 `invalid_clearing_account`); an account that has a control type (1100 and 2100; not 1110) needs a counterparty code, and a code needs a type (422 `counterparty_required`); the GL date is not before the day the item was opened (422 `invalid_gl_date`) and lies in an open period (422 `period_not_found`, 409 `period_not_open`).
+- **Permissions:** `bank.reconciliations.prepare` in the item's company. The caller becomes the preparer of the clearance.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `period_not_open`; 422 `invalid_reason`, `unknown_account`, `account_inactive`, `invalid_clearing_account`, `counterparty_required`, `invalid_gl_date`, `period_not_found`, `invalid_date`, `invalid_text`.
+- **Database effects:** Updates the `suspense_items` row: `status` pending_clearance and the clearing columns (account, counterparty, GL date, reason, preparer, time).
+- **Audit effects:** `suspense_item.prepared`, `detail_json` `{account_code, counterparty_code, gl_date, reason, amount_minor}`.
+
+#### POST /api/v1/suspense-items/{item_id}/clearance/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a prepared clearance and post the `suspense_clearance` journal: for a receipt Dr 2900 / Cr the target account, for a payment Dr the target account / Cr 2900; both lines in the item's currency at rate 1.0000 with `bank_ref` the bank transaction ID.
+- **Request schema:** Path: `item_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `SuspenseItem`.
+- **Validation:** The item must be `pending_clearance` (409 `invalid_status`); the approver is not the preparer (403 `segregation_of_duties`); the ledger engine validates the journal (422 `journal_invalid`, including counterparty validation; 409 `period_not_open`).
+- **Permissions:** `bank.reconciliations.approve` in the item's company. The journal is prepared by the clearance's preparer, approved and posted by the caller.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`; 422 `journal_invalid`.
+- **Database effects:** One transaction. Inserts a posted `journal_headers` row (`source` `suspense_clearance`, `source_reference` `SUSP-{bank transaction ID}`, series `BK`) with two lines and entries; sets the item `clearing_journal_id`, `clearance_approved_by_user_id`, `clearance_approved_at` and `status` cleared. The clearing does not touch the bank GL account, so it does not change a reconciliation's figures.
+- **Audit effects:** Three `journal.*` rows; `suspense_item.approved` `{journal_id, journal_number}` and `suspense_item.cleared` `{account_code, journal_id, amount_minor, gl_date}`.
+
+#### POST /api/v1/suspense-items/{item_id}/clearance/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a prepared clearance with a reason; the item returns to `open` with the clearing columns emptied.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `item_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `SuspenseItem`.
+- **Validation:** Body `ReasonInput`. The item must be `pending_clearance` (409 `invalid_status`); the preparer cannot reject their own (403 `segregation_of_duties`, checked in the service).
+- **Permissions:** `bank.reconciliations.approve` in the item's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** Sets `status` open and clears `clearing_account_id`, counterparty, GL date, reason, preparer and time.
+- **Audit effects:** `suspense_item.rejected`, `detail_json` `{reason, account_id, gl_date, prepared_by, prepared_reason}`.
+
+
+### 13.8 Balance sheet reconciliations
+
+#### GET /api/v1/balance-sheet-reconciliations
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The balance sheet reconciliation overview of one company and period: every asset, liability and equity account (active, or with a balance) in code order, with its GL balance at the period end (signed, debit +), the source of its support, the supporting balance, the difference, the latest reconciliation and the caller's `allowed_actions` (`prepare`, `review`, `reject`).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `period_id` (required): integer (min 1; max 2147483647).
+- **Response schema:** 200 `BsrOverview`.
+- **Validation:** `company_id` and `period_id` required (the period must belong to the company, else 404). Support source by account: a bank GL account of one of the company's bank accounts is `bank_reconciliation` (the adjusted ledger balance of the closed reconciliation whose period end is the period end, compared in the bank account's currency with the GL balance of that currency's transaction amounts; none closed means `supporting_balance_minor` null and a `support_note`); 1100, 1110 and 2100 are `sub_ledger` (open sub-ledger balances at the period end, functional currency); 2900 is `suspense_register` (the open suspense items at the period end, a receipt held being a credit); every other account is `manual`. A live (prepared or reviewed) reconciliation's figures replace the live ones. `prepare` is listed when no live reconciliation exists, the period is not future and the support is available (or manual); `review` and `reject` when a prepared one exists, the caller holds `gl.account_recs.review` and did not prepare it, whatever the difference (the screen shows review disabled and says why).
+- **Permissions:** Any one of `bank.read`, `gl.account_recs.prepare`, `gl.account_recs.review` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `chart_of_accounts`, `ledger_entries`, `bank_accounts`, `reconciliation_sessions`, the sub-ledger document tables, `suspense_items`, `balance_sheet_reconciliations`, `financial_periods`.
+- **Audit effects:** None.
+
+#### POST /api/v1/balance-sheet-reconciliations
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare the reconciliation of one account for a period. The supporting balance comes from the account's source; only a manual account takes a typed supporting balance. Both balances are copied into the row.
+- **Request schema:** Body: `BsrPrepareInput` (section 13.3).
+- **Response schema:** 201 `BsrReconciliation`.
+- **Validation:** Body `BsrPrepareInput` (`explanation` 1 to 1,000 characters by the schema). The period must belong to the company (404) and not be future (409 `period_not_reconcilable`); the account must exist (404) and be an asset, liability or equity account (422 `not_balance_sheet_account`); one live reconciliation per account and period (409 `reconciliation_exists`, `detail.reconciliation_id`; a rejected one does not count). Manual account: `supporting_balance_minor` required (422 `supporting_balance_required`) and an explanation of at least 5 characters (422 `explanation_required`). Any other account: a typed balance is refused (422 `supporting_balance_not_editable`) and a bank GL account needs a closed reconciliation ending on the period end (409 `bank_reconciliation_not_closed`). An explanation over 1,000 characters is 422 `invalid_explanation`.
+- **Permissions:** `gl.account_recs.prepare` in `company_id`. The caller becomes the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 404 `not_found`; 409 `period_not_reconcilable`, `reconciliation_exists`, `bank_reconciliation_not_closed`; 422 `not_balance_sheet_account`, `supporting_balance_required`, `supporting_balance_not_editable`, `explanation_required`, `invalid_explanation`.
+- **Database effects:** Inserts one `balance_sheet_reconciliations` row (`prepared`, `difference_minor` = GL less supporting; the CHECK and the partial unique index back the engine); one `audit_logs` row.
+- **Audit effects:** `balance_sheet_reconciliation.prepared`, `detail_json` `{account_code, period, source, gl_balance_minor, supporting_balance_minor, difference_minor, currency_code}`.
+
+#### POST /api/v1/balance-sheet-reconciliations/{record_id}/review
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Review a prepared reconciliation. Refused unless the difference is nil and the balances still agree with the ledger and the source.
+- **Request schema:** Path: `record_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `BsrReconciliation`.
+- **Validation:** Status `prepared` (409 `invalid_status`); the reviewer is not the preparer (403 `segregation_of_duties`); the difference is 0 (409 `difference_not_zero`, `detail.difference_minor`); the GL balance and the supporting balance are unchanged since preparation (409 `balances_changed`: reject it and prepare again).
+- **Permissions:** `gl.account_recs.review` in the record's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `difference_not_zero`, `balances_changed`.
+- **Database effects:** Sets `status` reviewed, `reviewed_by_user_id`, `reviewed_at` (CHECKs `reviewer_not_preparer`, `reviewed_has_reviewer_and_agrees`).
+- **Audit effects:** `balance_sheet_reconciliation.approved`, `detail_json` `{account_code, period, difference_minor}`.
+
+#### POST /api/v1/balance-sheet-reconciliations/{record_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a prepared reconciliation with a reason; a new one may then be prepared.
+- **Request schema:** Body: `ReasonInput` (section 13.3). Path: `record_id` (integer, 1 to 2147483647).
+- **Response schema:** 200 `BsrReconciliation`.
+- **Validation:** Body `ReasonInput`. Status `prepared` (409 `invalid_status`); the preparer cannot reject their own (403 `segregation_of_duties`, checked in the service).
+- **Permissions:** `gl.account_recs.review` in the record's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** Sets `status` rejected, `rejected_by_user_id`, `rejected_at`, `rejection_reason`; frees the partial unique index.
+- **Audit effects:** `balance_sheet_reconciliation.rejected`, `detail_json` `{reason}`.
+
+
+### 13.9 Changed Day 2 and Day 3 endpoints
+
+Eleven existing endpoints behave differently on Day 4. Their paths are unchanged and are described in sections 8 and 10; this section is the whole of what changes, under the nine headings.
+
+#### POST /api/v1/journals (opening-balance journals)
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Create a draft journal. New on Day 4: `source` may be `opening_balance`, which creates the company's opening-balance (take-on) journal; a line may then be in a foreign currency.
+- **Request schema:** Body: `JournalInput` (section 13.3): `source` (`manual` by default, or `opening_balance`); each line `JournalLineInput` gains `currency_code` (a foreign currency is accepted only on an opening-balance journal) and `exchange_rate` (opening-balance only; if given it must equal the `exchange_rates` rate of the GL date).
+- **Response schema:** 201 `Journal`: `source` `opening_balance`, `source_reference` null; the rate and functional amount of each line are the rate of the GL date and `HALF_UP(transaction amount x rate)`.
+- **Validation:** All the Day 2 and Day 3 validation applies (balance at submit, accounts, counterparty on 1100 and 2100 with the master-data check, `HALF_UP`). For an opening-balance journal, additionally: the GL date must be the last day of a **closed** period of the company and no later period may be closed (422 `opening_balance_date_invalid`; the closed-period rule is waived for this source and this period only); the company must have no posted ledger entry dated on or before that date (409 `opening_balance_ledger_not_empty`); the company must have no other live (not rejected) opening-balance journal (409 `opening_balance_exists`); every account must be an asset, liability or equity account (422 `opening_balance_account_type`, `detail.line` and `detail.reasons`); the rate of the GL date must exist (422 `rate_not_found`) and a rate sent by the client must equal it (422 `exchange_rate_mismatch`); an unknown currency is 422 `unknown_currency`. A manual journal with a foreign currency or a rate is refused (422 `foreign_currency_not_supported`, `exchange_rate_not_supported`). The same rules are re-judged at submit.
+- **Permissions:** `gl.opening_balances.prepare` in `company_id` for `source: opening_balance` (instead of `gl.journals.prepare`). The caller becomes the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found`; 403 `forbidden`; 422 list body for schema violations; 409 `opening_balance_exists`, `opening_balance_ledger_not_empty`; 422 `opening_balance_date_invalid`, `opening_balance_account_type`, `rate_not_found`, `exchange_rate_mismatch`, `invalid_rate`, `unknown_currency`, `foreign_currency_not_supported`, `exchange_rate_not_supported`, and the Day 2 codes.
+- **Database effects:** As Day 2: one `journal_headers` row (`status` draft, `source` opening_balance) and its `journal_lines`. The partial unique index `uq_journal_headers_opening_balance_live` backs the one-journal rule.
+- **Audit effects:** `journal.created`, as Day 2.
+
+#### PUT /api/v1/journals/{journal_id}, and submit, approve, reject, post
+
+- **Method:** PUT 200; POST `/submit`, `/approve`, `/reject`, `/post` 200.
+- **Purpose:** Walk a journal through its workflow. New on Day 4: an opening-balance journal takes its own permissions, and a journal cannot change its source.
+- **Request schema:** As sections 8.9 to 8.13 (`JournalInput` for PUT, `RejectInput` for reject).
+- **Response schema:** 200 `Journal`.
+- **Validation:** As Day 2. PUT with a `source` different from the journal's is 422 `source_mismatch`. Submitting an opening-balance journal that breaks an opening-balance rule saves it as `rejected` (numbered `OB-{prefix}-YYYY-MM-NNNN`, with `reasons`) like any journal that fails validation; a rejected one no longer counts against the one-per-company index. The approver is not the preparer (403 `segregation_of_duties`); posting is by the approver permission.
+- **Permissions:** For `source: opening_balance`: `gl.opening_balances.prepare` for PUT and submit; `gl.opening_balances.approve` for approve, reject and post. Manual journals as Day 2.
+- **Error handling:** As Day 2, plus `source_mismatch` (422) and the opening-balance codes above.
+- **Database effects:** As Day 2. The journal is numbered from the `OB` series at submission.
+- **Audit effects:** `journal.updated`, `journal.submitted`, `journal.approved`, `journal.posted`, `journal.rejected`, as Day 2.
+
+#### GET /api/v1/journals and GET /api/v1/journals/{journal_id} (new sources, `bank_ref`)
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** As Day 2 and 10.16. New on Day 4: `source` has ten values (`manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, `opening_balance`, `bank_charges`, `bank_suspense`, `suspense_clearance`) and each line of a posted journal carries `bank_ref`.
+- **Request schema:** As Day 2.
+- **Response schema:** 200 `JournalSummary[]` and `Journal`. `JournalLine.bank_ref` is the bank transaction ID: the stored value on a line of a bank journal, and for a line posted before the statement existed (a payment, a receipt, a manual journal) the bank transaction ID of the active reconciliation match that clears its ledger entry, computed on read, null if unmatched or not posted. `source_document` is null for opening-balance and bank journals; a bank journal's `source_reference` is `{session number}/ADJ-{adjustment id}` or `SUSP-{bank transaction ID}`.
+- **Validation:** As Day 2.
+- **Permissions:** `gl.journals.read` in the company, as Day 2.
+- **Error handling:** As Day 2.
+- **Database effects:** Read-only; the match lookup reads `reconciliation_match_items`, `reconciliation_matches`, `bank_transactions`.
+- **Audit effects:** None.
+
+#### POST /api/v1/journals/{journal_id}/reverse
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Reverse a posted manual journal. New on Day 4: opening-balance and bank journals cannot be reversed here.
+- **Request schema:** As 8.14.
+- **Response schema:** 201 `Journal`.
+- **Validation:** A journal whose `source` is not `manual` (the Day 3 sub-ledger sources, `opening_balance`, `bank_charges`, `bank_suspense`, `suspense_clearance`) is refused: 409 `subledger_journal` ("correct it through that document or process, not by reversal"); `detail.source` and `detail.source_reference` name it. `allowed_actions` lists `reverse` only for manual journals.
+- **Permissions:** `gl.journals.prepare` in the journal's company, as Day 2.
+- **Error handling:** As Day 2, with `subledger_journal` (409) now covering the Day 4 sources.
+- **Database effects:** None when refused.
+- **Audit effects:** None when refused.
+
+#### GET /api/v1/ledger
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** As 8.15. New on Day 4: each posted entry carries `bank_ref`.
+- **Request schema:** As Day 2.
+- **Response schema:** 200 `AccountLedger`; `LedgerEntry.bank_ref` is the stored value of a bank-journal entry, or the bank transaction ID of the active match that clears the entry, else null.
+- **Validation:** As Day 2.
+- **Permissions:** `gl.ledger.read` in the company.
+- **Error handling:** As Day 2.
+- **Database effects:** Read-only.
+- **Audit effects:** None.
+
+#### GET /api/v1/approvals (new item types)
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The caller's approval queue (10.15). New on Day 4: five more item types, each only for a caller who holds the approving permission in the company and is not the preparer.
+- **Request schema:** Query: `company_id` (required).
+- **Response schema:** 200 `ApprovalQueue`; `ApprovalItem.type` gains `bank_adjustment` (one item per reconciliation with an adjustment waiting; `id` the reconciliation id, `number` its session number, `amount_minor` the sum of the pending totals, `action` approve), `reconciliation_signoff` (a submitted reconciliation the caller neither prepared nor submitted; `id` the reconciliation id, `amount_minor` the statement closing balance, `action` sign_off), `suspense_clearance` (`id` the suspense item id, `number` the bank transaction ID, `amount_minor` the absolute amount, `action` approve), `opening_balance_journal` (a pending opening-balance journal; `id` the journal id, `action` approve) and `bsr_review` (a prepared balance sheet reconciliation; `id` its id, `number` `{account code} {period name}`, `period_id` set, `action` review). `ApprovalItem.action` gains `sign_off` and `review`; `period_id` appears only on `bsr_review` items. A bank adjustment item appears only while its reconciliation is `in_progress`.
+- **Validation:** `company_id` required.
+- **Permissions:** Company access only. `bank_adjustment`, `reconciliation_signoff` and `suspense_clearance` items need `bank.reconciliations.approve`; `opening_balance_journal` needs `gl.opening_balances.approve`; `bsr_review` needs `gl.account_recs.review`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (company not accessible); 422 list body. A caller with no approving permission gets 200 with `items` empty.
+- **Database effects:** Read-only.
+- **Audit effects:** None.
+
+## 14. Day 4 audit actions
+
+Every import, match, unmatch, proposal decision, adjustment step, sign-off step, clearance step and balance sheet reconciliation step writes to `audit_logs` in the same transaction as the change: `entity_type` is the record type, `action` is `{entity_type}.{verb}`, `entity_id` the record id as text, `company_id` the record's company, `detail_json` a JSON object with sorted keys. Reads and refused actions are not audited. A preview writes nothing.
+
+| `entity_type` | Verbs written | Typical `detail_json` keys |
+|---|---|---|
+| `bank_account` | `created`, `updated`, `rules_created` | `code`, `gl_account`, `currency`; `changed` |
+| `statement_mapping` | `created`, `updated` | `bank_account`, `name`; `changed` |
+| `bank_statement` | `imported` | `bank_account`, `statement_reference`, `rows`, `duplicates`, `file_sha256`, `closing_balance_minor` |
+| `reconciliation_session` | `created`, `matched`, `proposal_rejected`, `submitted`, `signed_off`, `rejected` | `session_number`, `bank_account`, `statement_reference`; `auto_matches`, `exceptions`, `superseded`; `exception_id`, `reason`, `bank_txn_id`, `ledger_entry_id`; the 19 snapshot figures on `signed_off`; `reason`, `submitted_by` on `rejected` (a rejected sign-off) |
+| `reconciliation_match` | `matched`, `unmatched` | `rule` (`R1`, `manual`, `R2_confirmed`, `adjustment`), `reason`, `session_number`, `bank_txn_id` or `bank_txn_ids`, `ledger_entry_id` or `ledger_entry_ids`, `amount_minor`, `journal_id` |
+| `reconciliation_adjustment` | `prepared`, `approved`, `posted`, `rejected` | `kind`, `session_number`, `total_minor`, `bank_txn_ids`, `gl_date`; `journal_id`, `journal_number`; `reason` |
+| `suspense_item` | `created`, `prepared`, `approved`, `cleared`, `rejected` | `session_number`, `bank_txn_id`, `amount_minor`, `journal_id`; `account_code`, `counterparty_code`, `gl_date`, `reason`; `journal_number` |
+| `balance_sheet_reconciliation` | `prepared`, `approved` (the review), `rejected` | `account_code`, `period`, `source`, `gl_balance_minor`, `supporting_balance_minor`, `difference_minor`, `currency_code`; `reason` |
+| `journal` | `created`, `updated`, `submitted`, `approved`, `posted`, `rejected` for an opening-balance journal; `created`, `approved`, `posted` for each bank journal | as Day 2 and Day 3 |
+
+A posted adjustment writes the three `journal.*` rows of its journal, two adjustment rows, one `reconciliation_match.matched` per row and, for suspense, one `suspense_item.created` per row. Starting a reconciliation writes `reconciliation_session.created`, one `reconciliation_match.matched` per R1 pair and `reconciliation_session.matched`. A manual match or a confirmed proposal writes one `reconciliation_match.matched` and does not write `reconciliation_session.matched`. The audit table is not append-only (`DATABASE_DESIGN.md` 2.8).
+
+## 15. Day 4 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-04-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` and against the export script's output by `backend/tests/test_docs_openapi.py` (134 operations at head); no difference was found while this section was written against the routers, services and engines.
+- **Import is JSON, not multipart**, and the file text is hashed, not stored. A file over 1,000,000 bytes is 413 `file_too_large`; more than 5,000 rows is 422 `too_many_rows`.
+- **The preview does not report a period overlap**; the import refuses it (409 `statement_period_overlap`). The preview does report `already_imported`.
+- **`PUT /bank-accounts/{id}` replaces the fields** it carries: the required `code` is ignored, an omitted `is_active` becomes true and an omitted `opened_on` becomes null. A client that edits an inactive account must send `is_active: false`.
+- **Matching rules cannot be edited through the API.** They are created with the bank account (defaults) and displayed; the tolerance, fee keywords and accounts have no endpoint. Amounts are matched to the minor unit with no tolerance.
+- **Reconciliation blocking reasons** are `unreconciled_difference`, `open_reference_mismatch`, `open_bank_fee`, `open_unmatched_bank`, `open_currency_mismatch` and `adjustment_pending`. The plan's wording named the exception types and the pending adjustment; the codes are the engine's.
+- **Rejecting a sign-off** returns the reconciliation to `in_progress` and clears the submitter, so it must be submitted again by someone who may; the rejection is shown as `signoff_rejection` until the next submission.
+- **A match can be undone before sign-off by the preparer role**, including an auto (R1) match and an R2-confirmed one; an adjustment match cannot be undone. The plan (acceptance criterion AC4, as updated) says the same: auto matches can be undone with a reason, adjustment matches never.
+- **Foreign-currency bank accounts** can be imported and matched, but an adjustment is refused (422 `foreign_currency_adjustment_not_supported`) and a ledger line in another currency raises `currency_mismatch`, which blocks sign-off. Revaluation and FX are Day 5.
+- **Balance sheet reconciliation source names.** The API shows `bank_reconciliation`, `sub_ledger`, `suspense_register` and `manual`; the table stores `subledger` and `suspense` for the middle two.
+- **Suspense clearance counterparties** are `customer` or `supplier` (the request schema), although the ledger also accepts `contractor`; a control account needs a counterparty code.
+- **The opening-balance journal has no screen**: it is created through `POST /journals` with `source: opening_balance` and shown by the journal screens.
+- **Opening open items** (the debtors and creditors in the opening balance) are not loaded into the AR and AP sub-ledgers; scenario D's L1, L2, L3, L8 and L9 are manual journals that clear them, so the sub-ledger support of 1100 and 2100 in a balance sheet reconciliation differs from the GL until Day 9.
+- **Engine-internal codes.** `invalid_kind`, `rules_exist`, `rules_missing` and `journal_series_missing` exist in the banking engine but no Day 4 route can return them (the schema refuses a bad `kind`, the rules row is created with the account, and the numbering series is seeded); `adjustment_stale` with status 500 is an internal consistency guard, not an expected response.
+- **Not built:** bank feeds and file formats other than CSV, editing the matching rules, re-opening a closed reconciliation, correcting an imported statement, other bank accounts in AP and AR (they post to 1010), foreign-currency adjustments, bank charges in another currency, a separate exceptions endpoint (exceptions are part of the reconciliation), delete endpoints (nothing is deleted; matches are reversed, adjustments rejected).
+- **No CSRF token** on the Day 4 writes either; the Day 1 to Day 3 position in section 7 stands.
+

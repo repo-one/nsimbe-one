@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
+from app.demo_data.gl_reference import (
+    BAR_CHART_OF_ACCOUNTS,
+    CHART_OF_ACCOUNTS,
+    DAY4_BANK_ACCOUNTS,
+    PROJECTS,
+)
 from app.models import ChartOfAccount, Company, Project
 
 CONVENTIONS = (
@@ -56,15 +61,40 @@ def test_the_bar_table_was_parsed():
     assert len(bar_accounts()) == 33
 
 
+BANK_GL_CODES = ("1011", "1012", "1021", "1022", "1030", "1031", "1040")
+
+
+def _basic(row: dict) -> dict:
+    return {key: row[key] for key in ("code", "name", "account_type", "normal_side", "is_contra")}
+
+
 def test_reference_data_matches_the_bar_exactly():
-    reference = [
-        {key: row[key] for key in ("code", "name", "account_type", "normal_side", "is_contra")}
-        for row in CHART_OF_ACCOUNTS
-    ]
-    assert sorted(reference, key=lambda row: row["code"]) == bar_accounts()
+    """The 33 bar accounts (codes, names, types, sides) are untouched; Day 4 only adds to them."""
+    bar = [_basic(row) for row in BAR_CHART_OF_ACCOUNTS]
+    assert sorted(bar, key=lambda row: row["code"]) == bar_accounts()
+    in_chart = {row["code"]: _basic(row) for row in CHART_OF_ACCOUNTS}
+    assert all(in_chart[row["code"]] == row for row in bar_accounts())
     assert [row["code"] for row in CHART_OF_ACCOUNTS] == sorted(
         row["code"] for row in CHART_OF_ACCOUNTS
     )
+
+
+def test_the_chart_holds_the_33_bar_accounts_plus_the_7_day4_bank_accounts():
+    assert len(CHART_OF_ACCOUNTS) == 40
+    assert tuple(row["code"] for row in DAY4_BANK_ACCOUNTS) == BANK_GL_CODES
+    assert not {row["code"] for row in bar_accounts()} & set(BANK_GL_CODES)
+    for row in DAY4_BANK_ACCOUNTS:
+        assert (row["account_type"], row["normal_side"], row["is_contra"]) == ("asset", "Dr", False)
+        assert row["control_type"] is None
+    assert {row["code"]: row["name"] for row in DAY4_BANK_ACCOUNTS} == {
+        "1011": "Bank – GBP payroll account",
+        "1012": "Bank – GBP deposit account",
+        "1021": "Bank – EUR payroll account",
+        "1022": "Bank – EUR deposit account",
+        "1030": "Bank – AED operating account",
+        "1031": "Bank – AED payroll account",
+        "1040": "Bank – USD account",
+    }
 
 
 def test_inserted_rows_match_the_bar(world):
@@ -79,7 +109,10 @@ def test_inserted_rows_match_the_bar(world):
         }
         for row in rows
     ]
-    assert inserted == bar_accounts()
+    assert len(inserted) == 40
+    by_code = {row["code"]: row for row in inserted}
+    assert [by_code[row["code"]] for row in bar_accounts()] == bar_accounts()
+    assert sorted(set(by_code) - {row["code"] for row in bar_accounts()}) == list(BANK_GL_CODES)
     assert all(row.is_active for row in rows)
 
 

@@ -37,6 +37,7 @@ export interface ScenarioA {
     supplier_invoice: { id: string; date: string; quantity_tonnes: number; unit_price_minor: number; amount_minor: number; currency: string; due_date: string }
     rate_at_invoice_gl_date: string
     payment: { id: string; date: string; from_account: string; bank_conversion_rate: string; eur_amount_minor: number }
+    bank_statement_line: { id: string; date: string; amount_minor: number; currency: string; reference: string }
   }
   expected: {
     journals: ScenarioJournal[]
@@ -48,6 +49,7 @@ export interface ScenarioA {
       gbp_paid_at_0_8700_minor: number
       realised_fx_minor: number
       supplier_balance_after_payment_minor: number
+      bank_reconciliation_bt_1005: { matched_to: string; difference_minor: number }
     }
   }
 }
@@ -103,13 +105,50 @@ export interface ScenarioC {
   }
 }
 
-function load<T>(id: 'A' | 'B' | 'C'): T {
+/** Scenario D (bank reconciliation exception), Day 4. Only the parts the journey reads are typed. */
+export interface ScenarioD {
+  entity: string
+  inputs: {
+    account: { entity: string; ledger_account: string; bank_account: string; currency: string; statement_period_start: string; statement_period_end: string }
+    opening_balances: { date: string; ledger_balance_minor: number; bank_statement_balance_minor: number }
+    ledger_lines: { id: string; date: string; reference: string; description: string; amount_minor: number }[]
+    statement: { stated_closing_balance_minor: number; rows: { row: string; bank_txn_id: string; date: string; reference: string; amount_minor: number }[] }
+    manual_matches: { confirmed_by: string; confirmed_on: string; matches: { statement_row: string; ledger_id: string; reason: string }[] }
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    duplicates_excluded: { statement_row: string; bank_txn_id: string; exception: string }[]
+    auto_matches: [string, string][]
+    reference_mismatches: { statement_row: string; ledger_id: string; manually_matched: boolean }[]
+    bank_fees: { statement_row: string; bank_txn_id: string; amount_minor: number; journal: string }[]
+    unmatched_bank: { statement_row: string; bank_txn_id: string; amount_minor: number; journal: string }[]
+    unpresented_payments: { ledger_id: string; amount_minor: number }[]
+    deposits_in_transit: { ledger_id: string; amount_minor: number }[]
+    figures: { figure: string; value: string; minor: number | null }[]
+  }
+}
+
+/** Scenario H: only its 30 Sep 2026 opening trial balance and the L-journals scenario D's ledger side needs. */
+export interface ScenarioH {
+  inputs: { opening_trial_balance: { date: string; rows: { account: string; dr_minor: number; cr_minor: number; detail: string }[] } }
+  expected: { journals: ScenarioJournal[] }
+}
+
+/** Scenario G: only its journals (G-J2, the net pay, is the stand-in for L5). */
+export interface ScenarioG {
+  expected: { journals: ScenarioJournal[] }
+}
+
+function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'G' | 'H'): T {
   return JSON.parse(readFileSync(path.join(runDir(), `bar-${id}.json`), 'utf8')) as T
 }
 
 export const loadScenarioA = () => load<ScenarioA>('A')
 export const loadScenarioB = () => load<ScenarioB>('B')
 export const loadScenarioC = () => load<ScenarioC>('C')
+export const loadScenarioD = () => load<ScenarioD>('D')
+export const loadScenarioG = () => load<ScenarioG>('G')
+export const loadScenarioH = () => load<ScenarioH>('H')
 
 /** The journal with the given bar id ("A-J1"). Throws when the bar has none, so a renamed bar fails loudly. */
 export function journalOf(journals: ScenarioJournal[], id: string): ScenarioJournal {

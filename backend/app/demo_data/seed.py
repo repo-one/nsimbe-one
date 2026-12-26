@@ -1,11 +1,15 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
-Day 3 master data).
+Day 3 master data, Day 4 bank accounts).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
 rates, 180 suppliers, 35 customers, 120 contractors and their assignments. It seeds no
 transactions (no POs, invoices, receipts, timesheets, payments or journals): the ledger stays
 empty, as the Day 2 trial balance and scenario H require.
+Day 4 (seed version day04.1) adds the 9 Day 4 permissions, the 7 bank GL accounts (chart 33 -> 40),
+15 bank accounts with their matching rules and standard CSV mappings. Still no transactions: no
+statements, bank transactions, reconciliation sessions or journals (the scenario D ledger side is
+posted through the app).
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -33,11 +37,13 @@ from app.demo_data import (
     SEED_TIMESTAMP,
     SEED_VERSION,
     access,
+    banking,
     companies,
     contractors,
     currencies,
     customers,
     day3_access,
+    day4_access,
     exchange_rates,
     gl_access,
     gl_reference,
@@ -158,6 +164,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     access.insert_access(session)
     gl_access.insert_gl_access(session)
     day3_access.insert_day3_access(session)
+    day4_access.insert_day4_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     people.insert_users(session, password)
@@ -167,6 +174,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     suppliers.insert_suppliers(session)
     customers.insert_customers(session)
     contractors.insert_contractors(session, demo_date)
+    banking.insert_bank_accounts(session)
     insert_settings(session, demo_date)
 
 

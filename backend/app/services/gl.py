@@ -12,6 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.engines.banking.matching import resolve_bank_refs
 from app.engines.ledger import queries, service
 from app.engines.ledger.service import JournalError, JournalInput, LineInput
 from app.models import (
@@ -22,6 +23,7 @@ from app.models import (
     FinancialPeriod,
     JournalHeader,
     JournalLine,
+    LedgerEntry,
     Project,
     SupplierCreditNote,
     SupplierInvoice,
@@ -39,6 +41,23 @@ PREPARE = "gl.journals.prepare"
 APPROVE = "gl.journals.approve"
 POST = "gl.journals.post"
 READ_LEDGER = "gl.ledger.read"
+# Opening-balance (take-on) journals use their own permissions instead of the manual-journal ones
+# (create/update/submit: prepare; approve/reject/post: approve). Day 4 plan, fixed decisions.
+OB_PREPARE = "gl.opening_balances.prepare"
+OB_APPROVE = "gl.opening_balances.approve"
+OPENING = "opening_balance"
+
+
+def prepare_permission(source: str) -> str:
+    return OB_PREPARE if source == OPENING else PREPARE
+
+
+def approve_permission(source: str) -> str:
+    return OB_APPROVE if source == OPENING else APPROVE
+
+
+def post_permission(source: str) -> str:
+    return OB_APPROVE if source == OPENING else POST
 
 
 def require_company_permission(access: AccessContext, company_id: int, code: str) -> None:
@@ -50,12 +69,18 @@ def require_company_permission(access: AccessContext, company_id: int, code: str
 
 
 def load_journal(
-    db: Session, access: AccessContext, journal_id: int, permission: str
+    db: Session,
+    access: AccessContext,
+    journal_id: int,
+    permission: str | Callable[[str], str],
 ) -> JournalHeader:
+    """Load a journal the caller may act on. `permission` may be a function of the journal's
+    source (manual and opening-balance journals need different permission codes)."""
     journal = db.get(JournalHeader, journal_id)
     if journal is None:
         raise not_found()
-    require_company_permission(access, journal.company_id, permission)
+    code = permission(journal.source) if callable(permission) else permission
+    require_company_permission(access, journal.company_id, code)
     return journal
 
 
@@ -231,14 +256,23 @@ def allowed_actions(
     held = access.permissions_for(journal.company_id)
     is_preparer = journal.prepared_by_user_id == access.user.id
     actions: list[str] = []
-    if journal.status == service.DRAFT and PREPARE in held and is_preparer:
+    if (
+        journal.status == service.DRAFT
+        and prepare_permission(journal.source) in held
+        and is_preparer
+    ):
         actions += ["edit", "submit"]
-    elif journal.status == service.PENDING and APPROVE in held and not is_preparer:
+    elif (
+        journal.status == service.PENDING
+        and approve_permission(journal.source) in held
+        and not is_preparer
+    ):
         actions += ["approve", "reject"]
-    elif journal.status == service.APPROVED and POST in held:
+    elif journal.status == service.APPROVED and post_permission(journal.source) in held:
         actions.append("post")
     elif (
         journal.status == service.POSTED
+        and journal.source == "manual"
         and PREPARE in held
         and journal.reverses_journal_id is None
         and not has_live_reversal
@@ -247,8 +281,26 @@ def allowed_actions(
     return actions
 
 
+def _line_bank_refs(db: Session, journal: JournalHeader) -> dict[int, str]:
+    """journal line id -> `bank_ref` for the lines of a posted journal: the stored value, else the
+    bank transaction ID of the active reconciliation match that clears the line (a line posted
+    before the statement existed has none stored)."""
+    if journal.status != service.POSTED:
+        return {}
+    entries = dict(
+        db.execute(
+            select(LedgerEntry.id, LedgerEntry.journal_line_id).where(
+                LedgerEntry.journal_id == journal.id
+            )
+        ).all()
+    )
+    refs = resolve_bank_refs(db, list(entries))
+    return {line_id: refs[entry_id] for entry_id, line_id in entries.items() if entry_id in refs}
+
+
 def _detail(db: Session, access: AccessContext, j: JournalHeader) -> gl.Journal:
     context = _Context(db, [j])
+    bank_refs = _line_bank_refs(db, j)
     lines = db.execute(
         select(JournalLine, ChartOfAccount, Project, CostCentre)
         .join(ChartOfAccount, ChartOfAccount.id == JournalLine.account_id)
@@ -289,6 +341,7 @@ def _detail(db: Session, access: AccessContext, j: JournalHeader) -> gl.Journal:
                 counterparty_type=line.counterparty_type,
                 counterparty_code=line.counterparty_code,
                 reference=line.reference,
+                bank_ref=line.bank_ref or bank_refs.get(line.id),
             )
             for line, account, project, centre in lines
         ],
@@ -332,12 +385,14 @@ def _to_engine_input(data: gl.JournalInput) -> JournalInput:
         gl_date=data.gl_date,
         description=data.description,
         reference=data.reference,
+        source=data.source,
         lines=[
             LineInput(
                 account_code=line.account_code,
                 side=line.side,
                 amount_minor=line.amount_minor,
                 currency_code=line.currency_code,
+                exchange_rate=line.exchange_rate,
                 description=line.description,
                 project_code=line.project_code,
                 cost_centre_code=line.cost_centre_code,
@@ -379,7 +434,7 @@ def _run(db: Session, access: AccessContext, action: Callable[[], JournalHeader]
 
 
 def create_journal(db: Session, access: AccessContext, data: gl.JournalInput) -> gl.Journal:
-    require_company_permission(access, data.company_id, PREPARE)
+    require_company_permission(access, data.company_id, prepare_permission(data.source))
     return _run(
         db, access, lambda: service.create_draft(db, access.user.id, _to_engine_input(data))
     )
@@ -388,7 +443,7 @@ def create_journal(db: Session, access: AccessContext, data: gl.JournalInput) ->
 def update_journal(
     db: Session, access: AccessContext, journal_id: int, data: gl.JournalInput
 ) -> gl.Journal:
-    load_journal(db, access, journal_id, PREPARE)
+    load_journal(db, access, journal_id, prepare_permission)
     return _run(
         db,
         access,
@@ -397,22 +452,22 @@ def update_journal(
 
 
 def submit_journal(db: Session, access: AccessContext, journal_id: int) -> gl.Journal:
-    load_journal(db, access, journal_id, PREPARE)
+    load_journal(db, access, journal_id, prepare_permission)
     return _run(db, access, lambda: service.submit(db, access.user.id, journal_id))
 
 
 def approve_journal(db: Session, access: AccessContext, journal_id: int) -> gl.Journal:
-    load_journal(db, access, journal_id, APPROVE)
+    load_journal(db, access, journal_id, approve_permission)
     return _run(db, access, lambda: service.approve(db, access.user.id, journal_id))
 
 
 def reject_journal(db: Session, access: AccessContext, journal_id: int, reason: str) -> gl.Journal:
-    load_journal(db, access, journal_id, APPROVE)
+    load_journal(db, access, journal_id, approve_permission)
     return _run(db, access, lambda: service.reject(db, access.user.id, journal_id, reason))
 
 
 def post_journal(db: Session, access: AccessContext, journal_id: int) -> gl.Journal:
-    load_journal(db, access, journal_id, POST)
+    load_journal(db, access, journal_id, post_permission)
     return _run(db, access, lambda: service.post(db, access.user.id, journal_id))
 
 
@@ -443,6 +498,7 @@ def account_ledger(
     if account is None:
         raise not_found()
     result = queries.account_ledger(db, company_id, account.id, date_from, date_to)
+    cleared = resolve_bank_refs(db, [e.id for e in result.entries if e.bank_ref is None])
     return gl.AccountLedger(
         company_id=result.company_id,
         currency_code=result.currency_code,
@@ -461,6 +517,7 @@ def account_ledger(
                 project_code=e.project_code,
                 counterparty_code=e.counterparty_code,
                 reference=e.reference,
+                bank_ref=e.bank_ref or cleared.get(e.id),
                 debit_minor=e.debit_minor,
                 credit_minor=e.credit_minor,
                 running_balance_minor=e.running_balance_minor,

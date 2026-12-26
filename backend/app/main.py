@@ -5,6 +5,7 @@ from app.api import (
     admin,
     approvals,
     auth,
+    bank,
     gl,
     health,
     organisation,
@@ -12,6 +13,8 @@ from app.api import (
     payables,
     procurement,
     receivables,
+    reconciliations,
+    suspense,
     timesheets,
 )
 from app.api.errors import http_exception
@@ -31,6 +34,9 @@ def create_app() -> FastAPI:
         procurement,
         payables,
         receivables,
+        bank,
+        reconciliations,
+        suspense,
         approvals,
     ):
         api_router.include_router(module.router)

@@ -22,6 +22,7 @@ from app.engines.ledger import service
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.models import Company, Contractor, Department, FinancialPeriod, Supplier, User
 
+DAY3_HEAD = "0003_day3_ap_ar_contractors"
 LEDGER_TABLES = ("journal_headers", "journal_lines", "ledger_entries")
 
 
@@ -211,7 +212,7 @@ def test_a_day2_database_with_journals_upgrades_to_0003_with_its_data(database_u
     assert len(before["journal_headers"]) == 4 and len(before["ledger_entries"]) == 2
     assert len(triggers_before) == 7
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, DAY3_HEAD)
     after = _ledger_dump(database_url)
     tables_after, indexes_after, triggers_after = _ledger_schema(database_url)
 
@@ -268,7 +269,6 @@ def test_a_day2_database_with_journals_upgrades_to_0003_with_its_data(database_u
                 session.execute(text(sql))
             session.rollback()
     engine.dispose()
-    command.check(alembic_config)  # no drift between the models and the migrated schema
 
 
 def test_downgrade_to_0002_restores_the_day2_schema_and_keeps_manual_data(
@@ -278,13 +278,13 @@ def test_downgrade_to_0002_restores_the_day2_schema_and_keeps_manual_data(
     _seed_day2_database(database_url)
     dump_before, schema_before = _ledger_dump(database_url), _ledger_schema(database_url)
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, DAY3_HEAD)
     command.downgrade(alembic_config, "0002_day2_general_ledger")
 
     assert _ledger_dump(database_url) == dump_before
     assert _ledger_schema(database_url) == schema_before  # tables, indexes and 7 triggers
     assert _version(database_url) == "0002_day2_general_ledger"
-    command.upgrade(alembic_config, "head")  # and it can go up again
+    command.upgrade(alembic_config, DAY3_HEAD)  # and it can go up again
     assert _version(database_url) == "0003_day3_ap_ar_contractors"
 
 
@@ -372,6 +372,7 @@ def test_downgrade_refuses_when_day3_data_exists_and_changes_nothing(
     _seed_day2_database(database_url)
     command.upgrade(alembic_config, "head")
     _post_day3_data(database_url, contractor_manual=contractor_manual)
+    command.downgrade(alembic_config, DAY3_HEAD)  # 0004 holds no Day 4 rows, so this is allowed
     dump_before, schema_before = _ledger_dump(database_url), _ledger_schema(database_url)
 
     with pytest.raises(RuntimeError, match="holds Day 3 data"):
@@ -395,7 +396,7 @@ def test_a_failed_upgrade_rolls_back_completely(database_url, alembic_config):
     dump_before, schema_before = _ledger_dump(database_url), _ledger_schema(database_url)
 
     with pytest.raises(IntegrityError, match="posted_has_poster"):
-        command.upgrade(alembic_config, "head")
+        command.upgrade(alembic_config, DAY3_HEAD)
 
     assert _version(database_url) == "0002_day2_general_ledger"
     assert _ledger_dump(database_url) == dump_before

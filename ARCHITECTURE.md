@@ -50,6 +50,24 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Seed | Master data only (180 suppliers, 35 customers, 120 contractors), no transactions | The Day 2 trial balance and scenario H start from an empty ledger; the bar journeys are created through the app. |
 | Frontend | Shared document kit (`features/documents`) for lists, details, actions and forms; per-entity gating from `Me.permissions_by_company` | One interaction model across AP, Procurement and AR; write controls follow the selected entity. |
 
+## Technology decisions (Day 4)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Opening balances | A controlled `opening_balance` journal through the normal workflow, closed-period rule waived only for the take-on period, one per company | Scenario D (and H) start from a 30 Sep 2026 ledger; the seed stays empty and nothing is typed into the reconciliation |
+| Bank journals | `post_subledger_journal` gains sources `bank_charges`, `bank_suspense`, `suspense_clearance` (series `BK`) and a `bank_ref` line dimension copied to ledger entries | One posting path with the Day 2/3 validation, period and immutability rules |
+| `bank_ref` on earlier lines | Derived from the active reconciliation match, not written to the posted line | Posted lines are immutable; the match is the traceable link |
+| Matching | R0-R5 in code, parameters per bank account in `reconciliation_rules`; re-runnable; proposals never auto-match | Deterministic and auditable, as scenario D requires |
+| Figures | Computed from the ledger on read while open; snapshot at sign-off; triggers freeze a closed session | The ledger stays the single source; a signed-off reconciliation cannot drift |
+| Chart | 7 bank GL accounts added (40 accounts); 15 bank accounts, one GL account each per company | A reconciliation is one bank account against one GL account |
+| Test load | One lock (`run_locked.py`, outside the repo) serialises full Pytest/Vitest/Playwright runs across parallel agents | Day 3 lost hours to overlapping suite runs |
+
+## Enterprise comparison (Day 4)
+
+BlackLine and specialist treasury and banking platforms are the comparison named by the build prompt (PART 9 Day 4).
+No vendor documentation was checked on Day 4, so no feature claim about them is made here; the Video 4 script flags
+the comparison as unsourced, to be sourced or cut before recording.
+
 ## Enterprise comparison (Day 3)
 
 Coupa, Tipalti and Basware are the comparison named by the build prompt (PART 9 Day 3). No vendor documentation

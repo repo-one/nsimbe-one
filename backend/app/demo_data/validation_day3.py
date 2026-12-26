@@ -75,6 +75,15 @@ BAR_ASSIGNMENT = {
 }
 # Currencies a company's parties may use: MCUK mostly GBP with some EUR, MIEG EUR, MPME AED/USD.
 COMPANY_PARTY_CURRENCIES = {"MCUK": {"GBP", "EUR"}, "MIEG": {"EUR"}, "MPME": {"AED", "USD"}}
+# Journal sources that are not claimed by an AP/AR document: manual journals, and the Day 4
+# opening-balance and bank-reconciliation journals (traced by the Day 4 checks).
+DAY4_JOURNAL_SOURCES = (
+    "manual",
+    "opening_balance",
+    "bank_charges",
+    "bank_suspense",
+    "suspense_clearance",
+)
 PARTY_MODELS = (("supplier", Supplier), ("customer", Customer), ("contractor", Contractor))
 TIMESHEET_APPROVE = "timesheets.approve"
 
@@ -623,7 +632,8 @@ def _documents(session: Session) -> list[tuple[str, str, str, int, int | None, b
 def check_document_journals(session: Session) -> CheckResult:
     """Every approved document has a posted journal of the right source whose source_reference is
     the document number; unapproved documents have none; every sub-ledger journal is claimed by
-    exactly one document."""
+    exactly one document. Opening-balance and bank-source journals belong to Day 4 (see
+    validation_day4.py), not to a document."""
     failures: list[str] = []
     journals = {row.id: row for row in session.scalars(select(JournalHeader))}
     documents = _documents(session)
@@ -651,7 +661,7 @@ def check_document_journals(session: Session) -> CheckResult:
             )
         if journal.company_id != company_id:
             failures.append(f"{label}: journal {tag} is in another company")
-    subledger = [row for row in journals.values() if row.source != "manual"]
+    subledger = [row for row in journals.values() if row.source not in DAY4_JOURNAL_SOURCES]
     for journal in subledger:
         count = claimed.get(journal.id, 0)
         if count != 1:

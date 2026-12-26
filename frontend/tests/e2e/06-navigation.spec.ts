@@ -6,23 +6,24 @@ import { USERS, apiLogin, openNavigation, settled } from './support/helpers'
  * The live and not-built destinations come from the navigation definition itself (B-P5-2), so the next
  * destination to go live does not break this test. The honest counts are pinned as well: after Day 3 Accounts Payable,
  * Accounts Receivable and Procurement are live next to Finance Home, the General Ledger and Administration, which makes
- * 6 live destinations and 8 not built, 14 in all (PART 7.4).
+ * 7 live destinations (Day 4 adds Banking and Reconciliation) and 7 not built, 14 in all (PART 7.4).
  */
 const destinations = DESTINATION_GROUPS.flatMap((group) => group.destinations)
 const live = destinations.filter((destination) => destination.live)
 const notBuilt = destinations.filter((destination) => !destination.live)
 
-test('the navigation definition is the 14 destinations: 6 live (Day 3), 8 not built', () => {
+test('the navigation definition is the 14 destinations: 7 live (Day 4), 7 not built', () => {
   expect(destinations).toHaveLength(14)
   expect(live.map((destination) => destination.label)).toEqual([
     'Finance Home',
     'General Ledger',
     'Accounts Payable',
     'Accounts Receivable',
+    'Banking and Reconciliation',
     'Procurement',
     'Administration',
   ])
-  expect(notBuilt).toHaveLength(8)
+  expect(notBuilt).toHaveLength(7)
 })
 
 test('every not-built destination is not a link and says "Not built yet"; every live one is a link', async ({ page }) => {

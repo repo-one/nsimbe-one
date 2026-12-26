@@ -1,7 +1,9 @@
 """Day 2 reference data: the group-wide chart of accounts (CONVENTIONS s.8) and the 12 projects.
 
-All data is fictional. The chart holds exactly the 33 bar accounts; names are the text before any
-parenthetical in the bar table and the parenthetical, where useful, is the description.
+All data is fictional. The chart holds the 33 bar accounts (`BAR_CHART_OF_ACCOUNTS`; names are the
+text before any parenthetical in the bar table and the parenthetical, where useful, is the
+description) plus the 7 bank GL accounts Day 4 adds (`DAY4_BANK_ACCOUNTS`; CONVENTIONS s.8 allows
+new accounts but never a change to a bar code): 40 in all (`CHART_OF_ACCOUNTS`, sorted by code).
 """
 
 from sqlalchemy import select
@@ -24,7 +26,7 @@ def _account(
     }
 
 
-CHART_OF_ACCOUNTS = (
+BAR_CHART_OF_ACCOUNTS = (
     _account("1010", "Bank – GBP operating account", "asset", "Dr"),
     _account("1020", "Bank – EUR account", "asset", "Dr", description="EUR-denominated"),
     _account("1100", "Trade debtors", "asset", "Dr", control="customer", description="AR control"),
@@ -66,6 +68,21 @@ CHART_OF_ACCOUNTS = (
     _account("6800", "Depreciation", "expense", "Dr"),
     _account("7100", "Realised FX gains and losses", "finance", "either"),
     _account("7200", "Unrealised FX gains and losses", "finance", "either"),
+)
+
+# Day 4 (docs/architecture/day-04-plan.md, "Bank accounts and GL accounts"): asset, Dr.
+DAY4_BANK_ACCOUNTS = (
+    _account("1011", "Bank – GBP payroll account", "asset", "Dr"),
+    _account("1012", "Bank – GBP deposit account", "asset", "Dr"),
+    _account("1021", "Bank – EUR payroll account", "asset", "Dr"),
+    _account("1022", "Bank – EUR deposit account", "asset", "Dr"),
+    _account("1030", "Bank – AED operating account", "asset", "Dr"),
+    _account("1031", "Bank – AED payroll account", "asset", "Dr"),
+    _account("1040", "Bank – USD account", "asset", "Dr"),
+)
+
+CHART_OF_ACCOUNTS = tuple(
+    sorted((*BAR_CHART_OF_ACCOUNTS, *DAY4_BANK_ACCOUNTS), key=lambda row: row["code"])
 )
 
 # (code, name, company code, location, project type, currency code or None for multi-currency)

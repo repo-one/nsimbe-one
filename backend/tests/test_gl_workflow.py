@@ -409,7 +409,7 @@ def test_the_trial_balance_nets_to_zero_after_the_reversal_is_posted(world):
     tb = trial_balance(world.session, world.mcuk, NOV)
     assert tb.rows == [] and tb.total_debit_minor == tb.total_credit_minor == 0
     full = trial_balance(world.session, world.mcuk, NOV, include_zero=True)
-    assert len(full.rows) == 33 and full.is_balanced
+    assert len(full.rows) == 40 and full.is_balanced
     ledger = account_ledger(
         world.session,
         world.mcuk,

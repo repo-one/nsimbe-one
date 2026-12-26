@@ -66,6 +66,17 @@ APPLICABLE_CHECKS = (
     BAR_PARTIES,
     ASSIGNMENTS,
     RATES,
+    "Bank accounts equal the plan",
+    "Bank account GL links and currency",
+    "Reconciliation rules",
+    "Statement import mappings",
+)
+# Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
+DAY4_INTEGRITY_CHECKS = (
+    "Bank statement and transaction integrity",
+    "Bank journal traceability",
+    "Reconciliation match integrity",
+    "Opening balance journals",
 )
 # Day 3 sub-ledger integrity checks: real functions, NOT APPLICABLE on a fresh seed (no documents)
 SUBLEDGER_CHECKS = (
@@ -148,7 +159,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "20 PASS, 0 FAIL, 10 NOT APPLICABLE"
+    assert report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -156,15 +167,17 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
     not_applicable = {r.name: r for r in report.results if r.status == NOT_APPLICABLE}
     assert set(not_applicable) == {
         "Scenario completeness",
-        "Bank transaction integrity",
         "Project allocation integrity",
         *SUBLEDGER_CHECKS,
+        *DAY4_INTEGRITY_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
         assert reason.startswith("no ")
         assert not_applicable[name].checked == 0
-    assert all(not_applicable[name].checked == 0 for name in SUBLEDGER_CHECKS)
+    assert all(
+        not_applicable[name].checked == 0 for name in (*SUBLEDGER_CHECKS, *DAY4_INTEGRITY_CHECKS)
+    )
     text_report = report.to_text()
     assert "NOT APPLICABLE" in text_report
     assert "no journal records exist at seed time" in text_report
@@ -473,7 +486,7 @@ def test_corrupting_one_area_does_not_fail_unrelated_checks(seeded, corrupt):
             "account 1100: description is 'tampered'",
         ),
         (
-            "UPDATE chart_of_accounts SET code = '1011' WHERE code = '1010'",
+            "UPDATE chart_of_accounts SET code = '1099' WHERE code = '1010'",
             "account 1010 is missing",
         ),
         ("DELETE FROM chart_of_accounts WHERE code = '7200'", "account 7200 is missing"),
@@ -678,6 +691,6 @@ def test_general_ledger_empty_check_fails_when_any_journal_data_exists(
 
 
 def test_corrupting_the_chart_fails_only_the_chart_and_count_checks(seeded, corrupt):
-    corrupt("UPDATE chart_of_accounts SET name = 'Changed' WHERE code = '1010'")
+    corrupt("UPDATE chart_of_accounts SET name = 'Changed' WHERE code = '4000'")
     failing = {r.name for r in run_data_quality(seeded).results if r.status == FAIL}
     assert failing == {CHART}
