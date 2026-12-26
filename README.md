@@ -1,3 +1,11 @@
+
+
+https://github.com/user-attachments/assets/de627826-f6a9-4432-8961-18a170847156
+
+
+
+https://github.com/user-attachments/assets/1a4de49f-c862-4795-a8fc-042b68b39f99
+
 # Nsimbe One
 
 Designed and directed by Tyson Nsimbe.
