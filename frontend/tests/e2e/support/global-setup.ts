@@ -27,7 +27,7 @@ export default async function globalSetup(_config: FullConfig) {
   if (!done) throw new Error(`The seed did not report completion:\n${seedOutput}`)
 
   // The bar journeys read their expected figures and identifiers from the frozen bar at run time. PyYAML (backend\.venv)
-  // converts each YAML to JSON in the run folder (Day 2: bar.json; Day 3: bar-A.json, bar-B.json, bar-C.json; Day 4: bar-D.json, bar-G.json, bar-H.json). The
+  // converts each YAML to JSON in the run folder (Day 2: bar.json; Day 3: bar-A.json, bar-B.json, bar-C.json; Day 4: bar-D.json, bar-G.json, bar-H.json; Day 5: bar-E.json, bar-K.json). The
   // bar files themselves are only read, never written.
   const barDir = path.join(REPO_ROOT, 'docs', 'financial-rules', 'bar')
   const conversions: [string, string][] = [
@@ -39,6 +39,9 @@ export default async function globalSetup(_config: FullConfig) {
     ['scenario-D.yaml', 'bar-D.json'],
     ['scenario-G.yaml', 'bar-G.json'],
     ['scenario-H.yaml', 'bar-H.json'],
+    // Day 5: E (FX revaluation) and the EUR 2m contract (K-J1, K-J2, the 17 contract figures); A (above) and H (BF-J1) are read again.
+    ['scenario-E.yaml', 'bar-E.json'],
+    ['scenario-day5-eur-2m-contract.yaml', 'bar-K.json'],
   ]
   for (const [yamlName, jsonName] of conversions) {
     execFileSync(

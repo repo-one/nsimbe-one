@@ -261,12 +261,20 @@ def test_foreign_currency_receipt_books_a_realised_fx_loss(aw):
     assert ledger_balance(aw.session, aw.mcuk, "7100") == 15_000
 
 
-def test_foreign_currency_invoice_is_settled_in_full_only(aw):
+def test_foreign_currency_invoice_can_be_part_settled_from_day_5(aw):
+    """Day 3 refused this (`partial_foreign_settlement`); Day 5 (AC3, K-J2) allows it: the part
+    clears HALF_UP(amount x carrying rate) and the rest stays carried."""
     ar_world.add_eur_customer(aw)
     invoice = _invoice(aw, 1_000_000, customer="CUS-DE-EURO", date_="2026-10-05")
-    data = _receipt_data(aw, [(invoice, 400_000)], 400_000, customer="CUS-DE-EURO", currency="EUR")
-    error = _error(lambda: create_receipt_draft(aw.session, aw.uid(RECORDER), data))
-    assert error.code == "partial_foreign_settlement"
+    receipt = _record_and_approve(
+        aw, [(invoice, 400_000)], 400_000, customer="CUS-DE-EURO", currency="EUR"
+    )
+    assert receipt.carrying_amount_minor == 346_000  # 400000 x 0.8650
+    assert receipt.functional_amount_minor == 352_000  # 400000 x 0.8800 (20 Oct)
+    assert receipt.realised_fx_minor == 6_000
+    balance = calculate_outstanding_balance(aw.session, invoice.id)
+    assert (balance.outstanding_minor, balance.outstanding_carrying_minor) == (600_000, 519_000)
+    assert ledger_balance(aw.session, aw.mcuk, "1100", counterparty="CUS-DE-EURO") == 519_000
 
 
 def test_foreign_receipt_without_a_rate_for_the_date_is_refused(aw):

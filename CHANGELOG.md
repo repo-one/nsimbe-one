@@ -1,5 +1,40 @@
 # Changelog
 
+## Day 5 — FX and treasury (2026-11-18)
+
+### Added
+- Migration `0005_day5_fx_treasury`: `journal_headers` rebuilt with sources `fx_revaluation`, `fx_conversion`,
+  `intercompany` (series `FX`, `IC`); `exchange_rates` rebuilt (source `synthetic_bar` / `synthetic_demo` /
+  `manual`, `created_by_user_id`, insert-only triggers); `payment_batches` and `customer_receipts` rebuilt with
+  `bank_account_id` (the 1010-only CHECKs dropped, existing rows backfilled); 6 tables — `fx_revaluations`,
+  `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions` — and
+  29 triggers (132 at head).
+- Ledger: `propose_subledger_journal` / `approve_and_post_subledger_journal` / `reject_subledger_journal` (a journal
+  can wait as Proposed); the GL manual workflow refuses the three new sources.
+- Engines `engines/fx` (`convert_currency`, `calculate_realised_fx`, `calculate_unrealised_fx`,
+  `calculate_fx_position`, `prepare_fx_revaluation`, approve/reject, realised-FX register, rate maintenance) and
+  `engines/treasury` (contracts and milestones with the contract FX summary, currency exposure, FX transactions,
+  intercompany funding, cash position, `forecast_liquidity`).
+- AP/AR: bank account choice on payment batches and receipts (default: the operating account in the functional
+  currency); part receipts on foreign-currency invoices; carrying amount = last posted revaluation; banking
+  fee/suspense adjustments on foreign-currency accounts; revaluation lines ignored by reconciliation.
+- Seed `day05.1`: chart 42 (1300, 2300), 10 permissions / 35 grants, 496 synthetic demo rates (8 non-EURGBP pairs,
+  30 Sep – 30 Nov 2026); no EURGBP row added; ledger still empty. Data quality 26 PASS / 0 FAIL / 18 N/A.
+- API: 28 routes (exchange-rate create, revaluations, exposure, realised register, contracts, FX transactions,
+  intercompany, cash position, liquidity, settlement bank accounts); AP/AR bank and carrying fields; approvals
+  queue gains revaluations, FX transactions and intercompany records.
+- UI: FX and Treasury live (cash position, currencies and rates, revaluation, exposure, contracts, FX transactions
+  with the realised-FX register, liquidity, intercompany); AP/AR bank-account selects and carrying sections.
+- Tests: E, A (FX) and the €2m contract at engine, API and browser level from the YAML; Day 5 screens at four
+  viewports with axe; an FX close (prepare, approve, post) in the browser on non-bar MPME data.
+- Docs: Day 5 plan, round log, backlog, stage report; database design §11, data dictionary, ERD 6-8, API
+  specification §16-18, Video 5 script.
+
+### Changed
+- Pins for migration head 0005, chart 42, 504 rates, trigger count 132; AP release dialogs name the bank account;
+  the Day 3 "foreign invoices settled in full" receipt rule and the Day 4 "no foreign-currency adjustment" refusal
+  are replaced by the Day 5 behaviour.
+
 ## Day 4 — Banking and reconciliation (2026-11-18)
 
 ### Added

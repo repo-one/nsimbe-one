@@ -7,6 +7,19 @@ document leaves 2100 at its own carrying amount and the realised FX is measured 
 Release posts one journal per payment inside the caller's transaction. It is all-or-nothing as
 long as the caller rolls back on error (the engine never commits; the batch only becomes
 `released` after every journal posted).
+
+Day 5 (AC3, AC4). A batch pays from one bank account of the company (`bank_account_id`; default
+the company's active operating account in its functional currency, MCUK BA-UK-GBP-01 on 1010). Its
+currency must be the functional currency or the currency of every payment in the batch
+(422 `bank_currency_mismatch`; 422 `unknown_bank_account`). The bank line is Cr bank: a
+functional-currency bank at the converted functional amount (A-J2 line 3, rate 1.0000); a
+foreign-currency bank in the payment currency at the payment-date rate, functional HALF_UP.
+Each document is cleared at its CARRYING amount (original functional amount adjusted by posted
+revaluations); its 2100 line is at the carrying rate (closing rate of its latest posted
+revaluation, else the document rate) with a transaction-0 "Carrying amount adjustment" line for any
+difference. AP settles in FULL only (no partial payments). A revaluation posted between batch
+creation and approval or release changes the carrying amount: 409 `carrying_stale`, cancel the
+batch and create it again.
 """
 
 import re
@@ -33,14 +46,18 @@ from app.engines.ap._common import (
     require_status,
 )
 from app.engines.ap.invoices import (
+    calculate_credit_note_carrying,
     calculate_invoice_balance,
     live_batch_ids_for,
     uncleared_credit_notes,
 )
+from app.engines.fx.realised import calculate_realised_fx
 from app.engines.fx_rates import convert, rate_for
 from app.engines.ledger.subledger import SubledgerLine
 from app.engines.numbering import next_number, validate_number
+from app.engines.settlement import bank_gl_code, require_bank_currency, resolve_bank_account
 from app.models import (
+    BankAccount,
     Contractor,
     PaymentBatch,
     PaymentBatchLine,
@@ -48,21 +65,8 @@ from app.models import (
     SupplierInvoice,
     SupplierPayment,
 )
-from app.models.payables import BANK_ACCOUNT_CODES
 
 FUNCTIONAL_RATE = "1.0000"
-
-
-def calculate_realised_fx(carrying_minor: int, settled_functional_minor: int, kind: str) -> int:
-    """Realised FX on settlement (CONVENTIONS section 5), positive = gain.
-
-    liability: carrying cleared - functional paid; asset: functional received - carrying cleared.
-    """
-    if kind == "liability":
-        return carrying_minor - settled_functional_minor
-    if kind == "asset":
-        return settled_functional_minor - carrying_minor
-    raise ValueError("kind must be 'liability' or 'asset'")
 
 
 @dataclass
@@ -75,6 +79,7 @@ class PaymentDocument:
     exchange_rate: str
     amount_minor: int  # cleared, transaction currency
     carrying_minor: int  # cleared, functional
+    carrying_rate: str | None = None  # None: the document's own rate
 
 
 @dataclass
@@ -94,7 +99,11 @@ class AllocatedPayment:
     functional_paid_minor: int = 0
     realised_fx_minor: int = 0
 
-    def journal_lines(self, payment_number: str) -> list[SubledgerLine]:
+    def journal_lines(
+        self, payment_number: str, bank_code: str = "1010", bank_currency: str | None = None
+    ) -> list[SubledgerLine]:
+        """The journal; `bank_code` / `bank_currency` name the paying bank account's GL code and
+        currency (default: a functional-currency account on 1010, as Day 3)."""
         return _journal_lines(
             payment_number,
             self.counterparty_type,
@@ -104,6 +113,10 @@ class AllocatedPayment:
             self.documents,
             self.functional_paid_minor,
             self.realised_fx_minor,
+            bank_code=bank_code,
+            bank_currency=bank_currency or self.functional_currency,
+            amount_minor=self.amount_minor,
+            payment_rate=self.payment_rate,
         )
 
 
@@ -116,21 +129,30 @@ def _journal_lines(
     documents: list[PaymentDocument],
     functional_paid: int,
     realised_fx: int,
+    *,
+    bank_code: str = "1010",
+    bank_currency: str | None = None,
+    amount_minor: int = 0,
+    payment_rate: str = FUNCTIONAL_RATE,
 ) -> list[SubledgerLine]:
-    """Per invoice Dr 2100, per credit note Cr 2100, 7100 (Dr loss / Cr gain), Cr 1010."""
+    """Per invoice Dr 2100, per credit note Cr 2100, 7100 (Dr loss / Cr gain), Cr bank.
+
+    The 2100 lines are at the carrying rate; the bank line is the converted functional amount in
+    a functional-currency bank, or `amount_minor` in the payment currency at `payment_rate`."""
     lines = []
     for kind, side in (("invoice", "Dr"), ("credit_note", "Cr")):
         for doc in documents:
             if doc.kind != kind:
                 continue
-            converted = convert(doc.amount_minor, doc.exchange_rate)
+            rate = doc.carrying_rate or doc.exchange_rate
+            converted = convert(doc.amount_minor, rate)
             lines.append(
                 SubledgerLine(
                     account_code="2100",
                     side=side,
                     currency_code=currency,
                     transaction_amount_minor=doc.amount_minor,
-                    exchange_rate=doc.exchange_rate,
+                    exchange_rate=rate,
                     functional_amount_minor=converted,
                     counterparty_type=party_type,
                     counterparty_code=party_code,
@@ -147,7 +169,7 @@ def _journal_lines(
                         side=side if difference > 0 else ("Cr" if side == "Dr" else "Dr"),
                         currency_code=currency,
                         transaction_amount_minor=0,
-                        exchange_rate=doc.exchange_rate,
+                        exchange_rate=rate,
                         functional_amount_minor=abs(difference),
                         description="Carrying amount adjustment",
                         counterparty_type=party_type,
@@ -167,9 +189,9 @@ def _journal_lines(
                 description="Realised FX on payment",
             )
         )
-    lines.append(
-        SubledgerLine(
-            account_code="1010",
+    if bank_currency is None or bank_currency == functional_currency:
+        bank_line = SubledgerLine(
+            account_code=bank_code,
             side="Cr",
             currency_code=functional_currency,
             transaction_amount_minor=functional_paid,
@@ -177,7 +199,17 @@ def _journal_lines(
             functional_amount_minor=functional_paid,
             reference=payment_number,
         )
-    )
+    else:  # foreign-currency bank in the payment currency, at the payment-date rate
+        bank_line = SubledgerLine(
+            account_code=bank_code,
+            side="Cr",
+            currency_code=bank_currency,
+            transaction_amount_minor=amount_minor,
+            exchange_rate=payment_rate,
+            functional_amount_minor=functional_paid,
+            reference=payment_number,
+        )
+    lines.append(bank_line)
     return lines
 
 
@@ -270,7 +302,7 @@ def allocate_supplier_payment(
     documents: list[PaymentDocument] = []
     credit_documents: list[PaymentDocument] = []
     for invoice in invoices:
-        balance = calculate_invoice_balance(session, invoice.id)
+        balance = calculate_invoice_balance(session, invoice.id, payment_date)
         if balance["open_minor"] <= 0:
             raise err(
                 "nothing_open",
@@ -290,6 +322,7 @@ def allocate_supplier_payment(
                 credit_notes=missing,
             )
         own = [n for n in notes_by_id.values() if n.supplier_invoice_id == invoice.id]
+        note_info = {n.id: calculate_credit_note_carrying(session, n.id, payment_date) for n in own}
         documents.append(
             PaymentDocument(
                 "invoice",
@@ -299,7 +332,9 @@ def allocate_supplier_payment(
                 invoice.due_date,
                 invoice.exchange_rate,
                 balance["open_minor"] + sum(n.amount_minor for n in own),
-                balance["open_carrying_minor"] + sum(n.functional_amount_minor for n in own),
+                balance["open_carrying_minor"]
+                + sum(info["carrying_amount_minor"] for info in note_info.values()),
+                balance["carrying_rate"],
             )
         )
         credit_documents.extend(
@@ -311,7 +346,8 @@ def allocate_supplier_payment(
                 None,
                 n.exchange_rate,
                 n.amount_minor,
-                n.functional_amount_minor,
+                note_info[n.id]["carrying_amount_minor"],
+                note_info[n.id]["carrying_rate"],
             )
             for n in own
         )
@@ -345,13 +381,21 @@ def allocate_supplier_payment(
 
 
 def prepare_payment_batch(
-    session: Session, company_id: int, payment_date: date, due_by: date
+    session: Session,
+    company_id: int,
+    payment_date: date,
+    due_by: date,
+    bank_account_id: int | None = None,
 ) -> dict[str, Any]:
     """Proposal: approved invoices with an open amount, not in a live batch, dated on or before the
     payment date and due on or before `due_by`, grouped by counterparty, with their credit notes,
-    the payment-date rate, functional amount, carrying amount and the realised FX it would
-    produce."""
+    the payment-date rate, functional amount, carrying amount (AC4) and the realised FX it would
+    produce. `bank_account_id` (default: the company's operating account in its functional
+    currency) is checked against every payment's currency (422 `bank_currency_mismatch`) and
+    returned as `bank_account_id`, `bank_account_code` (GL), `bank_account_name`,
+    `bank_account_currency`; it does not change any figure."""
     company = get_company(session, company_id)
+    bank = resolve_bank_account(session, company, bank_account_id)
     payment_date = as_date(payment_date, "Payment date")
     due_by = as_date(due_by, "Due by date")
     candidates = session.scalars(
@@ -384,6 +428,7 @@ def prepare_payment_batch(
         allocation = allocate_supplier_payment(
             session, company.id, code, payment_date, invoice_ids, note_ids
         )
+        require_bank_currency(bank, company, allocation.currency_code)
         payments.append(
             {
                 "counterparty_code": code,
@@ -405,6 +450,10 @@ def prepare_payment_batch(
         "company_id": company.id,
         "payment_date": payment_date,
         "due_by": due_by,
+        "bank_account_id": bank.id,
+        "bank_account_code": bank_gl_code(session, bank),
+        "bank_account_name": bank.name,
+        "bank_account_currency": bank.currency_code,
         "payments": payments,
         "total_functional_minor": sum(p["functional_paid_minor"] for p in payments),
         "total_realised_fx_minor": sum(p["realised_fx_minor"] for p in payments),
@@ -418,6 +467,7 @@ def _doc_dict(doc: PaymentDocument) -> dict[str, Any]:
         "document_date": doc.document_date,
         "due_date": doc.due_date,
         "exchange_rate": doc.exchange_rate,
+        "carrying_rate": doc.carrying_rate or doc.exchange_rate,
         "amount_minor": doc.amount_minor,
         "carrying_minor": doc.carrying_minor,
     }
@@ -437,16 +487,26 @@ def create_payment_batch(
     user_id: int,
     company_id: int,
     payment_date: date,
-    bank_account_code: str,
+    bank_account: int | str | None,
     payments: list[dict[str, Any]],
     number: str | None = None,
 ) -> PaymentBatch:
     """A draft batch. payments: [{counterparty_code, payment_number?, invoice_ids,
-    credit_note_ids?}], one per counterparty, each settling its documents in full."""
+    credit_note_ids?}], one per counterparty, each settling its documents in full.
+
+    `bank_account` (AC3): a bank account id (int), or None for the company's default (active
+    operating account in its functional currency), or the GL code of one of the company's active
+    bank accounts as text (Day 3 callers pass "1010"). 422 `unknown_bank_account`; 422
+    `bank_currency_mismatch` when its currency is neither the functional currency nor the
+    currency of every payment. Stores `bank_account_id` and `bank_account_code` (GL code)."""
     company = get_company(session, company_id)
     payment_date = as_date(payment_date, "Payment date")
-    if bank_account_code not in BANK_ACCOUNT_CODES:
-        raise err("invalid_bank_account", "Payments go through bank account 1010 on Day 3.")
+    bank = resolve_bank_account(
+        session,
+        company,
+        bank_account if not isinstance(bank_account, str) else None,
+        bank_account if isinstance(bank_account, str) else None,
+    )
     if not isinstance(payments, list) or not payments:
         raise err("invalid_payment", "A payment batch needs at least one payment.")
     codes = [p.get("counterparty_code") for p in payments]
@@ -480,6 +540,8 @@ def create_payment_batch(
         )
         for payment in payments
     ]
+    for allocation in allocations:
+        require_bank_currency(bank, company, allocation.currency_code)
     batch_number = (
         validate_number(session, company, "payment_batch", number, payment_date)
         if number
@@ -489,8 +551,9 @@ def create_payment_batch(
         company_id=company.id,
         batch_number=batch_number,
         payment_date=payment_date,
-        bank_account_code=bank_account_code,
-        currency_code=company.functional_currency_code,
+        bank_account_id=bank.id,
+        bank_account_code=bank_gl_code(session, bank),
+        currency_code=bank.currency_code,
         status="draft",
         created_by_user_id=user_id,
     )
@@ -543,6 +606,7 @@ def create_payment_batch(
         batch.id,
         "created",
         batch_number=batch_number,
+        bank_account=bank.code,
         payment_numbers=numbers,
         total_functional_minor=batch.total_functional_minor,
     )
@@ -570,12 +634,57 @@ def submit_payment_batch(session: Session, user_id: int, batch_id: int) -> Payme
     return batch
 
 
+def _require_carrying_unchanged(session: Session, batch: PaymentBatch) -> None:
+    """409 `carrying_stale` when a posted revaluation moved a document's carrying amount after the
+    batch was created: its stored carrying amounts (and so its realised FX) are out of date."""
+    for payment in batch_payments(session, batch.id):
+        rows = list(
+            session.scalars(
+                select(PaymentBatchLine).where(PaymentBatchLine.supplier_payment_id == payment.id)
+            )
+        )
+        note_totals: dict[int, int] = {}  # invoice id -> carrying of ITS notes in this payment
+        for row in rows:
+            if row.supplier_credit_note_id:
+                note = session.get(SupplierCreditNote, row.supplier_credit_note_id)
+                expected = calculate_credit_note_carrying(session, note.id, batch.payment_date)[
+                    "carrying_amount_minor"
+                ]
+                if expected != row.carrying_minor:
+                    raise _stale(batch, payment)
+                note_totals[note.supplier_invoice_id] = (
+                    note_totals.get(note.supplier_invoice_id, 0) + expected
+                )
+        for row in rows:
+            if row.supplier_invoice_id:
+                open_carrying = calculate_invoice_balance(
+                    session, row.supplier_invoice_id, batch.payment_date
+                )["open_carrying_minor"]
+                if (
+                    open_carrying + note_totals.get(row.supplier_invoice_id, 0)
+                    != row.carrying_minor
+                ):
+                    raise _stale(batch, payment)
+
+
+def _stale(batch: PaymentBatch, payment: SupplierPayment):
+    return err(
+        "carrying_stale",
+        f"The carrying amount of a document in payment {payment.payment_number} changed after "
+        f"batch {batch.batch_number} was created (a revaluation was posted); cancel the batch "
+        "and create it again.",
+        409,
+        payment_number=payment.payment_number,
+    )
+
+
 def approve_payment_batch(session: Session, user_id: int, batch_id: int) -> PaymentBatch:
     batch = load(session, PaymentBatch, batch_id, "Payment batch")
     require_status(batch, "payment batch", "pending_approval")
     require_different_user(
         user_id, batch.created_by_user_id, "The approver must be a different user from the creator."
     )
+    _require_carrying_unchanged(session, batch)
     batch.status = "approved"
     batch.approved_by_user_id = user_id
     batch.approved_at = utc_now()
@@ -609,7 +718,9 @@ def cancel_payment_batch(session: Session, user_id: int, batch_id: int) -> Payme
     return batch
 
 
-def _stored_documents(session: Session, payment: SupplierPayment) -> list[PaymentDocument]:
+def _stored_documents(
+    session: Session, payment: SupplierPayment, as_of: date
+) -> list[PaymentDocument]:
     documents = []
     rows = session.scalars(
         select(PaymentBatchLine)
@@ -629,6 +740,7 @@ def _stored_documents(session: Session, payment: SupplierPayment) -> list[Paymen
                     invoice.exchange_rate,
                     row.amount_minor,
                     row.carrying_minor,
+                    calculate_invoice_balance(session, invoice.id, as_of)["carrying_rate"],
                 )
             )
         else:
@@ -643,6 +755,7 @@ def _stored_documents(session: Session, payment: SupplierPayment) -> list[Paymen
                     note.exchange_rate,
                     row.amount_minor,
                     row.carrying_minor,
+                    calculate_credit_note_carrying(session, note.id, as_of)["carrying_rate"],
                 )
             )
     return documents
@@ -662,6 +775,10 @@ def release_payment_batch(session: Session, user_id: int, batch_id: int) -> Paym
         )
     require_open_period(session, batch.company_id, batch.payment_date)
     company = get_company(session, batch.company_id)
+    bank = session.get(BankAccount, batch.bank_account_id)
+    if not bank.is_active:
+        raise err("unknown_bank_account", f"Bank account {bank.code} is not active.")
+    _require_carrying_unchanged(session, batch)
     journal_numbers = []
     for payment in batch_payments(session, batch.id):
         party = party_by_code(session, batch.company_id, payment.counterparty_code)
@@ -678,9 +795,13 @@ def release_payment_batch(session: Session, user_id: int, batch_id: int) -> Paym
                 payment.counterparty_code,
                 payment.currency_code,
                 company.functional_currency_code,
-                _stored_documents(session, payment),
+                _stored_documents(session, payment, batch.payment_date),
                 payment.functional_paid_minor,
                 payment.realised_fx_minor,
+                bank_code=bank_gl_code(session, bank),
+                bank_currency=bank.currency_code,
+                amount_minor=payment.amount_minor,
+                payment_rate=payment.payment_rate,
             ),
             prepared_by_user_id=batch.created_by_user_id,
             approved_by_user_id=batch.approved_by_user_id,
@@ -700,6 +821,7 @@ def release_payment_batch(session: Session, user_id: int, batch_id: int) -> Paym
         "payment_batch",
         batch.id,
         "released",
+        bank_account=bank.code,
         journal_numbers=journal_numbers,
         total_functional_minor=batch.total_functional_minor,
     )

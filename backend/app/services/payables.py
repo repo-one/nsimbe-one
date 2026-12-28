@@ -8,8 +8,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.engines import ap as engine
-from app.engines.ap.invoices import match_purchase_order
+from app.engines.ap.invoices import calculate_credit_note_carrying, match_purchase_order
 from app.engines.ap.payments import batch_payments
+from app.engines.settlement import resolve_bank_account
 from app.models import (
     ChartOfAccount,
     Company,
@@ -31,6 +32,7 @@ from app.schemas import payables as schemas
 from app.schemas.documents import CounterpartyRef, DimensionRef, DocRef, centi_text
 from app.services.documents import (
     Users,
+    bank_fields,
     changes,
     clean_search,
     fx_direction,
@@ -98,6 +100,10 @@ def _balance(db: Session, row: SupplierInvoice) -> dict[str, Any]:
         "paid_minor": 0,
         "open_minor": row.total_minor,
         "open_carrying_minor": row.functional_total_minor,
+        "carrying_amount_minor": row.functional_total_minor,
+        "revaluation_adjustment_minor": 0,
+        "carrying_rate": row.exchange_rate,
+        "last_revaluation": None,
         "payment_status": "unpaid",
     }
 
@@ -250,6 +256,10 @@ def invoice_detail(
             paid_minor=balance["paid_minor"],
             open_minor=balance["open_minor"],
             open_carrying_minor=balance["open_carrying_minor"],
+            carrying_amount_minor=balance["carrying_amount_minor"],
+            revaluation_adjustment_minor=balance["revaluation_adjustment_minor"],
+            carrying_rate=balance["carrying_rate"],
+            last_revaluation=balance["last_revaluation"],
             payment_status=balance["payment_status"],
         ),
         prepared_at=row.prepared_at,
@@ -531,13 +541,15 @@ def batch_actions(access: AccessContext, row: PaymentBatch) -> list[str]:
     return actions
 
 
-def _batch_summary(access: AccessContext, users: Users, row: PaymentBatch) -> dict[str, Any]:
+def _batch_summary(
+    db: Session, access: AccessContext, users: Users, row: PaymentBatch
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "company_id": row.company_id,
         "batch_number": row.batch_number,
         "payment_date": row.payment_date,
-        "bank_account_code": row.bank_account_code,
+        **bank_fields(db, row.bank_account_id),
         "currency_code": row.currency_code,
         "status": row.status,
         "payment_count": row.payment_count,
@@ -549,7 +561,11 @@ def _batch_summary(access: AccessContext, users: Users, row: PaymentBatch) -> di
     }
 
 
-def _payment_documents(db: Session, payment: SupplierPayment) -> list[schemas.PaymentDocument]:
+def _payment_documents(
+    db: Session, payment: SupplierPayment, as_of: date
+) -> list[schemas.PaymentDocument]:
+    """The documents of a payment; `carrying_rate` is the rate their carrying amount clears at on
+    the payment date (the latest posted revaluation's closing rate, else the document rate)."""
     documents = []
     for line in db.scalars(
         select(PaymentBatchLine)
@@ -566,6 +582,9 @@ def _payment_documents(db: Session, payment: SupplierPayment) -> list[schemas.Pa
                     document_date=invoice.invoice_date,
                     due_date=invoice.due_date,
                     exchange_rate=invoice.exchange_rate,
+                    carrying_rate=engine.calculate_invoice_balance(db, invoice.id, as_of)[
+                        "carrying_rate"
+                    ],
                     amount_minor=line.amount_minor,
                     carrying_minor=line.carrying_minor,
                 )
@@ -580,6 +599,9 @@ def _payment_documents(db: Session, payment: SupplierPayment) -> list[schemas.Pa
                     document_date=note.credit_note_date,
                     due_date=None,
                     exchange_rate=note.exchange_rate,
+                    carrying_rate=calculate_credit_note_carrying(db, note.id, as_of)[
+                        "carrying_rate"
+                    ],
                     amount_minor=line.amount_minor,
                     carrying_minor=line.carrying_minor,
                 )
@@ -602,12 +624,12 @@ def batch_detail(db: Session, access: AccessContext, row: PaymentBatch) -> schem
             realised_fx_minor=p.realised_fx_minor,
             realised_fx_direction=fx_direction(p.realised_fx_minor),
             journal=journal_link(db, p.journal_id),
-            documents=_payment_documents(db, p),
+            documents=_payment_documents(db, p, row.payment_date),
         )
         for p in batch_payments(db, row.id)
     ]
     return schemas.PaymentBatch(
-        **_batch_summary(access, users, row),
+        **_batch_summary(db, access, users, row),
         payments=payments,
         total_realised_fx_minor=sum(p.realised_fx_minor for p in payments),
         created_at=row.created_at,
@@ -654,7 +676,7 @@ def list_batches(
     )
     users = Users(db)
     return schemas.PaymentBatchPage(
-        items=[schemas.PaymentBatchSummary(**_batch_summary(access, users, r)) for r in rows],
+        items=[schemas.PaymentBatchSummary(**_batch_summary(db, access, users, r)) for r in rows],
         total=total,
     )
 
@@ -697,18 +719,26 @@ def create_batch(
 ) -> schemas.PaymentBatch:
     require_any(access, body.company_id, codes.AP_PAYMENTS_PREPARE)
     payments = [p.model_dump(exclude_none=True) for p in body.payments]
-    row = run(
-        db,
-        lambda: engine.create_payment_batch(
+
+    def create():
+        bank: int | str | None = body.bank_account_id
+        if bank is None:
+            bank = body.bank_account_code  # the Day 3 GL code, or None for the default account
+        elif body.bank_account_code is not None:  # both given: they must name the same account
+            company = db.get(Company, body.company_id)
+            if company is not None:
+                resolve_bank_account(db, company, body.bank_account_id, body.bank_account_code)
+        return engine.create_payment_batch(
             db,
             access.user.id,
             body.company_id,
             body.payment_date,
-            body.bank_account_code,
+            bank,
             payments,
             body.number,
-        ),
-    )
+        )
+
+    row = run(db, create)
     return batch_detail(db, access, row)
 
 

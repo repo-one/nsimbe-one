@@ -9,7 +9,7 @@ import { formatTimestamp, plural } from '../../services/format'
 import type { ApprovalItem, ApprovalQueue } from '../../types/ap'
 import { useCompany, useDocLink } from '../documents/documentCommon'
 import { Amount, EntityRequired } from '../documents/DocumentUi'
-import { APPROVAL_TYPE_LABEL, APPROVAL_TYPE_ORDER, APPROVAL_TYPE_SINGULAR, approvalActionLabel, approvalParams, approvalPath } from './approvalsCommon'
+import { type AnyApprovalType, APPROVAL_TYPE_LABEL, APPROVAL_TYPE_ORDER, APPROVAL_TYPE_SINGULAR, approvalActionLabel, approvalParams, approvalPath } from './approvalsCommon'
 
 function ItemNumber({ item }: { item: ApprovalItem }) {
   const link = useDocLink()
@@ -28,7 +28,7 @@ function ItemNumber({ item }: { item: ApprovalItem }) {
   )
 }
 
-function Group({ type, items }: { type: ApprovalItem['type']; items: ApprovalItem[] }) {
+function Group({ type, items }: { type: AnyApprovalType; items: ApprovalItem[] }) {
   const narrow = useIsNarrow()
   const heading = `${APPROVAL_TYPE_LABEL[type]} (${items.length})`
   return (

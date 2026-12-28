@@ -1,5 +1,5 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
-Day 3 master data, Day 4 bank accounts).
+Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
@@ -10,6 +10,10 @@ Day 4 (seed version day04.1) adds the 9 Day 4 permissions, the 7 bank GL account
 15 bank accounts with their matching rules and standard CSV mappings. Still no transactions: no
 statements, bank transactions, reconciliation sessions or journals (the scenario D ledger side is
 posted through the app).
+Day 5 (seed version day05.1) adds the 10 Day 5 permissions, the 2 intercompany GL accounts (chart
+40 -> 42) and 496 synthetic demo exchange rates (source synthetic_demo, one per day 2026-09-30 to
+2026-11-30 for eight pairs; never EURGBP). Still no transactions: no contracts, revaluations, FX
+transactions, intercompany records or journals (the bar journeys post them through the app).
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -44,6 +48,7 @@ from app.demo_data import (
     customers,
     day3_access,
     day4_access,
+    day5_access,
     exchange_rates,
     gl_access,
     gl_reference,
@@ -113,8 +118,12 @@ def delete_all_rows(session: Session) -> None:
     """Empty every table, children before parents, including posted journals and the ledger.
 
     Migration 0002 installs SQLite triggers that refuse to update or delete posted or rejected
-    journals, their lines and ledger entries. A development reset must still work on a database
-    where journals were posted through the app, so the reset, inside its own transaction:
+    journals, their lines and ledger entries; migration 0005 adds triggers that make
+    `exchange_rates` insert-only (no UPDATE, no DELETE), freeze posted revaluations, FX
+    transactions and intercompany records and make revaluation lines insert-only. A development
+    reset must still work on a database where journals, revaluations and manually entered rates
+    exist, so the reset, inside its own transaction (this is the documented bypass the migration
+    refers to: it drops every trigger, deletes, recreates them all, and does nothing else):
       1. opens the transaction with a no-op DML statement (the sqlite3 driver does not start a
          transaction before DDL, and DROP TRIGGER must be rolled back with everything else),
       2. reads every trigger's definition from sqlite_master and drops it,
@@ -165,6 +174,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     gl_access.insert_gl_access(session)
     day3_access.insert_day3_access(session)
     day4_access.insert_day4_access(session)
+    day5_access.insert_day5_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     people.insert_users(session, password)

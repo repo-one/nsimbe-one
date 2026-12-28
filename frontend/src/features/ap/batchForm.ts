@@ -55,8 +55,11 @@ export function validateBatch(
   numbers: Record<string, string>,
   batchNumber: string,
   companyId: number,
+  /** The bank account in force: its id (omitted from the request when null, so the server default applies) and a problem that blocks the batch. */
+  bank: { id: number | null; problem?: string | null } = { id: null },
 ): BatchValidation {
   const errors: Record<string, string> = {}
+  if (bank.problem) errors.bank_account_id = bank.problem
   const previews = previewPayments(proposal, selected)
   if (previews.length === 0) errors.documents = 'Select at least one document to pay.'
   for (const preview of previews) {
@@ -71,7 +74,7 @@ export function validateBatch(
     input: {
       company_id: companyId,
       payment_date: proposal.payment_date,
-      bank_account_code: '1010',
+      ...(bank.id !== null ? { bank_account_id: bank.id } : {}),
       ...(batchNumber.trim() !== '' ? { number: batchNumber.trim() } : {}),
       payments: previews.map((preview) => {
         const number = (numbers[preview.proposed.counterparty_code] ?? '').trim()

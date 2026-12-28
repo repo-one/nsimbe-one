@@ -192,7 +192,12 @@ function ReceiptView({ receipt, context }: { receipt: CustomerReceipt; context: 
               </Field>
             </>
           ) : null}
-          <Field term="Paid into">Bank account {receipt.bank_account_code}</Field>
+          <Field term="Paid into">
+            <span data-testid="receipt-bank">
+              Bank account <span className="code">{receipt.bank_account_code}</span> {receipt.bank_account_name} ({receipt.bank_account_currency}), GL account{' '}
+              <span className="code">{receipt.bank_gl_account_code}</span>
+            </span>
+          </Field>
           <Field term="Recorded by">
             {receipt.recorded_by.full_name}, {formatTimestamp(receipt.recorded_at)}
           </Field>

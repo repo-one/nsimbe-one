@@ -1,5 +1,6 @@
-"""Tests for the Day 4 seed (version day04.1): 15 bank accounts with rules and mappings, the 7 bank
-GL accounts, the 9 Day 4 permissions; still no transactions and an empty ledger.
+"""Tests for the Day 4 seed (written for day04.1, now day05.1): 15 bank accounts with rules and
+mappings, the 7 bank GL accounts, the 9 Day 4 permissions; still no transactions and an empty
+ledger.
 
 The permission grants and the bank-account-to-GL links are read from
 `docs/architecture/day-04-plan.md` at run time, and the bar's rule values from `scenario-D.md`,
@@ -131,11 +132,11 @@ def plan_text() -> str:
 # --- version, counts, ledger -----------------------------------------
 
 
-def test_seed_version_is_day04_1(seeded):
-    assert SEED_VERSION == "day04.1"
+def test_seed_version_is_day05_1_the_day4_data_is_unchanged(seeded):
+    assert SEED_VERSION == "day05.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day04.1"
+        == "day05.1"
     )
 
 
@@ -144,8 +145,8 @@ def test_day4_counts(seeded):
         "bank_accounts": 15,
         "reconciliation_rules": 15,
         "statement_import_mappings": 15,
-        "chart_of_accounts": 40,
-        "permissions": 13 + 21 + 9,
+        "chart_of_accounts": 42,  # + 1300, 2300 (Day 5)
+        "permissions": 13 + 21 + 9 + 10,
     }
     for table, expected in counts.items():
         assert seeded.scalar(text(f"SELECT count(*) FROM {table}")) == expected, table
@@ -161,7 +162,7 @@ def test_no_bank_transactions_sessions_journals_or_audit_rows_are_seeded(seeded)
 
 def test_the_seven_bank_gl_accounts_are_added_and_the_bar_accounts_are_untouched(seeded):
     rows = {row.code: row for row in seeded.scalars(select(ChartOfAccount))}
-    assert len(rows) == 40
+    assert len(rows) == 42  # + 1300 and 2300 (Day 5)
     for code, name in BANK_GL.items():
         row = rows[code]
         assert (row.name, row.account_type, row.normal_side) == (name, "asset", "Dr")
@@ -345,7 +346,7 @@ def test_day4_permissions_and_grants_equal_the_plan_table(seeded):
         assert holders.get(code) == roles, code
     assert sum(len(roles) for roles in plan.values()) == 25
     total = seeded.scalar(text("SELECT count(*) FROM role_permissions"))
-    assert total == 187 + 25
+    assert total == 187 + 25 + 35  # + the 35 Day 5 grants
     for code in plan:
         assert not holders[code] & {"SYS_ADMIN", "EMPLOYEE"}, code
     write_codes = {code for code in plan if code != "bank.read"}

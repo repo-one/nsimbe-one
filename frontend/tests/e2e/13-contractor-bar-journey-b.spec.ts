@@ -21,6 +21,7 @@ import {
   switchUser,
 } from './support/d3'
 import { apiGet, evidenceShot, expectNoSeriousAxe, settled, signOut } from './support/helpers'
+import { settlementBank } from './support/d4'
 import { journalOf, loadScenarioB } from './support/scenarios'
 
 /**
@@ -264,7 +265,7 @@ test('bar B: timesheet, partial approval on a phone, self-bill, payment; the dis
 
     await as(D3_USERS.treasury)
     await openFromApprovals(page, entity, batchNumber)
-    await decide(page, 'Release payments', `Release batch ${batchNumber}?`, `Release ${fmt(figures.amount_paid_minor, functional)} from ${payment.from_account}`)
+    await decide(page, 'Release payments', `Release batch ${batchNumber}?`, `Release ${fmt(figures.amount_paid_minor, functional)} from ${settlementBank(payment.from_account)}`)
     await expect(statusBadge(page)).toHaveText('Released')
     await expect(detailValue(page, 'Payment date')).toHaveText(shownDate(payment.date))
     await expect(detailValue(page, 'Total realised FX')).toHaveText('No exchange difference')

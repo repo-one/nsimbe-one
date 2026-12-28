@@ -10,8 +10,9 @@ Journal shape (plan "Adjustments"): rows in statement row order, and within each
 line first, then the credit line. Money out: Dr fee / suspense account, Cr bank GL. Money in
 (a refund or an unidentified receipt): Dr bank GL, Cr the other account. Every line carries
 `bank_ref` = the row's bank transaction ID; GL date = statement period end; the journal is in the
-bank account's currency at rate 1.0000. A foreign-currency bank account is refused
-(422 `foreign_currency_adjustment_not_supported`; revaluation and FX are Day 5).
+bank account's currency. Rate: 1.0000 on a functional-currency account; on a foreign-currency
+account both lines are in the account's currency at the `exchange_rates` rate of the GL date (the
+period end, exact date: 422 `rate_not_found` otherwise), functional = HALF_UP (Day 5, AC13).
 
 The lines of a pending adjustment are not stored: they are rebuilt from the statement rows its
 exceptions name (the exceptions keep `adjustment_id`, even when a later run of matching
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.database.base import utc_now
 from app.engines.banking.accounts import audit, err, get_reconciliation_rules, load
 from app.engines.banking.manual import clean_reason, load_reconciliation, require_in_progress
+from app.engines.fx_rates import rate_for
 from app.engines.ledger.service import _find_period
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.models import (
@@ -46,7 +48,6 @@ from app.models import (
 
 EXCEPTION_TYPE = {"bank_charges": "bank_fee", "suspense": "unmatched_bank"}
 JOURNAL_SOURCE = {"bank_charges": "bank_charges", "suspense": "bank_suspense"}
-RATE = "1.0000"
 
 
 @dataclass
@@ -64,14 +65,6 @@ class AdjustmentPlan:
 def _context(session: Session, rec: ReconciliationSession):
     account = session.get(BankAccount, rec.bank_account_id)
     company = session.get(Company, rec.company_id)
-    if account.currency_code != company.functional_currency_code:
-        raise err(
-            "foreign_currency_adjustment_not_supported",
-            f"Bank account {account.code} is in {account.currency_code}, not "
-            f"{company.functional_currency_code}; adjustment journals for foreign-currency bank "
-            "accounts are not supported until Day 5.",
-            422,
-        )
     return account, company
 
 
@@ -92,7 +85,7 @@ def _description(kind: str, rows: list[BankTransaction]) -> str:
 
 
 def _lines(
-    rows: list[BankTransaction], currency_code: str, bank_code: str, other_code: str
+    rows: list[BankTransaction], currency_code: str, bank_code: str, other_code: str, rate: str
 ) -> list[SubledgerLine]:
     lines: list[SubledgerLine] = []
     for row in rows:
@@ -109,7 +102,7 @@ def _lines(
                     side=side,
                     currency_code=currency_code,
                     transaction_amount_minor=amount,
-                    exchange_rate=RATE,
+                    exchange_rate=rate,
                     description=row.reference[:200],
                     bank_ref=row.bank_txn_id,
                 )
@@ -120,7 +113,10 @@ def _lines(
 def _plan_for_rows(
     session: Session, rec: ReconciliationSession, kind: str, rows: list[BankTransaction]
 ) -> AdjustmentPlan:
-    account, _ = _context(session, rec)
+    account, company = _context(session, rec)
+    rate = rate_for(
+        session, account.currency_code, company.functional_currency_code, rec.period_end
+    )
     rules = get_reconciliation_rules(session, account.id)
     bank_code = session.get(ChartOfAccount, account.gl_account_id).code
     other_id = rules.fee_account_id if kind == "bank_charges" else rules.suspense_account_id
@@ -130,7 +126,7 @@ def _plan_for_rows(
         gl_date=rec.period_end,
         description=_description(kind, rows),
         rows=rows,
-        lines=_lines(rows, account.currency_code, bank_code, other_code),
+        lines=_lines(rows, account.currency_code, bank_code, other_code, rate),
         total_minor=sum(abs(row.amount_minor) for row in rows),
     )
 
@@ -159,7 +155,6 @@ def plan_adjustment(
         )
     )
     if not rows:
-        _context(session, rec)  # a foreign-currency account is refused before "nothing to adjust"
         raise err(
             "nothing_to_adjust",
             f"There are no open {EXCEPTION_TYPE[kind]} exceptions to adjust.",
@@ -188,7 +183,6 @@ def propose_adjustment(
     rec = load_reconciliation(session, rec)
     require_in_progress(rec, "an adjustment")
     kind = _kind(kind)
-    _context(session, rec)
     pending = session.scalars(
         select(ReconciliationAdjustment).where(
             ReconciliationAdjustment.session_id == rec.id,

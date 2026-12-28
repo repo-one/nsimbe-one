@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    select,
     text,
     true,
 )
@@ -107,6 +108,32 @@ class BankAccount(Base):
     opened_on: Mapped[date | None]
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
+
+
+def default_settlement_bank_account_id(context) -> int | None:
+    """Insert default for `payment_batches.bank_account_id` / `customer_receipts.bank_account_id`.
+
+    Day 5 settlements choose their bank account explicitly. A row inserted without one (code that
+    still names only `bank_account_code`, default '1010') falls back to the company's bank account
+    whose GL account has that code, so Day 3 callers keep working. None when there is none (the
+    NOT NULL column then refuses the row).
+    """
+    from app.models.ledger import ChartOfAccount
+
+    parameters = context.get_current_parameters()
+    company_id = parameters.get("company_id")
+    if company_id is None:
+        return None
+    return context.connection.execute(
+        select(BankAccount.id)
+        .join(ChartOfAccount, ChartOfAccount.id == BankAccount.gl_account_id)
+        .where(
+            BankAccount.company_id == company_id,
+            ChartOfAccount.code == (parameters.get("bank_account_code") or "1010"),
+        )
+        .order_by(BankAccount.id)
+        .limit(1)
+    ).scalar()
 
 
 class ReconciliationRule(Base):

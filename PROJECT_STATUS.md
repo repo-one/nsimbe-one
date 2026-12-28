@@ -1,19 +1,20 @@
 # Project status
 
-> This is part 4 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
+> This is part 5 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
 
-Updated: 2026-11-18 by the Day 4 stage lead (Day 1-3 history kept as written).
+Updated: 2026-11-19 by the Day 5 stage lead (Day 1-4 history kept as written).
 
 ## Current day
-Day 4 — Banking and reconciliation. **Gate: PASSED 2026-11-18** (PART 14.3 stage 4: every piece stopped under
-gauntlet rule 2; bar items D and A (bank movement and reconciliation) match exactly).
-Report: `docs/stage-reports/day-04.md`. Day 5 has not started; it starts when the launching session says so.
+Day 5 — FX and treasury. **Gate: HELD 2026-11-19** — every piece stopped under gauntlet rule 2 and bar items E, A (FX)
+and the €2m contract match exactly; the full 4-viewport Playwright gate run was not finished at commit (machine load;
+The product owner chose to commit with the gate held). Report: `docs/stage-reports/day-05.md`.
 
 ## Completed days
 - Day 1 — Foundation and company infrastructure (gate passed 2026-11-16).
 - Day 2 — General ledger and accounting (gate passed 2026-11-17).
 - Day 3 — AP, AR and contractors (gate passed 2026-11-17).
 - Day 4 — Banking and reconciliation (gate passed 2026-11-18).
+- Day 5 — FX and treasury (committed 2026-11-19, gate HELD pending the full Playwright run).
 
 ## Current implementation
 - FastAPI backend (`backend/`), SQLite via SQLAlchemy 2 + Alembic: `0001_day1_foundation` (13 tables) and
@@ -43,6 +44,11 @@ Report: `docs/stage-reports/day-04.md`. Day 5 has not started; it starts when th
   9 permissions; ledger still empty; data quality 24 PASS / 0 FAIL / 13 N/A. Engines `engines/banking`
   (import, R0-R5 matching, manual matches, adjustments, suspense, sign-off, balance sheet recs) and the
   opening-balance (take-on) journal. API +34 routes. UI: Banking and Reconciliation live; GL shows Bank ref.
+- Day 5: migration `0005_day5_fx_treasury` (6 tables, sources fx_revaluation/fx_conversion/intercompany, bank account
+  on settlements, insert-only rates; 132 triggers at head). Seed `day05.1`: chart 42, 10 permissions, 496 synthetic
+  demo rates (no EURGBP added); ledger empty; data quality 26 PASS / 0 FAIL / 18 N/A. Engines `engines/fx`,
+  `engines/treasury`, settlement bank choice and carrying amounts. API +28 routes. UI: FX and Treasury live; AP/AR
+  bank selects. E-J1 is left Proposed in the e2e DB for Day 9.
 - Tests: Pytest, Vitest, Playwright (installed Edge, four viewports, axe). Scripts in `scripts/`.
 
 ## Incomplete work / defects
@@ -52,18 +58,19 @@ Report: `docs/stage-reports/day-04.md`. Day 5 has not started; it starts when th
 - Limitations in `KNOWN_LIMITATIONS.md`.
 
 ## Failed tests
-None at the Day 4 gate runs (2026-11-18): Pytest 2002 passed, Vitest 25 files / 459 passed, Playwright 673 passed /
-27 skipped by design / 0 failed (38.8 min), axe 501 scans with 0 serious/critical (see `docs/stage-reports/day-04.md`).
+None in the Day 5 runs: Pytest 2774 passed / 0 failed, Vitest 30 files / 590 passed (lead integrated run 2026-11-18);
+Playwright desktop-1920 + mobile-390 136 passed / 0 failed / 8 skipped by design (run 8). The full 4-viewport run was
+in progress at commit.
 
 ## Versions
-- Database: Alembic head `0004_day4_banking_reconciliation`.
-- Seed: `day04.1` (demo date default 2026-11-16).
+- Database: Alembic head `0005_day5_fx_treasury`.
+- Seed: `day05.1` (demo date default 2026-11-16).
 - Bar: **v2, FROZEN** 2026-11-16 (`docs/financial-rules/bar/BAR_STATUS.md`; Fable: 306 of 309 figures agree,
-  0 differ, 3 underspecified inputs closed; v2 changed wording only). Unchanged by Days 2, 3 and 4.
+  0 differ, 3 underspecified inputs closed; v2 changed wording only). Unchanged by Days 2-5.
 
 ## Architectural decisions
-See `ARCHITECTURE.md` (technology decisions), `docs/architecture/day-01-plan.md`, `day-02-plan.md`, `day-03-plan.md`
-and `day-04-plan.md`.
+See `ARCHITECTURE.md` (technology decisions), `docs/architecture/day-01-plan.md`, `day-02-plan.md`, `day-03-plan.md`,
+`day-04-plan.md` and `day-05-plan.md`.
 
 ## Gauntlet summary
 | Stage | Piece | Rounds | Stop reason |
@@ -98,7 +105,17 @@ and `day-04-plan.md`.
 | Day 4 | P5 Frontend Banking | 3 | Rule 2 (round 1: 9 of 14 D figures shown; reopened by e2e: axe name mismatch, 390 px overflow) |
 | Day 4 | P6 Integration, e2e, scripts | 1 | Rule 2 |
 | Day 4 | P7 Reference docs | 2 | Rule 2 (round 1: Video 4 spoke a rounded bar figure) |
-Round logs: `docs/stage-reports/day-01-rounds.md`, `day-02-rounds.md`, `day-03-rounds.md`, `day-04-rounds.md`.
+| Day 5 | P1 Schema, ledger sources, rates | 1 | Rule 2 |
+| Day 5 | P2 FX position and revaluation engine | 1 | Rule 2 |
+| Day 5 | P3 Settlement and banking FX | 2 | Rule 2 (round 1: false carrying_stale on multi-invoice payments) |
+| Day 5 | P4 Treasury engines | 2 | Rule 2 (round 1: liquidity ignored an inactive funded account) |
+| Day 5 | P5 Seed and data quality | 1 | Rule 2 |
+| Day 5 | P6 Day 5 API | 1 | Rule 2 |
+| Day 5 | P7 Frontend FX and Treasury | 4 | Rule 2 (390 px overflow; synthetic-rate labels) |
+| Day 5 | P8 Frontend AP/AR bank choice | 2 | Rule 2 (officers could not choose a bank account) |
+| Day 5 | P9 Integration, e2e, scripts | 2 | Rule 2 (a long test timed out at 390 px) |
+| Day 5 | P10 Reference docs | 2 | Rule 2 (Video 5 realised-FX sign for a liability) |
+Round logs: `docs/stage-reports/day-01-rounds.md`, `day-02-rounds.md`, `day-03-rounds.md`, `day-04-rounds.md`, `day-05-rounds.md`.
 
 ## Open escalations
 None.
@@ -115,11 +132,13 @@ None.
   (take-on) journal in the closed 30 Sep 2026 period (H's opening TB), manual journals for H's L1/L2/L3/L8/L9, and a
   manual stand-in with G-J2's exact lines for payroll line L5 until Day 7.
 - Video 4: the BlackLine comparison is unsourced; source or cut before recording.
+- Video 5: the Kyriba / FIS Quantum comparison is unsourced; source or cut before recording.
+- Day 5 gate HELD: record the full 4-viewport Playwright result (in progress at commit).
+- Process speed-ups proposed for Day 6 on (see `docs/stage-reports/day-05.md`, Open for the product owner).
 
 ## Next actions
-1. Day 5 (FX and treasury) starts when the launching session says so. Its bar items: E; A (FX); the €2m contract.
-   Day 5 also owns: choosing a bank account in AP/AR (payments still post to 1010), fee/suspense adjustments on
-   foreign-currency bank accounts, revaluation of foreign bank balances (raised as `currency_mismatch` until then).
-2. Day 7 must adopt the G-J2 stand-in posted by the Day 4 bar journeys (post G-J1; do not post G-J2 again in the
-   shared e2e database).
-3. Record Videos 2, 3 and 4 from `docs/video-series/` (nothing recorded yet).
+1. Record the Day 5 full Playwright gate run; the gate turns PASSED when it is green.
+2. Day 6 (project finance) starts when the launching session says so. Its bar items: F; C (retention release). Day 6
+   extends `contracts` / `contract_milestones` (do not replace them).
+3. Day 7 must adopt the G-J2 stand-in (post G-J1, not G-J2 again). Day 9 approves and posts E-J1 (left Proposed).
+4. Record Videos 2-5 from `docs/video-series/` (nothing recorded yet).

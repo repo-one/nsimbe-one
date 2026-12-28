@@ -19,7 +19,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.engines.errors import DocumentError
 from app.engines.ledger.service import JournalError
-from app.models import JournalHeader, User
+from app.models import BankAccount, ChartOfAccount, JournalHeader, User
 from app.permissions.access import AccessContext
 from app.schemas.gl import JournalLink, UserRef
 from app.services.errors import ApiError, forbidden, not_found
@@ -149,6 +149,19 @@ def journal_link(db: Session, journal_id: int | None) -> JournalLink | None:
         return None
     journal = db.get(JournalHeader, journal_id)
     return JournalLink(id=journal.id, journal_number=journal.journal_number)
+
+
+def bank_fields(db: Session, bank_account_id: int) -> dict[str, Any]:
+    """The `BankAccountFields` of a payment batch or receipt (Day 5): the bank account's own code,
+    its GL account code, name and currency."""
+    bank = db.get(BankAccount, bank_account_id)
+    return {
+        "bank_account_id": bank.id,
+        "bank_account_code": bank.code,
+        "bank_gl_account_code": db.get(ChartOfAccount, bank.gl_account_id).code,
+        "bank_account_name": bank.name,
+        "bank_account_currency": bank.currency_code,
+    }
 
 
 def fx_direction(realised_fx_minor: int) -> str:

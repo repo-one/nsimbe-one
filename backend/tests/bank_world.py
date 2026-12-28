@@ -30,7 +30,7 @@ import ap_world
 import gl_world
 import pytest
 from ap_world import scenario
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.database.session import create_db_engine
@@ -76,6 +76,10 @@ def bank_template(ap_template, tmp_path_factory) -> Path:
     shutil.copy(ap_template, path)
     engine = create_db_engine(f"sqlite:///{path.as_posix()}")
     with Session(bind=engine) as session:
+        # The AP/AR worlds hold the per-company GL 1010 bank accounts that payment batches and
+        # receipts default to (Day 5); the banking tests create their own, so start from none.
+        session.execute(text("DELETE FROM reconciliation_rules"))
+        session.execute(text("DELETE FROM bank_accounts"))
         mcuk = session.scalars(select(Company).where(Company.code == "MCUK")).one()
         department = session.scalars(select(Department.id)).first()
         session.add(
@@ -647,6 +651,7 @@ def post_scenario_d_ledger(bw: Bank) -> dict[str, int]:
 
     Idempotent per world: a second call returns the labels without posting again."""
     if not getattr(bw, "_d_ledger", None):
+        ensure_bank_account(bw)  # payments and receipts settle into the 1010 bank account
         post_opening_balances(bw)
         post_scenario_a_payment(bw)
         post_scenario_b_payment(bw)

@@ -47,6 +47,19 @@ Day 4 additions:
 | Banking UI | Vitest | `frontend/src/features/bank/**` | import gating, figures, chips, manual-match totals, allowed_actions, restricted states (fixtures use non-bar numbers) |
 | Bar journey | Playwright | `16-bank-bar-journey-d`, `17-d4-screens` | D in the real UI (import, matching, proposals, adjustments, approval, sign-off, 14 figures, D-J1/D-J2, A's BT-1005); Day 4 pages at 4 viewports with axe |
 
+Day 5 additions:
+
+| Layer | Tool | Where | Day 5 coverage |
+|---|---|---|---|
+| Schema and ledger | Pytest | `test_d5_schema.py`, `test_d5_ledger.py`, `test_fx_rates.py` | every Day 5 CHECK/trigger, upgrade 0004→0005 on a populated DB and downgrade, proposed journals, rate maintenance |
+| Revaluation and positions | Pytest | `test_fx_bar_e.py`, `test_fx_engine.py` | E end to end at engine level (items, E-J1 line by line, exact half, SoD, posting), signs, missing rates, stale, register |
+| Settlement and banking FX | Pytest | `test_d5_bar_k.py`, `test_d5_settlement.py`, AP/AR/bank tests | K-J1, K-J2, BF-J1, A from the YAML; bank choice; part receipts; carrying after revaluation; foreign-currency bank adjustments |
+| Treasury | Pytest | `test_d5_bar_contract.py`, `test_treasury_*.py` | all 17 €2m figures (revaluation absent, proposed, posted); exposure, FX transactions, intercompany, cash, liquidity |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day5.py`, `test_data_quality_day5.py` | chart 42, 504 rates (8 bar EURGBP only), grants = plan; each Day 5 check fails on a corruption |
+| Day 5 API | Pytest (TestClient) | `test_api_fx.py`, `test_api_treasury*.py`, `test_api_settlement.py`, `test_api_d5_bar.py` | 28 routes, per-company permissions, SoD, IC approval in both companies, junk input; E, A, €2m over HTTP with the demo actors |
+| Treasury and AP/AR UI | Vitest | `frontend/src/features/treasury/**`, `features/{ap,ar}/**` | every screen, synthetic-rate statement on every rate screen, allowed_actions, no float, bank selects |
+| Bar journey | Playwright | `18-fx-bar-journey`, `19-d5-screens` | E (Proposed), K-J1/K-J2, BF-J1, 17 €2m figures, realised register in the real UI; FX close on MPME non-bar data; Treasury at 4 viewports with axe |
+
 Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo) so parallel agents
 never overlap them.
 

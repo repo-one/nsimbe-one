@@ -14,7 +14,9 @@ from app.schemas.documents import (
     T50,
     T200,
     T500,
+    BankAccountFields,
     Body,
+    CarryingFields,
     DimensionRef,
     UserRef,
 )
@@ -73,7 +75,7 @@ class CustomerInvoiceSummary(BaseModel):
     allowed_actions: list[CustomerInvoiceAction]
 
 
-class CustomerInvoice(CustomerInvoiceSummary):
+class CustomerInvoice(CustomerInvoiceSummary, CarryingFields):
     description: str | None
     functional_gross_minor: int
     functional_retention_minor: int
@@ -152,8 +154,7 @@ class CustomerReceiptSummary(BaseModel):
     allowed_actions: list[ReceiptAction]
 
 
-class CustomerReceipt(CustomerReceiptSummary):
-    bank_account_code: str
+class CustomerReceipt(CustomerReceiptSummary, BankAccountFields):
     receipt_rate: str
     functional_amount_minor: int
     carrying_amount_minor: int
@@ -185,6 +186,9 @@ class CustomerReceiptCreate(Body):
     amount_minor: AMOUNT
     currency_code: CURRENCY
     payer_reference: Annotated[T50, Field(min_length=1)]
+    # Omitted: the company's operating account in its functional currency. 422
+    # `bank_currency_mismatch` / `unknown_bank_account` otherwise.
+    bank_account_id: ID | None = None
     number: T30 | None = None
     allocations: Annotated[list[AllocationInput], Field(min_length=1, max_length=200)]
 

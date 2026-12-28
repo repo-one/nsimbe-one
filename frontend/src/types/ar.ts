@@ -1,7 +1,7 @@
 // Mirrors docs/api/openapi.json (Day 3 API): customers, customer invoices, customer receipts, debtor ageing and
 // customer statements. Money is integer minor units (`*_minor`); rates are 4 dp text; percentages are text with up to 2 dp.
 
-import type { CurrencyBalance, DimensionRef, FxDirection, JournalLink, OpenDocument, UserRef } from './ap'
+import type { BankAccountFields, CarryingFields, CurrencyBalance, DimensionRef, FxDirection, JournalLink, OpenDocument, UserRef } from './ap'
 
 // ---- Customers ------------------------------------------------------------------------------------
 
@@ -83,7 +83,8 @@ export interface CustomerInvoiceSummary {
   allowed_actions: CustomerInvoiceAction[]
 }
 
-export interface CustomerInvoice extends CustomerInvoiceSummary {
+/** Day 5: `carrying_*` and `last_revaluation` describe the outstanding amount (AC4); the carrying amount is in the functional currency. */
+export interface CustomerInvoice extends CustomerInvoiceSummary, CarryingFields {
   description: string | null
   functional_gross_minor: number
   functional_retention_minor: number
@@ -147,8 +148,7 @@ export interface CustomerReceiptSummary {
   allowed_actions: ReceiptAction[]
 }
 
-export interface CustomerReceipt extends CustomerReceiptSummary {
-  bank_account_code: string
+export interface CustomerReceipt extends CustomerReceiptSummary, BankAccountFields {
   receipt_rate: string
   functional_amount_minor: number
   carrying_amount_minor: number
@@ -170,6 +170,8 @@ export interface CustomerReceiptInput {
   amount_minor: number
   currency_code: string
   payer_reference: string
+  /** Omitted: the server uses the company's operating account in its functional currency. 422 `bank_currency_mismatch` / `unknown_bank_account` otherwise. */
+  bank_account_id?: number
   number?: string
   allocations: { invoice_id: number; amount_minor: number }[]
 }

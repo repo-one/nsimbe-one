@@ -62,6 +62,25 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Chart | 7 bank GL accounts added (40 accounts); 15 bank accounts, one GL account each per company | A reconciliation is one bank account against one GL account |
 | Test load | One lock (`run_locked.py`, outside the repo) serialises full Pytest/Vitest/Playwright runs across parallel agents | Day 3 lost hours to overlapping suite runs |
 
+## Technology decisions (Day 5)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Proposed journals | `propose_subledger_journal` writes a pending journal; the owning workflow approves and posts it (`approve_and_post_subledger_journal`); the GL manual workflow refuses the FX sources | Scenario E/H need a revaluation journal that waits as Proposed and is traceable before posting |
+| Revaluation items | Built from the ledger: bank items per bank account, other monetary items per (account, currency, counterparty, line reference); revaluation lines carry the item's reference so they fold into its carrying amount | One source of truth; the next revaluation and any settlement measure against the last revalued amount |
+| Carrying amount on settlement | `engines/carrying.py` reads posted revaluation lines linked to the document, as at the settlement date | Realised FX after a revaluation is measured against the revalued amount (CONVENTIONS §5) |
+| Bank choice | `bank_account_id` on payment batches and receipts; `engines/settlement.py` picks the default and checks currency | Day 4 created 15 bank accounts; the €2m receipt lands in the EUR account |
+| Contracts | Minimal `contracts` / `contract_milestones` for exposure (Day 6 extends them) | The €2m contract's unbilled exposure needs a contract value and a signing rate |
+| Positions, exposure, liquidity | Computed live from the ledger and sub-ledgers; PART 5.2's `fx_positions`, `currency_exposures`, `liquidity_forecasts` etc. not stored | No stored figure can drift from the ledger |
+| Rates | Insert-only; exact-date lookup; synthetic demo rates for non-EURGBP pairs, none for EURGBP | The bar's 8 EURGBP rates stay the only EURGBP rates |
+| Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave | Day 5 lost hours to a queue of full runs behind one lock |
+
+## Enterprise comparison (Day 5)
+
+Kyriba and FIS Quantum are the comparison named by the build prompt (PART 9 Day 5). No vendor documentation was
+checked on Day 5, so no feature claim about them is made here; the Video 5 script flags the comparison as
+unsourced, to be sourced or cut before recording.
+
 ## Enterprise comparison (Day 4)
 
 BlackLine and specialist treasury and banking platforms are the comparison named by the build prompt (PART 9 Day 4).

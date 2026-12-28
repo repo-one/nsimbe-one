@@ -13,7 +13,7 @@ Test modules re-export the fixtures:
 import re
 import shutil
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import gl_world
@@ -25,11 +25,21 @@ from sqlalchemy.orm import Session
 from app.database.base import utc_now
 from app.database.session import create_db_engine
 from app.engines import ap as engine
+from app.engines.ledger.subledger import (
+    SubledgerLine,
+    approve_and_post_subledger_journal,
+    propose_subledger_journal,
+)
 from app.models import (
+    BankAccount,
+    ChartOfAccount,
     Company,
     Contractor,
     ContractorAssignment,
     ExchangeRate,
+    FinancialPeriod,
+    FxRevaluation,
+    FxRevaluationLine,
     JournalLine,
     Project,
     Supplier,
@@ -361,3 +371,165 @@ def make_contractor_timesheet(ap: Ap) -> Timesheet:
 
 def supplier_by_code(ap: Ap, code: str) -> Supplier:
     return ap.session.scalars(select(Supplier).where(Supplier.code == code)).one()
+
+
+# ---------------------------------------------------------------------------------------------
+# Day 5: a POSTED revaluation fixture (written without the P2 revaluation engine)
+# ---------------------------------------------------------------------------------------------
+
+
+def post_revaluation_fixture(
+    session: Session,
+    *,
+    company_id: int,
+    preparer: int,
+    approver: int,
+    items: list[dict],
+    revaluation_date: date,
+    number: str = "FXR-UK-2026-10-01",
+    post: bool = True,
+) -> FxRevaluation:
+    """A posted revaluation built directly on the ledger engine and the revaluation tables.
+
+    Each item: {account_code, currency, closing_rate, transaction_balance_minor (signed Dr +),
+    carrying_minor (signed Dr +), item_kind, counterparty_type?, counterparty_code?, reference?,
+    customer_invoice_id? | supplier_invoice_id? | supplier_credit_note_id? | bank_account_id?}.
+    revalued = HALF_UP(transaction balance x closing rate), adjustment = revalued - carrying. Per
+    item: the item line (transaction 0, the item's currency and closing rate, functional =
+    |adjustment|) and a 7200 line in the functional currency; the debit line first. `post=False`
+    leaves the revaluation `proposed` (its journal pending), which no carrying amount may count.
+    """
+    lines: list[SubledgerLine] = []
+    rows: list[dict] = []
+    gain = loss = 0
+    for number_, item in enumerate(items, start=1):
+        balance = item["transaction_balance_minor"]
+        magnitude = int(
+            (Decimal(abs(balance)) * Decimal(item["closing_rate"])).quantize(
+                Decimal(1), rounding=ROUND_HALF_UP
+            )
+        )
+        revalued = magnitude if balance >= 0 else -magnitude
+        adjustment = revalued - item["carrying_minor"]
+        rows.append({**item, "revalued": revalued, "adjustment": adjustment, "number": number_})
+        if adjustment == 0:
+            continue
+        item_side = "Dr" if adjustment > 0 else "Cr"
+        other_side = "Cr" if adjustment > 0 else "Dr"
+        # signed Dr +: a debit adjustment is a gain (asset up or liability down), a credit one a
+        # loss (asset down or liability up), CONVENTIONS s.5
+        if adjustment > 0:
+            gain += adjustment
+        else:
+            loss += -adjustment
+        item_line = SubledgerLine(
+            item["account_code"],
+            item_side,
+            item["currency"],
+            0,
+            item["closing_rate"],
+            functional_amount_minor=abs(adjustment),
+            counterparty_type=item.get("counterparty_type"),
+            counterparty_code=item.get("counterparty_code"),
+            reference=item.get("reference"),
+        )
+        fx_line = SubledgerLine(
+            "7200", other_side, "GBP", abs(adjustment), "1.0000", reference=item.get("reference")
+        )
+        lines.extend([item_line, fx_line] if item_side == "Dr" else [fx_line, item_line])
+    journal = propose_subledger_journal(
+        session,
+        company_id=company_id,
+        source="fx_revaluation",
+        source_reference=number,
+        gl_date=revaluation_date,
+        description="FX revaluation (test fixture)",
+        lines=lines,
+        prepared_by_user_id=preparer,
+    )
+    period = session.scalars(
+        select(FinancialPeriod).where(
+            FinancialPeriod.company_id == company_id,
+            FinancialPeriod.start_date <= revaluation_date,
+            FinancialPeriod.end_date >= revaluation_date,
+        )
+    ).one()
+    revaluation = FxRevaluation(
+        company_id=company_id,
+        period_id=period.id,
+        revaluation_number=number,
+        revaluation_date=revaluation_date,
+        status="proposed",
+        journal_id=journal.id,
+        items_count=len(items),
+        total_gain_minor=gain,
+        total_loss_minor=loss,
+        net_unrealised_minor=gain - loss,
+        prepared_by_user_id=preparer,
+    )
+    session.add(revaluation)
+    session.flush()
+    for row in rows:
+        account_id = session.scalars(
+            select(ChartOfAccount.id).where(ChartOfAccount.code == row["account_code"])
+        ).one()
+        session.add(
+            FxRevaluationLine(
+                revaluation_id=revaluation.id,
+                item_number=row["number"],
+                item_kind=row["item_kind"],
+                account_id=account_id,
+                currency_code=row["currency"],
+                closing_rate=row["closing_rate"],
+                bank_account_id=row.get("bank_account_id"),
+                counterparty_type=row.get("counterparty_type"),
+                counterparty_code=row.get("counterparty_code"),
+                reference=row.get("reference"),
+                customer_invoice_id=row.get("customer_invoice_id"),
+                supplier_invoice_id=row.get("supplier_invoice_id"),
+                supplier_credit_note_id=row.get("supplier_credit_note_id"),
+                transaction_balance_minor=row["transaction_balance_minor"],
+                carrying_minor=row["carrying_minor"],
+                revalued_minor=row["revalued"],
+                adjustment_minor=row["adjustment"],
+            )
+        )
+    session.flush()
+    if not post:
+        return revaluation
+    approve_and_post_subledger_journal(session, journal.id, approver)
+    revaluation.status = "posted"
+    revaluation.approved_by_user_id = approver
+    revaluation.approved_at = utc_now()
+    session.flush()
+    return revaluation
+
+
+def add_bank_account(
+    session: Session,
+    company_id: int,
+    *,
+    code: str,
+    currency: str,
+    gl_code: str,
+    purpose: str = "foreign_currency",
+    active: bool = True,
+) -> BankAccount:
+    """A plain bank account row (no rules, no audit entries), as `gl_world` adds the GBP ones."""
+    gl_account_id = session.scalars(
+        select(ChartOfAccount.id).where(ChartOfAccount.code == gl_code)
+    ).one()
+    account = BankAccount(
+        company_id=company_id,
+        code=code,
+        name=f"Bank account {code}",
+        bank_name="Synthetic Bank plc (demo)",
+        masked_account_number="SYN-****0002",
+        currency_code=currency,
+        purpose=purpose,
+        gl_account_id=gl_account_id,
+        is_active=active,
+    )
+    session.add(account)
+    session.flush()
+    return account

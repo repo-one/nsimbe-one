@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from datetime import date
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.demo_data.exchange_rates import EURGBP_RATES, FROM_CURRENCY, SOURCE, TO_CURRENCY, rate_type
@@ -28,6 +28,8 @@ from app.models import (
     CustomerInvoice,
     CustomerReceipt,
     ExchangeRate,
+    FxRevaluation,
+    FxRevaluationLine,
     JournalHeader,
     JournalLine,
     LedgerEntry,
@@ -75,14 +77,18 @@ BAR_ASSIGNMENT = {
 }
 # Currencies a company's parties may use: MCUK mostly GBP with some EUR, MIEG EUR, MPME AED/USD.
 COMPANY_PARTY_CURRENCIES = {"MCUK": {"GBP", "EUR"}, "MIEG": {"EUR"}, "MPME": {"AED", "USD"}}
-# Journal sources that are not claimed by an AP/AR document: manual journals, and the Day 4
-# opening-balance and bank-reconciliation journals (traced by the Day 4 checks).
+# Journal sources that are not claimed by an AP/AR document: manual journals, the Day 4
+# opening-balance and bank-reconciliation journals (traced by the Day 4 checks) and the Day 5
+# revaluation, FX conversion and intercompany journals (traced by the Day 5 checks).
 DAY4_JOURNAL_SOURCES = (
     "manual",
     "opening_balance",
     "bank_charges",
     "bank_suspense",
     "suspense_clearance",
+    "fx_revaluation",
+    "fx_conversion",
+    "intercompany",
 )
 PARTY_MODELS = (("supplier", Supplier), ("customer", Customer), ("contractor", Contractor))
 TIMESHEET_APPROVE = "timesheets.approve"
@@ -273,7 +279,9 @@ def check_contractor_assignments(session: Session) -> CheckResult:
 
 
 def check_exchange_rates(session: Session) -> CheckResult:
-    """The rates equal the bar's eight EURGBP rates (CONVENTIONS s.4) and nothing else exists."""
+    """The EURGBP rows and the `synthetic_bar` rows are exactly the bar's eight EURGBP rates
+    (CONVENTIONS s.4): rate, type and source. Other pairs (the Day 5 synthetic demo rates and
+    manually entered rates) are checked by validation_day5.py."""
     failures: list[str] = []
     expected = {
         (FROM_CURRENCY, TO_CURRENCY, rate_date): (rate, rate_type(rate_date), SOURCE)
@@ -281,7 +289,17 @@ def check_exchange_rates(session: Session) -> CheckResult:
     }
     found = {
         (row.from_currency, row.to_currency, row.rate_date): (row.rate, row.rate_type, row.source)
-        for row in session.scalars(select(ExchangeRate))
+        for row in session.scalars(
+            select(ExchangeRate).where(
+                or_(
+                    ExchangeRate.source == SOURCE,
+                    and_(
+                        ExchangeRate.from_currency == FROM_CURRENCY,
+                        ExchangeRate.to_currency == TO_CURRENCY,
+                    ),
+                )
+            )
+        )
     }
     for key in sorted(expected.keys() - found.keys()):
         failures.append(f"rate {key[0]}{key[1]} {key[2]} is missing")
@@ -431,6 +449,24 @@ def _ledger_by_counterparty(session: Session, account_code: str) -> dict[tuple, 
     }
 
 
+def _revaluation_adjustments(session: Session, account_code: str) -> dict[tuple, int]:
+    """(company id, counterparty code) -> functional adjustment (Dr +) that POSTED FX revaluations
+    made to the account. A revaluation line carries transaction amount 0, so it moves the ledger's
+    functional balance (the carrying amount, plan AC4) and never the transaction balance."""
+    rows = session.execute(
+        select(
+            FxRevaluation.company_id,
+            FxRevaluationLine.counterparty_code,
+            func.sum(FxRevaluationLine.adjustment_minor),
+        )
+        .join(FxRevaluationLine, FxRevaluationLine.revaluation_id == FxRevaluation.id)
+        .join(ChartOfAccount, ChartOfAccount.id == FxRevaluationLine.account_id)
+        .where(FxRevaluation.status == "posted", ChartOfAccount.code == account_code)
+        .group_by(FxRevaluation.company_id, FxRevaluationLine.counterparty_code)
+    )
+    return {(company_id, code): adjustment for company_id, code, adjustment in rows}
+
+
 def _add(target: dict[tuple, list[int]], key: tuple, functional: int, transaction: int) -> None:
     pair = target.setdefault(key, [0, 0])
     pair[0] += functional
@@ -465,7 +501,8 @@ def _reconcile(
 def check_ap_reconciliation(session: Session) -> CheckResult:
     """Open AP documents per counterparty equal the ledger 2100 balance per counterparty:
     approved invoices, less approved credit notes, less the invoice lines of released payments,
-    plus their credit-note lines; in functional and in transaction currency."""
+    plus their credit-note lines, plus the functional adjustments of posted FX revaluations; in
+    functional and in transaction currency."""
     expected: dict[tuple, list[int]] = {}
     for company_id, code, functional, transaction in session.execute(
         select(
@@ -498,6 +535,8 @@ def check_ap_reconciliation(session: Session) -> CheckResult:
     ):
         sign = -1 if invoice_id is not None else 1
         _add(expected, (company_id, code), sign * carrying, sign * amount)
+    for key, adjustment in _revaluation_adjustments(session, "2100").items():
+        _add(expected, key, -adjustment, 0)  # credit-positive: a Dr adjustment lowers the debt
     return _reconcile(
         session,
         "AP sub-ledger to control account 2100",
@@ -509,7 +548,8 @@ def check_ap_reconciliation(session: Session) -> CheckResult:
 
 def check_ar_reconciliation(session: Session) -> CheckResult:
     """Open AR amount due per customer (approved invoices' amount due less the allocations of
-    approved receipts) equals the ledger 1100 balance per customer."""
+    approved receipts, plus the functional adjustments of posted FX revaluations) equals the
+    ledger 1100 balance per customer."""
     codes = dict(session.execute(select(Customer.id, Customer.code)).all())
     expected: dict[tuple, list[int]] = {}
     for company_id, customer_id, functional, transaction in session.execute(
@@ -532,6 +572,8 @@ def check_ar_reconciliation(session: Session) -> CheckResult:
         .where(CustomerReceipt.status == "approved")
     ):
         _add(expected, (company_id, codes.get(customer_id)), -carrying, -amount)
+    for key, adjustment in _revaluation_adjustments(session, "1100").items():
+        _add(expected, key, adjustment, 0)
     return _reconcile(
         session,
         "AR sub-ledger to control account 1100",
@@ -555,6 +597,8 @@ def check_retention_reconciliation(session: Session) -> CheckResult:
         ).where(CustomerInvoice.status == "approved")
     ):
         _add(expected, (company_id, codes.get(customer_id)), functional, transaction)
+    for key, adjustment in _revaluation_adjustments(session, "1110").items():
+        _add(expected, key, adjustment, 0)
     expected = {key: value for key, value in expected.items() if value != [0, 0]}
     return _reconcile(
         session,

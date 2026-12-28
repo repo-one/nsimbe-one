@@ -557,6 +557,38 @@ DAY4_ROUTES = {
 }
 
 
+DAY5_ROUTES = {
+    ("POST", "/exchange-rates"),
+    ("GET", "/fx-revaluations"),
+    ("POST", "/fx-revaluations/preview"),
+    ("POST", "/fx-revaluations"),
+    ("GET", "/fx-revaluations/{revaluation_id}"),
+    ("POST", "/fx-revaluations/{revaluation_id}/approve"),
+    ("POST", "/fx-revaluations/{revaluation_id}/reject"),
+    ("GET", "/fx-exposure"),
+    ("GET", "/fx-realised"),
+    ("GET", "/contracts"),
+    ("POST", "/contracts"),
+    ("GET", "/contracts/{contract_id}"),
+    ("POST", "/contracts/{contract_id}/milestones/{milestone_id}/link-invoice"),
+    ("GET", "/contracts/{contract_id}/fx-summary"),
+    ("GET", "/fx-transactions"),
+    ("POST", "/fx-transactions"),
+    ("GET", "/fx-transactions/{transaction_id}"),
+    ("POST", "/fx-transactions/{transaction_id}/approve"),
+    ("POST", "/fx-transactions/{transaction_id}/reject"),
+    ("GET", "/intercompany-transactions"),
+    ("POST", "/intercompany-transactions"),
+    ("GET", "/intercompany-transactions/counterparty-accounts"),
+    ("GET", "/intercompany-transactions/{record_id}"),
+    ("POST", "/intercompany-transactions/{record_id}/approve"),
+    ("POST", "/intercompany-transactions/{record_id}/reject"),
+    ("GET", "/treasury/cash-position"),
+    ("GET", "/treasury/liquidity-forecast"),
+    ("GET", "/settlement-bank-accounts"),
+}
+
+
 def seeded_template(directory: Path) -> Path:
     """A migrated database with the real seed (every demo actor, empty of transactions)."""
     from app.demo_data.seed import run_seed
@@ -952,6 +984,54 @@ def d4_closed_template(d4_adjusted_template, tmp_path_factory) -> Path:
         return Path(env.engine.url.database)
     finally:
         env.close()
+
+
+# --- Day 5 worlds -----------------------------------------------------------------------
+# The Day 4 ledger world plus, through the API: the EUR 2m contract, K-J1, the M1 link, K-J2 and
+# BF-J1 (scenario E's ledger); then the October revaluation prepared and left Proposed. Tests copy
+# these databases (`open_env`); nobody changes the templates.
+
+
+@pytest.fixture(scope="session")
+def d5_ledger_template(d4_ledger_template, tmp_path_factory) -> Path:
+    """Scenario E's ledger posted (contract, K-J1, K-J2, BF-J1); no revaluation yet."""
+    import bar_journeys
+
+    env = open_env(d4_ledger_template, tmp_path_factory.mktemp("d5_ledger_env"))
+    try:
+        bar_journeys.walk_day5(d4_context(env))
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture(scope="session")
+def d5_proposed_template(d5_ledger_template, tmp_path_factory) -> Path:
+    """The same with E-J1 prepared by harriet.lowe and left Proposed."""
+    import bar_journeys
+
+    env = open_env(d5_ledger_template, tmp_path_factory.mktemp("d5_proposed_env"))
+    try:
+        bar_journeys.prepare_bar_revaluation(d4_context(env))
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture
+def d5_ledger_env(d5_ledger_template, tmp_path):
+    env = open_env(d5_ledger_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+@pytest.fixture
+def d5_proposed_env(d5_proposed_template, tmp_path):
+    env = open_env(d5_proposed_template, tmp_path)
+    yield env
+    close_env(env)
 
 
 @pytest.fixture

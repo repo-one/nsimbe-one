@@ -18,8 +18,10 @@ Conventions
   date, then lowest ledger entry id. One bank row to one ledger line.
 - Candidate ledger lines: entries on the bank account's GL account (company), GL date <= statement
   period end, not in an active match, not from an `opening_balance` journal. Entries in another
-  transaction currency, or with a transaction amount of 0 (revaluation), are not candidates; they
-  raise `currency_mismatch`. Lines not matched in one period are candidates again in the next.
+  transaction currency, or with a transaction amount of 0, are not candidates; they raise
+  `currency_mismatch`. Exception (Day 5): revaluation lines (journal source `fx_revaluation`,
+  transaction 0, account currency) are not part of the reconciliation at all: not candidates, no
+  `currency_mismatch`, not listed. Lines not matched in one period are candidates again in the next.
 - A reference_mismatch exception that is `resolved` without a match is a *rejected* proposal: the
   pair is not proposed again.
 """
@@ -164,8 +166,23 @@ def _views(session: Session, rows: list[tuple[LedgerEntry, JournalHeader]]) -> l
     return views
 
 
+REVALUATION_SOURCE = "fx_revaluation"
+
+
+def is_revaluation_line(view: LedgerLineView, account_currency: str) -> bool:
+    """A Day 5 revaluation line on the bank GL account: journal source `fx_revaluation`,
+    transaction amount 0, in the account's currency. It changes the functional carrying amount
+    only, so it is neither a reconciliation candidate nor a `currency_mismatch`."""
+    return (
+        view.source == REVALUATION_SOURCE
+        and view.signed_amount_minor == 0
+        and view.transaction_currency == account_currency
+    )
+
+
 def _bank_ledger_views(session: Session, rec: ReconciliationSession) -> list[LedgerLineView]:
-    """Every non-opening-balance ledger entry on the account's GL account up to the period end."""
+    """Every non-opening-balance ledger entry on the account's GL account up to the period end,
+    except revaluation lines (see `is_revaluation_line`)."""
     account, _, _ = _context(session, rec)
     rows = session.execute(
         select(LedgerEntry, JournalHeader)
@@ -178,7 +195,8 @@ def _bank_ledger_views(session: Session, rec: ReconciliationSession) -> list[Led
         )
         .order_by(LedgerEntry.gl_date, LedgerEntry.id)
     ).all()
-    return _views(session, [(entry, header) for entry, header in rows])
+    views = _views(session, [(entry, header) for entry, header in rows])
+    return [view for view in views if not is_revaluation_line(view, account.currency_code)]
 
 
 def candidate_ledger_lines(session: Session, rec: ReconciliationSession) -> list[LedgerLineView]:

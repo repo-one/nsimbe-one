@@ -9,6 +9,7 @@ import ap_world
 import bank_world
 import gl_world
 import pytest
+from ap_world import post_revaluation_fixture
 from bank_world import (
     amount_text,
     ensure_bank_account,
@@ -562,6 +563,94 @@ def test_a_foreign_currency_bank_account_reconciles_in_its_own_currency(bank):
     assert len(pairs(bank)) == 1 and live(bank, rec) == []
     figures = sessions.reconciliation_figures(bank.session, rec)
     assert figures.ledger_before_adjustments_minor == 1000000 and figures.currency_code == "EUR"
+    assert figures.unreconciled_difference_minor == 0
+
+
+def _entry_on(bw, journal_id, gl_code):
+    return bw.session.scalars(
+        select(LedgerEntry.id).where(
+            LedgerEntry.journal_id == journal_id,
+            LedgerEntry.account_id
+            == select(ChartOfAccount.id).where(ChartOfAccount.code == gl_code).scalar_subquery(),
+        )
+    ).one()
+
+
+def test_revaluation_lines_on_a_foreign_bank_are_neither_candidates_nor_mismatches(bank):
+    """Day 5 (AC13): a revaluation line (source fx_revaluation, transaction 0, the account's
+    currency) changes the carrying amount only. An entry in another currency, or a zero-amount
+    line from any other source, on the same GL account stays a currency_mismatch."""
+    account = ensure_bank_account(
+        bank, code="BA-UK-EUR-01", gl_account_code="1020", currency_code="EUR"
+    )
+    real = post_foreign(bank, date(2026, 10, 5), "1020", 1000000, "0.8650", 865000, "EUR-REF-1")
+    revaluation = post_revaluation_fixture(
+        bank.session,
+        company_id=bank.mcuk,
+        preparer=bank.harriet,
+        approver=bank.richard,
+        revaluation_date=date(2026, 10, 31),
+        items=[
+            {
+                "item_kind": "bank",
+                "account_code": "1020",
+                "currency": "EUR",
+                "closing_rate": "0.8725",
+                "transaction_balance_minor": 1000000,
+                "carrying_minor": 865000,
+                "bank_account_id": account.id,
+                "reference": account.code,
+            }
+        ],
+    )
+    other_currency = post_subledger_journal(
+        bank.session,
+        company_id=bank.mcuk,
+        source="bank_suspense",
+        source_reference="GBP-ON-EUR",
+        gl_date=date(2026, 10, 6),
+        description="GBP movement on the EUR account",
+        lines=[
+            SubledgerLine("1020", "Dr", "GBP", 300, "1.0000"),
+            SubledgerLine("2900", "Cr", "GBP", 300, "1.0000"),
+        ],
+        prepared_by_user_id=bank.harriet,
+        approved_by_user_id=bank.richard,
+        posted_by_user_id=bank.richard,
+    )
+    zero_other = post_subledger_journal(
+        bank.session,
+        company_id=bank.mcuk,
+        source="bank_suspense",
+        source_reference="ZERO-NOT-REVAL",
+        gl_date=date(2026, 10, 7),
+        description="Zero-amount line that is not a revaluation",
+        lines=[
+            SubledgerLine("1020", "Dr", "EUR", 0, "0.8725", functional_amount_minor=100),
+            SubledgerLine("2900", "Cr", "GBP", 100, "1.0000"),
+        ],
+        prepared_by_user_id=bank.harriet,
+        approved_by_user_id=bank.richard,
+        posted_by_user_id=bank.richard,
+    )
+    bank.session.flush()
+    reval_entry = _entry_on(bank, revaluation.journal_id, "1020")
+    assert bank.session.get(LedgerEntry, reval_entry).transaction_amount_minor == 0
+
+    rec, rows = start(bank, [("E1", "2026-10-05", "EUR-REF-1 CUSTOMER", 1000000)], account=account)
+    candidate_ids = {line.entry_id for line in matching.candidate_ledger_lines(bank.session, rec)}
+    assert reval_entry not in candidate_ids and candidate_ids == set()  # E1 is matched
+    mismatch_ids = {line.entry_id for line in matching.currency_mismatch_lines(bank.session, rec)}
+    assert mismatch_ids == {
+        _entry_on(bank, other_currency.id, "1020"),
+        _entry_on(bank, zero_other.id, "1020"),
+    }
+    assert {e.ledger_entry_id for e in live(bank, rec, "currency_mismatch")} == mismatch_ids
+    assert pairs(bank) == {rows[1].id: real}
+    listed = {x["entry_id"] for x in sessions.reconciliation_ledger_lines(bank.session, rec)}
+    assert reval_entry not in listed and mismatch_ids <= listed
+    figures = sessions.reconciliation_figures(bank.session, rec)
+    assert figures.ledger_before_adjustments_minor == 1000000  # transaction amounts only
     assert figures.unreconciled_difference_minor == 0
 
 

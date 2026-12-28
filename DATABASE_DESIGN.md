@@ -1,9 +1,10 @@
-# Database design (Day 1, Day 2, Day 3 and Day 4)
+# Database design (Day 1, Day 2, Day 3, Day 4 and Day 5)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
-`0002_day2_general_ledger`, `0003_day3_ap_ar_contractors` and `0004_day4_banking_reconciliation`, as it exists after
-Day 4 (53 tables including `alembic_version`, 103 triggers). Sections 1 to 8 are the Day 1 and Day 2 design, updated
-where Day 3 and Day 4 change them; section 9 is the Day 3 design and section 10 the Day 4 design. This is a design document: it explains the
+`0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation` and
+`0005_day5_fx_treasury`, as it exists after Day 5 (59 tables including `alembic_version`, 132 triggers). Sections 1 to 8
+are the Day 1 and Day 2 design, updated where later days change them; section 9 is the Day 3 design, section 10 the
+Day 4 design and section 11 the Day 5 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -16,16 +17,16 @@ repeated here; see:
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
 The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
-`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py` and `0004_day4_banking_reconciliation.py` (schema and triggers), `backend/app/models/` (ORM),
+`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py` and `0005_day5_fx_treasury.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
-engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/demo_data/` (seed and validation).
+engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/engines/fx/` and `backend/app/engines/treasury/` (the Day 5 engines), `backend/app/demo_data/` (seed and validation).
 
 All data in the database is synthetic. `system_settings` holds `data.classification = synthetic`.
 
 ## 1. Domain map
 
 Day 1 builds 13 tables, Day 2 adds 6 and Day 3 adds 21 (plus Alembic's own `alembic_version`): 40 application
-tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). PART 5.2 says to implement domains progressively rather than create unused empty
+tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10) and Day 5 adds 6 (section 11): 58 application tables after Day 5. PART 5.2 says to implement domains progressively rather than create unused empty
 tables, so everything else is deliberately absent.
 
 ### 1.1 Day 1 tables
@@ -60,12 +61,13 @@ header, an account, a project and a cost centre; `ledger_entries` point at the h
 
 Not built on Day 1 or Day 2 (each arrives with the day that has a consumer for it). Day 3 has since built
 `exchange_rates` and the AP, procurement, AR and contractor slices (section 9; what Day 3 left out is listed in 9.10), and
-Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 left out is listed in 10.11).
+Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 left out is listed in 10.11) and Day 5 the FX and treasury tables, the minimal contract register and intercompany records (section 11; what Day 5 left out is listed in 11.13).
 
 - In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
-  (synthetic bar rates only; rate maintenance, closing rates and revaluation are Day 5).
+  (synthetic bar rates only on Day 3; Day 5 adds demo rates, manual rates and insert-only triggers, section 11.4).
 - Whole domains: People and relationships (beyond the Day 3 `contractors`); Projects and contracts (beyond the
-  minimal `projects`); FX and treasury; Payroll and expenses; Reporting and FP&A.
+  minimal `projects` and the Day 5 `contracts` and `contract_milestones`); Payroll and expenses; Reporting and FP&A.
+  (FX and treasury was built on Day 5, section 11.)
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
 - Remaining Infrastructure tables (`import_jobs`, `export_jobs`, `notifications`, `attachments`,
@@ -541,6 +543,30 @@ every journal.
    dictionary with the database (the `test_docs_*` test covers the OpenAPI file only). Statements about when a trigger fires
    and what it prevents, and every column description, are hand-written and are not machine-checked.
 
+**Day 5 (P10)** repeated the method for all 59 tables:
+
+1. A temporary SQLite file outside the repository was migrated with `NSIMBE_DATABASE_URL=sqlite:///<temp>.sqlite3
+   backend\.venv\Scripts\python.exe -m alembic upgrade head` (never the development database), giving
+   `alembic_version` `0005_day5_fx_treasury`.
+2. A generator script read `PRAGMA table_info` for type, nullability, default and primary key, the table DDL in
+   `sqlite_master` for constraint names, CHECK expressions, UNIQUE and FK constraints, `sqlite_master` for the 89 named
+   indexes (partial-index WHERE clauses included) and the 132 triggers (table, event and the `RAISE(ABORT, ...)` messages),
+   and wrote the six Day 5 table sections and the Day 5 trigger table, and the three ERD diagrams from
+   `PRAGMA foreign_key_list`. Only the meanings (purposes, column descriptions, "fires when" and "what it prevents") are
+   hand-written. The changes to the existing sections of `journal_headers`, `exchange_rates`, `payment_batches` and
+   `customer_receipts` were applied by hand.
+3. A separate comparison script parsed the finished markdown and compared it with the database for **every** table, the
+   Day 1 to Day 4 sections included: column names, order, type, nullability, default and primary-key flag; the primary
+   key, every foreign key (name, columns, referenced table and columns), CHECK (name and expression), UNIQUE and index
+   (name, columns, uniqueness, partial WHERE clause); each table's trigger list; every trigger's table, event and
+   message in the trigger tables; and the Alembic head. It was checked to detect errors by deliberately corrupting a copy (a
+   changed type, a changed CHECK, a changed trigger event: 3 of 3 found). Result on the finished file: 0 differences over
+   59 tables, 769 columns, 235 foreign keys, 253 CHECK constraints, 71 UNIQUE constraints, 59 primary keys, 89 indexes and
+   132 triggers.
+4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the
+   dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description,
+   are hand-written and are not machine-checked.
+
 ## 9. Day 3: accounts payable, procurement, accounts receivable, contractors, and ledger hardening (revision 0003)
 
 Source: `backend/migrations/versions/0003_day3_ap_ar_contractors.py`, `backend/app/models/{fx,parties,procurement,payables,receivables,contractors,checks}.py`,
@@ -869,7 +895,7 @@ them with `ALTER TABLE ADD COLUMN`, which is why it is the last column of each.
   engine ties the prefix to the company). `UNIQUE (company_id, gl_account_id)` gives a GL account to one bank account
   per company. The seed creates 15 (five for MCUK, five for MIEG and five for MPME) over nine GL accounts: the chart
   gains seven bank accounts (`1011`, `1012`, `1021`, `1022`, `1030`, `1031`, `1040`), joining the Day 2 accounts 1010 and 1020, and has 40 accounts after Day 4.
-  Day 3 payments and receipts still post to 1010 whichever bank account exists (Day 5 treasury work).
+  Day 3 payments and receipts still post to 1010 whichever bank account exists on Day 4; since Day 5 they choose a bank account (section 11.5).
 - **`reconciliation_rules`** (one row per bank account, UNIQUE): `date_tolerance_days` 0 to 31, `fee_keywords`, the fee
   expense account and the suspense account. The seeded values are scenario D's (3, `FEE,CHARGE`, 6500, 2900). Only
   the parameters are data; the order R0 to R5 is fixed in `engines/banking/matching.py`.
@@ -1041,3 +1067,229 @@ Where the code differs from `docs/architecture/day-04-plan.md`, the code is what
   `trg_rec_sessions_closed_no_update` refuses any update of a closed session row, and a second refuses its deletion.
 - `reconciliation_exceptions.status` includes `superseded` (kept rows replaced by a later run of matching), which the
   plan's list also had; `timing` marks R5 items so they do not block sign-off.
+
+## 11. Day 5: FX, treasury, contracts and intercompany (revision 0005)
+
+Source: `backend/migrations/versions/0005_day5_fx_treasury.py`, `backend/app/models/{treasury,fx,ledger,payables,receivables}.py`,
+`backend/app/engines/fx/`, `backend/app/engines/treasury/`, `backend/app/engines/ledger/{service,subledger}.py`, seed
+`backend/app/demo_data/{exchange_rates,day5_access,validation_day5}.py`. Column-level detail is in
+`docs/database/data-dictionary.md`; the diagrams (6 to 8) are in `docs/database/erd.md`; the endpoints are in
+`API_SPECIFICATION.md` sections 16 to 18. **Every exchange rate in the database is synthetic** (the eight bar rates, the 496
+generated demo rates, and any rate a user types): no market data, no live feed. No hedge accounting is built.
+
+### 11.1 What Day 5 adds
+
+| Part | Tables or columns | Role |
+|---|---|---|
+| Ledger | `journal_headers` (rebuilt) | Three new journal sources, `fx_revaluation`, `fx_conversion` and `intercompany`. |
+| Rates | `exchange_rates` (rebuilt) | A `created_by_user_id` author, a `source` CHECK (`synthetic_bar`, `synthetic_demo`, `manual`) and two triggers that make the table insert-only. |
+| Settlement | `payment_batches`, `customer_receipts` (rebuilt) | A `bank_account_id` (NOT NULL) replaces the "only 1010" CHECK; triggers tie the bank account to the company and to `bank_account_code`. |
+| Revaluation | `fx_revaluations`, `fx_revaluation_lines` | One revaluation per company and period, the items it revalued, and its journal. |
+| Contracts | `contracts`, `contract_milestones` | The minimal customer contract register: value, currency, signing rate, milestones linked to invoices. Day 6 extends them. |
+| Treasury | `fx_transactions`, `intercompany_transactions` | Conversions and transfers between bank accounts; funding transfers between companies. |
+
+6 new tables, 43 new foreign keys (40 from the new tables, 3 on rebuilt ones), 13 new indexes (11 on the new tables, 2 on
+the settlement tables), 50 net new CHECKs (51 on the new tables, one on `exchange_rates`, two dropped from the settlement
+tables), 106 new columns and 29 new triggers. At head the database has 59 tables including `alembic_version` (58
+application tables), 769 columns, 89 named indexes and 132 triggers. The five tables the Day 5 plan names exist (`fx_revaluations`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`); one is added (`fx_revaluation_lines`).
+
+### 11.2 Money, signs and rates
+
+Money is integer minor units. Signed columns on Day 5, all functional-currency or transaction-currency minor units with
+debit positive: `fx_revaluation_lines.transaction_balance_minor`, `carrying_minor`, `revalued_minor` and `adjustment_minor`,
+`fx_revaluations.net_unrealised_minor` (gain positive) and `fx_transactions.realised_fx_minor` (gain positive; also
+`customer_receipts.realised_fx_minor` from Day 3). Every other Day 5 amount is positive (CHECK): `total_gain_minor` and
+`total_loss_minor` are not negative; `contract_value_minor`, the milestone `amount_minor`, `sell_amount_minor`,
+`buy_amount_minor` and the intercompany `amount_minor` are greater than zero. Rates are 4 dp text (`closing_rate`,
+`signing_rate`, `sell_rate`, `buy_rate`, `exchange_rates.rate`) with the same GLOB CHECK as `exchange_rates.rate`; the share of a
+milestone is text with two decimals. No float is stored or computed: HALF_UP on the absolute value with the sign re-applied
+(`CONVENTIONS.md` section 3, the same function as every earlier day). A rate is looked up by pair and exact date; there is no
+nearest-date fallback and no inverse or cross-rate derivation, so a missing pair and date is `rate_not_found`.
+
+### 11.3 Ledger changes
+
+SQLite cannot alter a CHECK in place, so the migration rebuilds `journal_headers` as 0004 did, but generically: every index
+and trigger on the table is read from `sqlite_master` and recreated verbatim, so the ledger rules of 0004 are kept exactly. The
+`source` CHECK allows `fx_revaluation`, `fx_conversion` and `intercompany` as well as the ten earlier values. Series: `FX` for
+`fx_revaluation` and `fx_conversion` (`FX-UK-2026-10-0001`), `IC` for `intercompany`, numbered per company, series and GL month
+from `journal_sequences`. `journal_lines` and `ledger_entries` are not touched.
+
+The three sources are written by `engines/ledger/subledger.py`: `propose_subledger_journal` validates the journal fully and
+stores it as `pending_approval` with its preparer (no ledger entries), `approve_and_post_subledger_journal` (approver is not
+the preparer, period still open, re-validated) posts it, and `reject_subledger_journal` rejects it with a reason.
+`post_subledger_journal` (Day 3 and Day 4) also accepts `fx_conversion` and `intercompany`. The journal endpoints
+`/journals/{id}/approve|reject|post|reverse` refuse these three sources with 409 `subledger_journal`: the revaluation, FX
+transaction and intercompany workflows own them. The database enforces only the source value and the existing
+approver-is-not-preparer CHECKs on the journal; the rest is engine.
+
+A revaluation line is exempt from the line-conversion check of `CONVENTIONS.md` section 6: it carries the item's currency, a
+transaction amount of 0 and the closing rate, and changes only the functional amount. That exemption lives in the engine, not
+in a CHECK (`journal_lines` has no conversion CHECK).
+
+### 11.4 Insert-only exchange rates
+
+`trg_exchange_rates_no_update` and `trg_exchange_rates_no_delete` refuse every UPDATE and DELETE. A wrong rate is never edited:
+the pair and date are unique (`uq_exchange_rates_from_currency_to_currency_rate_date`), so it can only be left as it is. There is
+exactly one bypass, the reset path: a caller that must clear or correct the table (the seed's reset, a test) drops those two
+triggers first and recreates them afterwards with the statements in the migration's `_rate_triggers()`. The seed's
+`delete_all_rows` does this for every trigger inside one transaction, so a failure restores the triggers with the data.
+`created_by_user_id` is the author of a `manual` rate and NULL for seeded rates; the Day 3 `source` text values are kept
+(`synthetic_bar`), and the seed adds 496 `synthetic_demo` rates for eight pairs, never EURGBP: the eight bar rates stay the
+only EURGBP rows.
+
+### 11.5 The settlement bank account
+
+The two "bank_account_code IN ('1010')" CHECKs are dropped and `bank_account_id` (NOT NULL, FK `bank_accounts`) is added after
+`bank_account_code` in `payment_batches` and `customer_receipts`. The upgrade backfills it with the company's bank account whose
+GL account is 1010, and refuses (changing nothing) when a company that has batches or receipts has no such account. Two triggers
+per table (insert and update) require the bank account to belong to the document's company and `bank_account_code` to equal the
+GL code of the bank account's GL account; the two "frozen once released / approved" triggers now also freeze `bank_account_id`.
+That the bank account's currency is the company's functional currency or the document currency (`bank_currency_mismatch`) is an
+engine rule, not a CHECK.
+
+### 11.6 The revaluation tables
+
+- **`fx_revaluations`** (`FXR-{UK|EU|ME}-{YYYY}-{MM}-{NN}`): created `proposed` (trigger) with a journal of source `fx_revaluation` of
+  the same company, period and GL date (trigger `journal_matches`); a partial unique index (`company_id`, `period_id` WHERE
+  `status <> 'rejected'`) allows one live revaluation per company and period; `journal_id` is NOT NULL and UNIQUE. CHECKs:
+  gain and loss are not negative, `net_unrealised_minor = total_gain_minor - total_loss_minor`, the approver and the rejecter
+  are not the preparer, a posted row has an approver and a time and an approver exists only when posted, a rejected row has who,
+  when and why. Posting needs the journal posted (trigger); a posted or rejected revaluation is frozen and no revaluation is deleted.
+  Whether a later period already has a revaluation, or an earlier one is still proposed, is an engine rule (409).
+- **`fx_revaluation_lines`**: UNIQUE (`revaluation_id`, `item_number`); `adjustment_minor = revalued_minor - carrying_minor` (CHECK);
+  a bank item names its bank account and no other kind does (CHECK `bank_kind_has_account`); at most one of the three document
+  columns is set (CHECK). Rows can be added only while the revaluation is `proposed` and are never updated or deleted (three
+  triggers). The journal line numbers of the item and of its 7200 line are stored as plain integers.
+- **How the items are computed** (engine, not stored while previewing): the monetary account codes are every GL account linked to
+  a bank account of the company plus 1100, 1110, 1150, 1300, 2100, 2150, 2160, 2300 and 2900. A bank item is the entries of the bank
+  account's GL account in its own currency; any other item is one (account, transaction currency other than functional,
+  counterparty type, counterparty code, line reference) with a non-zero transaction or functional balance, read from
+  `ledger_entries` including earlier revaluation lines. Revalued is `HALF_UP(|transaction balance| x closing rate)` with the
+  balance's sign; the adjustment is revalued less carrying. The preview writes nothing.
+- **The carrying amount of an open foreign document** is not a column: it is the document's original functional amount less the
+  carrying cleared by earlier settlements plus the adjustments of **posted** revaluation lines linked to the document
+  (`fx_revaluation_lines.customer_invoice_id` and the two supplier columns), computed on read. A partial settlement clears
+  `HALF_UP(amount x carrying rate)`, the carrying rate being the closing rate of the document's latest posted revaluation, else
+  the document rate; a full settlement clears the remaining carrying amount exactly.
+
+### 11.7 Contracts
+
+`contracts` (`CT-{UK|EU|ME}-{YYYY}-{NNN}`) holds the value, currency, signed date and the **signing rate**, looked up in
+`exchange_rates` for the signed date by the engine and stored (1.0000 for a functional-currency contract), never typed. CHECKs: the
+number format, value greater than zero, the rate format, title not blank, status in (`active`, `completed`, `cancelled`); the
+Day 5 application writes only `active`. A trigger requires the customer and the project to belong to the contract's company.
+`contract_milestones` has UNIQUE (`contract_id`, `code`), a share (two-decimal text, above 0 and at most 100) and an amount above
+zero; that the amounts add up to the contract value and the shares to 100.00 is an engine rule. The invoice link is nullable and
+UNIQUE; four triggers require, when it is set, an **approved** invoice of the contract's company, customer and currency whose
+gross amount equals the milestone amount, refuse any later change to the link, the linking user, the time, the amount or the
+contract, and refuse deleting a linked milestone. The contract FX summary (unbilled value, the movement since signing) is
+computed on read from the ledger, the sub-ledger and `exchange_rates`; nothing about it is stored, and the movement on the unbilled
+exposure is **not posted** to any journal.
+
+### 11.8 FX transactions and intercompany records
+
+- **`fx_transactions`** (`FXT-{UK|EU|ME}-{YYYY}-{NNNN}`): both bank accounts belong to the company and are in the stated currencies
+  (trigger), the accounts differ (CHECK), amounts above zero, the two rates in 4 dp text. A same-currency transfer has equal
+  amounts and no realised FX (CHECK `transfer_has_equal_amounts_and_no_fx`). `realised_fx_minor` is the difference posted to 7100.
+  Sufficiency of the sell account's balance (`insufficient_funds`) is an engine rule. Created `pending_approval`; posted needs
+  an approver and a journal (CHECK) and the journal posted (trigger); then frozen.
+- **`intercompany_transactions`** (`IC-{YYYY}-{NNNN}`, group-wide): two different companies (CHECK), one bank account in each, in the
+  transaction currency (trigger), two journals (each nullable and UNIQUE, and different: CHECK). Approval posts both journals in
+  one transaction (sending company Dr 1300 / Cr bank, receiving company Dr bank / Cr 2300) and needs
+  `treasury.intercompany.approve` in both companies (engine). The register's "1300 agrees with 2300" figure is computed on read.
+
+### 11.9 Segregation of duties in the database
+
+| Table | CHECK | Rule |
+|---|---|---|
+| `fx_revaluations` | `approver_not_preparer`, `rejector_not_preparer`, `posted_has_approver`, `approver_only_when_posted`, `rejected_has_who_and_why` | the approver and the rejecter are not the preparer; posted needs an approver; rejected needs who, when and why |
+| `fx_transactions` | `approver_not_preparer`, `rejector_not_preparer`, `posted_has_approver_and_journal`, `rejected_has_who_and_why` | as above, and posted needs a journal |
+| `intercompany_transactions` | `approver_not_preparer`, `rejector_not_preparer`, `posted_has_approver_and_journals`, `rejected_has_who_and_why` | as above, and posted needs both journals |
+| `journal_headers` | `approver_not_preparer`, `approved_has_distinct_approver` (Day 3) | covers the three Day 5 journal sources |
+
+Each approver CHECK passes while the approver column is NULL, so each is paired with a status rule. Not enforced by the
+database, only by the engine and the API: that the user holds the permission in the record's company (and in both companies for
+an intercompany approval), and 403 `segregation_of_duties` as the answer when the preparer tries to approve.
+
+### 11.10 The 29 Day 5 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md` ("Day 5 triggers: FX
+and treasury"). By group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Exchange rates insert-only | 2 | No UPDATE, no DELETE (the reset path of 11.4 drops and recreates them). |
+| Settlement bank account | 4 | `payment_batches` and `customer_receipts` (insert and update each): the bank account belongs to the document's company and `bank_account_code` is its GL code. |
+| Revaluations | 5 | Inserted `proposed`; the journal matches company, period, date and source; posted only with a posted journal; a posted or rejected one is frozen; never deleted. |
+| Revaluation lines | 3 | Insert-only, and only while the revaluation is `proposed`. |
+| Contracts | 1 | The customer and the project belong to the contract's company. |
+| Contract milestones | 4 | The linked invoice matches (insert and update); the link is set once; a linked milestone is not deleted. |
+| FX transactions | 5 | Inserted pending; accounts of the company in the stated currencies; posted only with a posted journal; frozen when final; never deleted. |
+| Intercompany records | 5 | As FX transactions, with one bank account per company and two journals. |
+
+The ledger and Day 3 and Day 4 triggers (103) are carried over: each rebuilt table's triggers are recreated verbatim, except the two
+"frozen" triggers named in 11.5.
+
+### 11.11 Migration 0005: upgrade and downgrade behaviour
+
+`upgrade()` first calls `_check_upgrade_allowed()`, then opens one transaction with foreign-key checks deferred to commit.
+
+- **Rebuilds.** `journal_headers`, `exchange_rates`, `payment_batches` and `customer_receipts` are rebuilt by one generic helper: rows
+  are copied to a scratch table, the table is dropped and created again from its edited `CREATE TABLE` text, rows are copied back in
+  id order (ids are preserved, so every child table's references hold again at commit), and every index and trigger is read from
+  `sqlite_master` and recreated verbatim (the two frozen triggers edited). The settlement tables take `bank_account_id` from the
+  company's bank account on GL 1010.
+- **New objects.** The six tables are created from `CREATE TABLE` text frozen in the migration (not compiled from the models at run
+  time), then the 11 indexes and the triggers.
+- **Refusals before anything changes.** The upgrade refuses a database with a payment batch or receipt whose company has no bank
+  account on GL 1010. The downgrade refuses (`RuntimeError`, "Cannot downgrade 0005_day5_fx_treasury to
+  0004_day4_banking_reconciliation ... Restore a Day 4 backup instead.") when any of these exist: a row in any of the six new tables
+  (named with counts), a journal with one of the three new sources, a manually entered exchange rate (`source = 'manual'` or an
+  author), or a payment batch or receipt settling into a bank account other than GL 1010. Rates with source `synthetic_demo` do not
+  block it and are kept (the 0004 table has no source CHECK).
+- **Upgrade of a database that holds data.** A populated Day 4 database (posted journals, payment batches, receipts, rates, a reconciliation)
+  upgrades with every row, index and Day 2 to Day 4 trigger kept (`test_a_populated_day4_database_upgrades_keeping_every_row_index_and_trigger`).
+- **`downgrade()`** on a database with no Day 5 rows drops the new triggers and tables (children first), rebuilds the two settlement
+  tables, `exchange_rates` and `journal_headers` to their 0004 shape, and the 0004 schema returns exactly; upgrade after downgrade works
+  (`test_the_downgrade_restores_the_0004_schema_and_rows_exactly_and_can_go_up_again`). As on Day 3 and Day 4, downgrade is a
+  development convenience, not a rollback for a database in use: there is no backup procedure (section 7).
+- Tests: `backend/tests/test_d5_schema.py` (migration, triggers, CHECKs) and `test_d5_ledger.py`.
+
+### 11.12 What the seed does and does not load
+
+Seed version `day05.1` adds the 10 Day 5 permissions and their role grants, the two intercompany GL accounts (1300 and 2300; the
+chart goes from 40 to 42 accounts) and 496 `synthetic_demo` exchange rates (one per day from 2026-09-30 to 2026-11-30 for eight
+pairs, from a deterministic formula with no randomness and no floating point). It loads **no** row into the six Day 5 tables and no
+journal: the ledger stays empty. The bar journeys create the contract, the invoices, the receipt, the revaluation and the rest
+through the application. The Day 5 data-quality checks (`validation_day5.py`) run on the master data and report NOT APPLICABLE on a
+fresh seed where they need transactions (never a PASS on empty data).
+
+### 11.13 Not built on Day 5
+
+- **Live market rates or any rate feed**, rate approval workflows, and inverse or cross-rate derivation: rates are inserted one pair
+  and date at a time and looked up by the exact date.
+- **Hedge accounting, derivatives and forward contracts**: the `fx_transactions` table holds spot conversions and transfers only.
+- **Reversal of a revaluation in the next period**: a posted revaluation is not reversed; the next revaluation starts from the carrying
+  amount that already includes it.
+- **Revenue recognition on a contract** beyond milestone invoicing, retention, variations and budgets (Day 6; the contract tables are
+  extended, not renamed).
+- **Unallocated cash** on a receipt, as before.
+- **Payroll and tax cash flows** in the liquidity forecast (Day 7 or never); the forecast is computed live and not stored.
+- **Day 6 to Day 10 tables** as in 1.3.
+
+- **PART 5.2 FX and treasury tables not built because the figures are computed live:** `fx_positions` (`engines/fx/positions.py` `calculate_fx_position`, from `ledger_entries`), `fx_realised_gains_losses` (`engines/fx/realised.py` `realised_fx_register`, from the 7100 ledger lines), `fx_scenarios` (none: no scenario or sensitivity feature is built), `currency_exposures` (`engines/treasury/exposure.py` `currency_exposure`), `treasury_accounts` (the Day 4 `bank_accounts`), `treasury_movements` (`fx_transactions`, `intercompany_transactions` and the bank-account ledger entries) and `liquidity_forecasts` (`engines/treasury/liquidity.py` `forecast_liquidity`, computed on request, never stored). A stored copy would be a second copy of the truth that can drift from the ledger.
+
+### 11.14 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-05-plan.md`, the code is what this document and the dictionary describe:
+
+- Columns and CHECKs beyond the plan's lists: the `rejector_not_preparer`, `approver_only_when_posted`, `posted_has_approver*` and
+  `rejected_has_who_and_why` state CHECKs on the three workflow tables; `fx_revaluations` stores `journal_id` NOT NULL and the number
+  format CHECKs; `contract_milestones.linked_by_user_id` and `linked_at` with a `link_complete` CHECK; `contracts.status` allows
+  `completed` and `cancelled` although the application writes only `active`.
+- All items of a revaluation are saved in `fx_revaluation_lines`, including those whose adjustment is zero (they have no journal
+  line numbers); `fx_revaluations.items_count` counts only the items that have journal lines.
+- The plan's `ck_..._approver` rule for the revaluation is two CHECKs (`approver_not_preparer` and `rejector_not_preparer`).
+- The plan's trigger list ("revaluation lines insert-only; a posted revaluation, FX transaction or IC record is immutable; a posted
+  revaluation's journal is posted; milestone link set once; exchange rates insert-only") is as built, with the additions of the
+  settlement bank-account triggers, the party and bank-account insert checks and the no-delete triggers: 29 in all.

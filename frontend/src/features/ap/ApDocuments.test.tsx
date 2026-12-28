@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import {
   accountsAp,
   apOfficer,
+  settlementRoute,
+  settlementRouteKey,
+  proposedPayment,
   financeManager,
   makeBatch,
   makeBatchPayment,
@@ -50,7 +53,7 @@ describe('supplier invoice detail', () => {
                 journal: { id: 95, journal_number: 'AP-UK-2026-11-0001' },
               },
             ],
-            balance: { currency_code: 'EUR', total_minor: 4000000, credited_minor: 0, paid_minor: 4000000, open_minor: 0, open_carrying_minor: 0, payment_status: 'paid' },
+            balance: { currency_code: 'EUR', total_minor: 4000000, credited_minor: 0, paid_minor: 4000000, open_minor: 0, open_carrying_minor: 0, payment_status: 'paid', carrying_amount_minor: 0, revaluation_adjustment_minor: 0, carrying_rate: '0.8650', last_revaluation: null },
             payment_status: 'paid',
             open_minor: 0,
           }),
@@ -60,8 +63,7 @@ describe('supplier invoice detail', () => {
     renderApp('/ap/invoices/301?entity=MCUK')
 
     expect(await screen.findByTestId('invoice-number')).toHaveTextContent('RB-7001')
-    expect(screen.getByText('Synthetic rate')).toBeInTheDocument()
-    expect(screen.getByText(/0\.8650/)).toBeInTheDocument()
+    expect(screen.getByText('Synthetic rate').nextElementSibling).toHaveTextContent('0.8650 GBP per 1 EUR (rate for the invoice date)')
     expect(screen.getByText('Functional equivalent (GBP)')).toBeInTheDocument()
     expect(screen.getAllByText('£34,600.00').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'AP-UK-2026-10-0001' })).toHaveAttribute('href', '/gl/journals/90?entity=MCUK')
@@ -348,11 +350,11 @@ describe('payment batch detail', () => {
     await user.click(await screen.findByRole('button', { name: 'Release payments' }))
     const dialog = screen.getByRole('dialog', { name: 'Release batch PB-UK-2026-0001?' })
     expect(dialog).toHaveTextContent('£34,800.00')
-    expect(dialog).toHaveTextContent('bank account 1010')
+    expect(dialog).toHaveTextContent('bank account BA-UK-GBP-31')
     expect(dialog).toHaveTextContent('cannot be undone')
     expect(released).toBe(false)
-    await user.click(within(dialog).getByRole('button', { name: 'Release £34,800.00 from 1010' }))
-    expect((await screen.findAllByText(/released: £34,800\.00 paid from bank account 1010/)).length).toBeGreaterThan(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Release £34,800.00 from BA-UK-GBP-31' }))
+    expect((await screen.findAllByText(/released: £34,800\.00 paid from bank account BA-UK-GBP-31/)).length).toBeGreaterThan(0)
     expect(released).toBe(true)
   })
 
@@ -383,7 +385,7 @@ describe('creating a payment batch: proposal, selection, optional payment number
   const proposalUrl = 'GET /payment-batches/proposal?company_id=1&payment_date=2026-11-04&due_by=2026-11-30'
 
   async function openProposal(extra: Record<string, Handler> = {}) {
-    mockApi(routes(apOfficer, { [proposalUrl]: ok(proposal()), ...extra }))
+    mockApi(routes(apOfficer, { [proposalUrl]: ok(proposal()), ...settlementRoute('ap_payment', ['EUR']), ...extra }))
     const user = userEvent.setup()
     renderApp('/ap/payment-batches/new?entity=MCUK')
     fireEvent.change(await screen.findByLabelText(/Payment date/), { target: { value: '2026-11-04' } })
@@ -417,7 +419,7 @@ describe('creating a payment batch: proposal, selection, optional payment number
     expect(preview).toHaveTextContent('0.8700')
     expect(preview).toHaveTextContent('£34,800.00')
     expect(preview).toHaveTextContent('Loss of £200.00')
-    expect(screen.getByTestId('selection-total')).toHaveTextContent('1 payment, £34,800.00 from bank account 1010')
+    expect(screen.getByTestId('selection-total')).toHaveTextContent('1 payment, £34,800.00 from bank account BA-UK-GBP-31')
     expect(screen.getByRole('checkbox', { name: 'Pay invoice RB-7001' })).toBeChecked()
 
     await user.type(screen.getByLabelText(/Payment number/), 'PAY-UK-3001')
@@ -427,7 +429,7 @@ describe('creating a payment batch: proposal, selection, optional payment number
     expect(body).toEqual({
       company_id: 1,
       payment_date: '2026-11-04',
-      bank_account_code: '1010',
+      bank_account_id: 11,
       payments: [{ counterparty_code: 'SUP-DE-RHEIN', payment_number: 'PAY-UK-3001', invoice_ids: [301], credit_note_ids: [] }],
     })
     expect((await screen.findAllByText(/Batch PB-UK-2026-0007 created as a draft with 1 payment/)).length).toBeGreaterThan(0)
@@ -704,5 +706,150 @@ describe('links to pages the caller cannot read', () => {
     expect(screen.getByText('TS-UK-2026-0100')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'TS-UK-2026-0100' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /CON-UK-OKAFOR/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('payment batch bank account choice', () => {
+  const proposalUrl = 'GET /payment-batches/proposal?company_id=1&payment_date=2026-11-04&due_by=2026-11-30'
+  const usdPayment = proposedPayment({
+    counterparty_code: 'SUP-US-LAKE',
+    counterparty_name: 'Lakeside Supply Inc',
+    currency_code: 'USD',
+    payment_rate: '1.2345',
+    invoices: [
+      {
+        id: 321,
+        kind: 'invoice',
+        number: 'LK-2100',
+        document_date: '2026-10-05',
+        due_date: '2026-11-04',
+        exchange_rate: '1.2000',
+        carrying_rate: '1.2000',
+        amount_minor: 100000,
+        carrying_minor: 120000,
+      },
+    ],
+  })
+
+  async function open(proposalBody = proposal(), extra: Record<string, Handler> = {}, currencies = ['EUR']) {
+    const server = mockApi(routes(apOfficer, { [proposalUrl]: ok(proposalBody), ...settlementRoute('ap_payment', currencies), ...extra }))
+    const user = userEvent.setup()
+    renderApp('/ap/payment-batches/new?entity=MCUK')
+    fireEvent.change(await screen.findByLabelText(/Payment date/), { target: { value: '2026-11-04' } })
+    fireEvent.change(screen.getByLabelText(/Due by/), { target: { value: '2026-11-30' } })
+    await user.click(screen.getByRole('button', { name: 'Show proposal' }))
+    return { user, server }
+  }
+
+  it('lists only active accounts in the functional or the document currency, pre-selecting the operating functional account', async () => {
+    await open()
+    const select = await screen.findByLabelText(/^Bank account/)
+    expect(select).toHaveValue('11')
+    const names = within(select).getAllByRole('option').map((option) => option.textContent)
+    expect(names).toEqual(['BA-UK-GBP-32 - GBP account 12 (GBP)', 'BA-UK-GBP-31 - GBP account 11 (GBP)', 'BA-UK-EUR-31 - EUR account 13 (EUR)'])
+  })
+
+  it('sends the chosen foreign-currency account and says its bank line is posted in that currency', async () => {
+    let body: unknown
+    const { user } = await open(proposal(), {
+      'POST /payment-batches': ({ body: sent }) => {
+        body = sent
+        return ok(makeBatch(7, { status: 'draft' }))
+      },
+      'GET /payment-batches/7': ok(makeBatch(7, { status: 'draft' })),
+    })
+    await user.selectOptions(await screen.findByLabelText(/^Bank account/), '13')
+    expect(screen.getByTestId('selection-total')).toHaveTextContent('from bank account BA-UK-EUR-31')
+    expect(screen.getByTestId('bank-foreign-note')).toHaveTextContent('BA-UK-EUR-31 is a EUR account')
+    await user.click(screen.getByRole('button', { name: 'Create batch' }))
+    await screen.findByTestId('batch-number')
+    expect(body).toMatchObject({ bank_account_id: 13 })
+  })
+
+  it('offers only functional accounts when the selection mixes currencies, and follows the selection', async () => {
+    const { user } = await open(proposal({ payments: [proposedPayment(), usdPayment] }), {}, ['EUR', 'USD'])
+    const select = await screen.findByLabelText(/^Bank account/)
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['BA-UK-GBP-32 - GBP account 12 (GBP)', 'BA-UK-GBP-31 - GBP account 11 (GBP)'])
+    await user.click(screen.getByRole('checkbox', { name: 'Pay invoice RB-7001' }))
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toContain('BA-UK-USD-31 - USD account 14 (USD)')
+  })
+
+  it('shows the server refusal for a bank currency mismatch against the bank account field', async () => {
+    const { user } = await open(proposal(), { 'POST /payment-batches': fail(422, 'bank_currency_mismatch', 'The bank account currency must be GBP or EUR.') })
+    await user.click(await screen.findByRole('button', { name: 'Create batch' }))
+    const summary = await screen.findByTestId('error-summary')
+    expect(summary).toHaveTextContent('Bank account: The bank account currency must be GBP or EUR.')
+  })
+
+  it('falls back to the server default, and says so, when the accounts cannot be listed', async () => {
+    let body: unknown
+    const { user } = await open(proposal(), {
+      [settlementRouteKey('ap_payment', ['EUR'])]: fail(500, 'server_error', 'The bank service is busy.'),
+      'POST /payment-batches': ({ body: sent }) => {
+        body = sent
+        return ok(makeBatch(7, { status: 'draft' }))
+      },
+      'GET /payment-batches/7': ok(makeBatch(7, { status: 'draft' })),
+    })
+    expect(await screen.findByText(/Bank accounts could not be loaded/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create batch' }))
+    await screen.findByTestId('batch-number')
+    expect(body).not.toHaveProperty('bank_account_id')
+  })
+
+  it('tells the user, and says why, when the chosen account no longer fits the selection', async () => {
+    const { user } = await open(proposal({ payments: [proposedPayment(), usdPayment] }), {}, ['EUR', 'USD'])
+    await user.click(await screen.findByRole('checkbox', { name: 'Pay invoice LK-2100' }))
+    await user.selectOptions(screen.getByLabelText(/^Bank account/), '13')
+    expect(screen.getByLabelText(/^Bank account/)).toHaveValue('13')
+    await user.click(screen.getByRole('checkbox', { name: 'Pay invoice LK-2100' }))
+    await waitFor(() => expect(screen.getByLabelText(/^Bank account/)).toHaveValue('11'))
+    const reason = 'BA-UK-EUR-31 (EUR) cannot be used for this batch: its currency is not GBP (this batch covers EUR and USD). BA-UK-GBP-31 is selected instead.'
+    await waitFor(() => expect(screen.getByLabelText(/^Bank account/)).toHaveAccessibleDescription(reason))
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(reason))
+  })
+
+  it('shows the bank account code, name, currency and GL account on the batch', async () => {
+    mockApi(routes(apOfficer, { 'GET /payment-batches/5': ok(makeBatch(5, { bank_account_code: 'BA-UK-EUR-31', bank_account_name: 'EUR account 13', bank_account_currency: 'EUR', bank_gl_account_code: '1013' })) }))
+    renderApp('/ap/payment-batches/5?entity=MCUK')
+    const bank = await screen.findByTestId('batch-bank')
+    expect(bank).toHaveTextContent('BA-UK-EUR-31 EUR account 13 (EUR), GL account 1013')
+  })
+})
+
+describe('supplier invoice carrying amount and revaluation', () => {
+  it('shows carrying amount, carrying rate and the last revaluation with the adjustment in words', async () => {
+    const base = makeInvoice(311)
+    mockApi(
+      routes(apOfficer, {
+        'GET /supplier-invoices/311': ok({
+          ...base,
+          balance: {
+            ...base.balance,
+            carrying_amount_minor: 3501234,
+            revaluation_adjustment_minor: -41234,
+            carrying_rate: '0.8753',
+            last_revaluation: { revaluation_id: 8, revaluation_number: 'FXR-UK-2026-10-0007', revaluation_date: '2026-10-31', closing_rate: '0.8753', adjustment_minor: -41234 },
+          },
+        }),
+      }),
+    )
+    renderApp('/ap/invoices/311?entity=MCUK')
+    expect(await screen.findByTestId('carrying-amount')).toHaveTextContent('£35,012.34')
+    expect(screen.getByTestId('carrying-rate')).toHaveTextContent('0.8753')
+    expect(screen.getByTestId('last-revaluation')).toHaveTextContent('FXR-UK-2026-10-0007, 31 Oct 2026')
+    expect(screen.getByTestId('last-revaluation-adjustment')).toHaveTextContent('Loss of £412.34 (Cr)')
+  })
+
+  it('says a gain as a gain and an un-revalued document as not revalued', async () => {
+    const base = makeInvoice(312)
+    mockApi(
+      routes(apOfficer, {
+        'GET /supplier-invoices/312': ok({ ...base, balance: { ...base.balance, revaluation_adjustment_minor: 5001, last_revaluation: null } }),
+      }),
+    )
+    renderApp('/ap/invoices/312?entity=MCUK')
+    expect(await screen.findByTestId('revaluation-adjustment')).toHaveTextContent('Gain of £50.01 (Dr)')
+    expect(screen.getByText(/Not revalued/)).toBeInTheDocument()
   })
 })

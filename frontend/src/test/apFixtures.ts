@@ -19,6 +19,7 @@ import type {
   Timesheet,
   TimesheetSummary,
   UserRef,
+  SettlementBankAccount,
 } from '../types/ap'
 import type { Account, ProjectRef } from '../types/gl'
 import type { CurrencyFormat } from '../services/money'
@@ -147,7 +148,7 @@ export function makeInvoice(id: number, extra: Partial<SupplierInvoice> = {}): S
         },
       ],
     },
-    balance: { currency_code: 'EUR', total_minor: 4000000, credited_minor: 0, paid_minor: 0, open_minor: 4000000, open_carrying_minor: 3460000, payment_status: 'unpaid' },
+    balance: { currency_code: 'EUR', total_minor: 4000000, credited_minor: 0, paid_minor: 0, open_minor: 4000000, open_carrying_minor: 3460000, payment_status: 'unpaid', carrying_amount_minor: 3460000, revaluation_adjustment_minor: 0, carrying_rate: '0.8650', last_revaluation: null },
     credit_notes: [],
     payments: [],
     prepared_at: '2026-10-05T09:00:00Z',
@@ -277,6 +278,7 @@ const doc = (kind: 'invoice' | 'credit_note', id: number, number: string, amount
   document_date: '2026-10-05',
   due_date: '2026-11-04',
   exchange_rate: rate,
+  carrying_rate: rate,
   amount_minor: amount,
   carrying_minor: carrying,
 })
@@ -332,7 +334,11 @@ export function makeBatch(id: number, extra: Partial<PaymentBatch> = {}): Paymen
     company_id: 1,
     batch_number: `PB-UK-2026-000${id}`,
     payment_date: '2026-11-04',
-    bank_account_code: '1010',
+    bank_account_id: 11,
+    bank_account_code: 'BA-UK-GBP-31',
+    bank_gl_account_code: '1010',
+    bank_account_name: 'Operating account',
+    bank_account_currency: 'GBP',
     currency_code: 'GBP',
     status: 'approved',
     payment_count: 1,
@@ -448,3 +454,19 @@ export const approvalItem = (extra: Partial<ApprovalItem> = {}): ApprovalItem =>
 /** `GET /path?company_id=1&limit=25&offset=0` with a page of `items`. */
 export const page = <T>(items: T[], total = items.length) => ({ items, total })
 export const LIST = 'company_id=1&limit=25&offset=0'
+
+/** What `GET /settlement-bank-accounts` returns for the company (neutral identifiers; not bar data): active accounts only. */
+export const settlementBankAccounts: SettlementBankAccount[] = [
+  { id: 12, code: 'BA-UK-GBP-32', name: 'GBP account 12', currency_code: 'GBP', gl_account_code: '1012', is_default: false },
+  { id: 11, code: 'BA-UK-GBP-31', name: 'GBP account 11', currency_code: 'GBP', gl_account_code: '1011', is_default: true },
+  { id: 13, code: 'BA-UK-EUR-31', name: 'EUR account 13', currency_code: 'EUR', gl_account_code: '1013', is_default: false },
+  { id: 14, code: 'BA-UK-USD-31', name: 'USD account 14', currency_code: 'USD', gl_account_code: '1014', is_default: false },
+]
+
+/** The mocked route for one `kind` and set of document currencies, filtered the way the server filters (functional or a given currency). */
+export function settlementRoute(kind: 'ap_payment' | 'ar_receipt', currencies: string[], functional = 'GBP'): Record<string, { status: number; body: unknown }> {
+  const key = `GET /settlement-bank-accounts?company_id=1&kind=${kind}${currencies.map((currency) => `&currency=${currency}`).join('')}`
+  const items = settlementBankAccounts.filter((account) => account.currency_code === functional || currencies.includes(account.currency_code))
+  return { [key]: { status: 200, body: { items } } }
+}
+export const settlementRouteKey = (kind: 'ap_payment' | 'ar_receipt', currencies: string[]) => Object.keys(settlementRoute(kind, currencies))[0]!

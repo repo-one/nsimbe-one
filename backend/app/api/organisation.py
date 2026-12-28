@@ -10,8 +10,9 @@ from app.permissions.dependencies import (
     ORG_READ,
     PERIODS_READ,
 )
-from app.schemas.common import Currency
+from app.schemas.fx import CurrencyInfo
 from app.schemas.organisation import Company, CostCentre, Department, FinancialPeriod
+from app.services import fx as fx_service
 from app.services import organisation as service
 
 router = APIRouter()
@@ -105,14 +106,15 @@ def list_financial_periods(
 
 @router.get(
     "/currencies",
-    response_model=list[Currency],
+    response_model=list[CurrencyInfo],
     tags=["organisation"],
     summary="List currencies",
-    description="Active currencies with their minor-unit precision, by code.",
+    description="Active currencies with their minor-unit precision, by code, and `functional_for`: "
+    "the accessible companies whose functional currency it is.",
     responses=_PROTECTED,
 )
 def list_currencies(
     db: Session = Depends(get_db),
-    _access: AccessContext = CURRENCIES_READ,
-) -> list[Currency]:
-    return service.list_currencies(db)
+    access: AccessContext = CURRENCIES_READ,
+) -> list[CurrencyInfo]:
+    return fx_service.list_currencies(db, access)

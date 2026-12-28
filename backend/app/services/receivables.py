@@ -24,6 +24,7 @@ from app.schemas import receivables as schemas
 from app.schemas.documents import DimensionRef
 from app.services.documents import (
     Users,
+    bank_fields,
     clean_search,
     fx_direction,
     journal_link,
@@ -161,6 +162,10 @@ def _invoice_detail(
         functional_retention_minor=row.functional_retention_minor,
         functional_amount_due_minor=row.functional_amount_due_minor,
         outstanding_functional_minor=balance.outstanding_carrying_minor,
+        carrying_amount_minor=balance.carrying_amount_minor,
+        revaluation_adjustment_minor=balance.revaluation_adjustment_minor,
+        carrying_rate=balance.carrying_rate,
+        last_revaluation=balance.last_revaluation.as_dict() if balance.last_revaluation else None,
         lines=lines,
         receipts=receipts,
         prepared_at=row.prepared_at,
@@ -318,7 +323,7 @@ def _receipt_detail(
     ]
     return schemas.CustomerReceipt(
         **_receipt_summary(db, access, users, row),
-        bank_account_code=row.bank_account_code,
+        **bank_fields(db, row.bank_account_id),
         receipt_rate=row.receipt_rate,
         functional_amount_minor=row.functional_amount_minor,
         carrying_amount_minor=row.carrying_amount_minor,

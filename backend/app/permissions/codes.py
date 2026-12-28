@@ -36,6 +36,18 @@ GL_OPENING_BALANCES_APPROVE = "gl.opening_balances.approve"
 GL_ACCOUNT_RECS_PREPARE = "gl.account_recs.prepare"
 GL_ACCOUNT_RECS_REVIEW = "gl.account_recs.review"
 
+# Day 5: FX and treasury (day-05-plan.md, "Permissions added on Day 5").
+FX_READ = "fx.read"
+FX_RATES_MANAGE = "fx.rates.manage"
+FX_REVALUATIONS_PREPARE = "fx.revaluations.prepare"
+FX_REVALUATIONS_APPROVE = "fx.revaluations.approve"
+TREASURY_TRANSACTIONS_PREPARE = "treasury.transactions.prepare"
+TREASURY_TRANSACTIONS_APPROVE = "treasury.transactions.approve"
+TREASURY_INTERCOMPANY_PREPARE = "treasury.intercompany.prepare"
+TREASURY_INTERCOMPANY_APPROVE = "treasury.intercompany.approve"
+CONTRACTS_READ = "contracts.read"
+CONTRACTS_MANAGE = "contracts.manage"
+
 # A balance sheet reconciliation can be read by the people who prepare or review one as well as
 # by bank readers.
 BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)

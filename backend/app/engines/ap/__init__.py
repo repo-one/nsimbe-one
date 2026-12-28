@@ -9,6 +9,7 @@ from app.engines.ap.credit_notes import (
 )
 from app.engines.ap.invoices import (
     approve_invoice,
+    calculate_credit_note_carrying,
     calculate_invoice_balance,
     cancel_invoice,
     check_duplicate_invoice,
@@ -48,6 +49,7 @@ __all__ = [
     "approve_invoice",
     "approve_payment_batch",
     "approve_po",
+    "calculate_credit_note_carrying",
     "calculate_invoice_balance",
     "calculate_realised_fx",
     "cancel_invoice",

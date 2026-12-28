@@ -399,7 +399,32 @@ export interface MatchLine {
   reason?: string | null
 }
 
-export interface InvoiceBalance {
+/** Day 5 (AC4): the carrying amount of an open foreign-currency document and its latest posted revaluation. */
+export interface LastRevaluation {
+  revaluation_id: number
+  revaluation_number: string
+  revaluation_date: string
+  /** 4 dp text. */
+  closing_rate: string
+  /** Signed, Dr + (functional currency). */
+  adjustment_minor: number
+}
+
+export interface CarryingFields {
+  /** Functional carrying amount of the open balance (original functional - cleared + posted revaluation adjustments). */
+  carrying_amount_minor: number
+  /**
+   * Sum of the posted revaluation adjustments linked to the document; signed, Dr + (functional currency). A debit is a
+   * gain and a credit a loss on either side: a payable's carrying amount grows on a credit (negative) adjustment, which
+   * is a loss.
+   */
+  revaluation_adjustment_minor: number
+  /** 4 dp text: the closing rate of the latest posted revaluation, else the document rate. */
+  carrying_rate: string
+  last_revaluation: LastRevaluation | null
+}
+
+export interface InvoiceBalance extends CarryingFields {
   currency_code: string
   total_minor: number
   credited_minor: number
@@ -522,6 +547,8 @@ export interface PaymentDocument {
   document_date: string
   due_date: string | null
   exchange_rate: string
+  /** Day 5: 4 dp text, the rate at which the carrying amount of the document is cleared (latest revaluation closing rate, else the document rate). */
+  carrying_rate: string
   amount_minor: number
   carrying_minor: number
 }
@@ -551,12 +578,35 @@ export interface PaymentProposal {
   total_realised_fx_minor: number
 }
 
-export interface PaymentBatchSummary {
+/** `GET /settlement-bank-accounts?company_id=&kind=&currency=` item (Day 5, served to AP and AR officers without `bank.read`). */
+export interface SettlementBankAccount {
+  id: number
+  code: string
+  name: string
+  currency_code: string
+  gl_account_code: string
+  /** The company's operating account in its functional currency (the server's default for the kind). */
+  is_default: boolean
+}
+
+export type SettlementBankKind = 'ap_payment' | 'ar_receipt'
+
+/** Day 5 (AC3): the bank account a batch pays from or a receipt pays into. */
+export interface BankAccountFields {
+  bank_account_id: number
+  /** The bank account code, `BA-{UK|EU|ME}-{CCY}-{NN}`. */
+  bank_account_code: string
+  /** The GL account code of the bank account (what `bank_account_code` was on Day 3, for example `1010`). */
+  bank_gl_account_code: string
+  bank_account_name: string
+  bank_account_currency: string
+}
+
+export interface PaymentBatchSummary extends BankAccountFields {
   id: number
   company_id: number
   batch_number: string
   payment_date: string
-  bank_account_code: string
   currency_code: string
   status: BatchStatus
   payment_count: number
@@ -598,7 +648,8 @@ export interface PaymentBatch extends PaymentBatchSummary {
 export interface PaymentBatchInput {
   company_id: number
   payment_date: string
-  bank_account_code: string
+  /** Omitted: the server uses the company's operating account in its functional currency. 422 `bank_currency_mismatch` / `unknown_bank_account` otherwise. */
+  bank_account_id?: number
   number?: string
   payments: { counterparty_code: string; payment_number?: string; invoice_ids: number[]; credit_note_ids: number[] }[]
 }
@@ -621,6 +672,10 @@ export type ApprovalType =
   | 'suspense_clearance'
   | 'opening_balance_journal'
   | 'bsr_review'
+  // Day 5 (see types/treasury.ts)
+  | 'fx_revaluation'
+  | 'fx_transaction'
+  | 'intercompany_transaction'
 
 export interface ApprovalItem {
   type: ApprovalType

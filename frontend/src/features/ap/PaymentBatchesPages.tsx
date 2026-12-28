@@ -16,8 +16,10 @@ import type { BatchAction, BatchPayment, PaymentBatch, PaymentBatchSummary, Paym
 import { fxDirectionOf, fxWords, useCompany, useCurrencyFor, useDocLink, type ActionSpec, type DetailContext } from '../documents/documentCommon'
 import { DocumentList, type Column } from '../documents/DocumentList'
 import { ActionBar, Amount, BackLink, DetailList, DetailShell, Field, JournalLinkText, Note, PartyLink, ResultNotice, StatusBadge } from '../documents/DocumentUi'
-import { ErrorSummary, FormActions, FormField, ReadOnlyField } from '../documents/FormKit'
+import { ErrorSummary, FormActions, FormField } from '../documents/FormKit'
 import { summaryItems, useSubmission } from '../documents/formState'
+import { BankAccountSelect } from './BankAccountSelect'
+import { BANK_CODE_FIELDS, allowedBankAccounts, effectiveBankAccount } from './bankChoice'
 import { docKey, previewPayments, validateBatch } from './batchForm'
 
 const STATUS_FILTER = [
@@ -267,7 +269,9 @@ function BatchView({ batch, context }: { batch: PaymentBatch; context: DetailCon
             <span className="num">{formatDate(batch.payment_date)}</span>
           </Field>
           <Field term="Bank account">
-            <span className="code">{batch.bank_account_code}</span> in {functional}
+            <span data-testid="batch-bank">
+              <span className="code">{batch.bank_account_code}</span> {batch.bank_account_name} ({batch.bank_account_currency}), GL account <span className="code">{batch.bank_gl_account_code}</span>
+            </span>
           </Field>
           <Field term="Payments">{batch.payment_count}</Field>
           <Field term={`Total paid from the bank (${functional})`}>
@@ -341,15 +345,37 @@ function ProposalForm({ proposal }: { proposal: PaymentProposal }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set(allKeys))
   const [numbers, setNumbers] = useState<Record<string, string>>({})
   const [batchNumber, setBatchNumber] = useState('')
+  const [chosenBank, setChosenBank] = useState<number | null>(null)
+  const proposalCurrencies = useMemo(() => Array.from(new Set(proposal.payments.map((payment) => payment.currency_code))).sort(), [proposal])
+  const banks = useResource(`settlement-banks:ap:${company.id}:${proposalCurrencies.join(',')}`, (signal) =>
+    apApi.settlementBankAccounts(company.id, 'ap_payment', proposalCurrencies, signal),
+  )
 
   const previews = useMemo(() => previewPayments(proposal, selected), [proposal, selected])
-  const validation = useMemo(() => validateBatch(proposal, selected, numbers, batchNumber, company.id), [proposal, selected, numbers, batchNumber, company.id])
+  // The batch's document currencies: those of the selected payments (all of them while nothing is selected).
+  const documentCurrencies = useMemo(
+    () => Array.from(new Set((previews.length > 0 ? previews.map((item) => item.proposed) : proposal.payments).map((payment) => payment.currency_code))),
+    [previews, proposal],
+  )
+  const allBanks = useMemo(() => banks.data?.items ?? [], [banks.data])
+  const allowedBanks = useMemo(() => allowedBankAccounts(allBanks, functional, documentCurrencies), [allBanks, functional, documentCurrencies])
+  const selection = useMemo(
+    () => effectiveBankAccount(allowedBanks, allBanks, chosenBank, functional, documentCurrencies, 'batch'),
+    [allowedBanks, allBanks, chosenBank, functional, documentCurrencies],
+  )
+  const bank = banks.status === 'success' ? selection.account : null
+  const bankProblem = banks.status === 'success' && bank === null ? 'No active bank account can be used for this batch.' : null
+  const validation = useMemo(
+    () => validateBatch(proposal, selected, numbers, batchNumber, company.id, { id: bank?.id ?? null, problem: bankProblem }),
+    [proposal, selected, numbers, batchNumber, company.id, bank, bankProblem],
+  )
   const errors = { ...(submission.tried ? validation.errors : {}), ...(submission.problem?.fields ?? {}) }
   const totalFunctional = previews.reduce((sum, item) => sum + item.functionalPaidMinor, 0)
   const totalFx = previews.reduce((sum, item) => sum + item.realisedFxMinor, 0)
   const items = summaryItems(
     [
       { key: 'documents', label: 'Documents', id: `${base}-docs` },
+      { key: 'bank_account_id', label: 'Bank account', id: `${base}-bank` },
       { key: 'number', label: 'Batch number', id: `${base}-number` },
     ],
     errors,
@@ -377,7 +403,7 @@ function ProposalForm({ proposal }: { proposal: PaymentProposal }) {
       const message = `Batch ${saved.batch_number} created as a draft with ${plural(saved.payment_count, 'payment')}.`
       announce(message)
       await navigate(link(`/ap/payment-batches/${saved.id}`), { state: { notice: message } })
-    })
+    }, { codeToField: BANK_CODE_FIELDS })
   }
 
   if (proposal.payments.length === 0) {
@@ -489,18 +515,29 @@ function ProposalForm({ proposal }: { proposal: PaymentProposal }) {
 
       <section className="panel space-y-3 p-4 max-md:p-3" aria-label="Batch">
         <div className="grid gap-4 md:grid-cols-2">
-          <ReadOnlyField label="Bank account" hint="The only bank account on Day 3.">
-            <span>
-              <span className="code">1010</span> in {functional}
-            </span>
-          </ReadOnlyField>
+          <BankAccountSelect
+            id={`${base}-bank`}
+            resource={banks}
+            allowed={allowedBanks}
+            value={bank?.id ?? null}
+            onChange={setChosenBank}
+            error={errors.bank_account_id}
+            noun="batch"
+            functional={functional}
+            reason={banks.status === 'success' ? selection.reason : null}
+          />
           <FormField id={`${base}-number`} label="Batch number" required={false} error={errors.number} hint="Left blank, the next batch number in the series is assigned.">
             {(props) => <input {...props} className="field w-56" maxLength={50} value={batchNumber} onChange={(event) => setBatchNumber(event.target.value)} />}
           </FormField>
         </div>
         <p className="font-semibold" data-testid="selection-total">
-          Selected: {plural(previews.length, 'payment')}, {formatMoney(totalFunctional, functionalCurrency)} from bank account 1010. Realised FX: {fxWords(totalFx, fxDirectionOf(totalFx), functionalCurrency)}.
+          Selected: {plural(previews.length, 'payment')}, {formatMoney(totalFunctional, functionalCurrency)} from bank account {bank ? bank.code : `the operating account in ${functional}`}. Realised FX: {fxWords(totalFx, fxDirectionOf(totalFx), functionalCurrency)}.
         </p>
+        {bank && bank.currency_code !== functional ? (
+          <p className="meta" data-testid="bank-foreign-note">
+            {bank.code} is a {bank.currency_code} account: its bank line is posted in {bank.currency_code} at the synthetic rate of the payment date. The figures above are a preview; the server recalculates.
+          </p>
+        ) : null}
       </section>
       <FormActions busy={submission.busy} saveLabel="Create batch">
         <Link to={link('/ap/payment-batches')} className="btn-secondary no-underline">

@@ -174,7 +174,7 @@ describe('payment batch selection and FX preview', () => {
     const withCredit = proposal({
       payments: [
         proposedPayment({
-          credit_notes: [{ id: 5, kind: 'credit_note', number: 'CN-1', document_date: '2026-10-12', due_date: null, exchange_rate: '0.8650', amount_minor: 500000, carrying_minor: 432500 }],
+          credit_notes: [{ id: 5, kind: 'credit_note', number: 'CN-1', document_date: '2026-10-12', due_date: null, exchange_rate: '0.8650', carrying_rate: '0.8650', amount_minor: 500000, carrying_minor: 432500 }],
         }),
       ],
     })
@@ -191,7 +191,6 @@ describe('payment batch selection and FX preview', () => {
     expect(ok.input).toEqual({
       company_id: 1,
       payment_date: '2026-11-04',
-      bank_account_code: '1010',
       payments: [{ counterparty_code: 'SUP-DE-RHEIN', payment_number: 'PAY-UK-3001', invoice_ids: [301], credit_note_ids: [] }],
     })
   })

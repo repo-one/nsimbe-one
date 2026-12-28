@@ -1,4 +1,4 @@
-# API specification (Day 1, Day 2, Day 3 and Day 4)
+# API specification (Day 1, Day 2, Day 3, Day 4 and Day 5)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
@@ -18,12 +18,12 @@ isolation). Everything here was checked against the routers in `backend/app/api/
 described in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) and
 [`docs/database/data-dictionary.md`](docs/database/data-dictionary.md).
 
-There are 134 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10) and the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75 and the 34 were counted from the committed `docs/api/openapi.json`, which has 134 operations. Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
+There are 162 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) and the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34 and the 28 were counted from the committed `docs/api/openapi.json`, which has 162 operations. Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
 only writes are the ones login and logout make to `user_sessions`, `users.last_login_at` and
 `audit_logs`. Day 2 adds the journal workflow: seven endpoints that create, change and post journals
 and write audit rows (sections 8 and 9). Day 2 documents all nine PART 13 headings for every
 endpoint (method, purpose, request schema, response schema, validation, permissions, error handling,
-database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, and Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13. Endpoints for the remaining PART 13 resources (FX transactions and revaluations, project budgets, costs and forecasts, employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
+database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, and Day 5 for its 28 endpoints and the 50 changed ones in section 16. Endpoints for the remaining PART 13 resources (project budgets, costs and forecasts, employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
 
 ## 1. Authentication
 
@@ -449,12 +449,42 @@ for a company they cannot access. A user with the permission and no access gets 
 | POST /balance-sheet-reconciliations | `gl.account_recs.prepare` in `company_id`. The caller becomes the preparer. | Inserts one `balance_sheet_reconciliations` row (`prepared`, `difference_minor` = GL less supporting; the CHECK and the partial unique index back the engine); one `audit_logs` row | `balance_sheet_reconciliation.prepared`, `detail_json` `{account_code, period, source, gl_balance_minor, supporting_balance_minor, difference_minor, currency_code}` |
 | POST /balance-sheet-reconciliations/{record_id}/review | `gl.account_recs.review` in the record's company. | Sets `status` reviewed, `reviewed_by_user_id`, `reviewed_at` (CHECKs `reviewer_not_preparer`, `reviewed_has_reviewer_and_agrees`) | `balance_sheet_reconciliation.approved`, `detail_json` `{account_code, period, difference_minor}` |
 | POST /balance-sheet-reconciliations/{record_id}/reject | `gl.account_recs.review` in the record's company. | Sets `status` rejected, `rejected_by_user_id`, `rejected_at`, `rejection_reason`; frees the partial unique index | `balance_sheet_reconciliation.rejected`, `detail_json` `{reason}` |
+| POST /exchange-rates | `fx.rates.manage` in any company (`FC` and `TREASURY_ANALYST`); rates are group-wide, so the permission is not judged per company. | One transaction. Inserts one `exchange_rates` row (`source` `manual`, `created_by_user_id` the caller). The unique pair-and-date constraint backs the 409; the insert-only triggers forbid any later change. | `exchange_rate.created`, `detail_json` `{from_currency, to_currency, rate_date, rate, rate_type, source}`; `company_id` is null (group-wide). |
+| GET /fx-revaluations | `fx.read` in `company_id`. | Read-only: `fx_revaluations`, `financial_periods`, `journal_headers`, `companies`, `users`. | None. |
+| POST /fx-revaluations/preview | `fx.revaluations.prepare` in `company_id`. | Read-only: `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `bank_accounts`, `customers`, `suppliers`, `contractors`, the AP and AR document tables (to link an item to an open document), `exchange_rates`, `financial_periods`. Nothing is written, no number is consumed. | None. |
+| POST /fx-revaluations | `fx.revaluations.prepare` in `company_id`. The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts a `journal_headers` row (`fx_revaluation`, `pending_approval`, `source_reference` the revaluation number, numbered from the `FX` series in `journal_sequences`) and its `journal_lines` (no `ledger_entries`), one `fx_revaluations` row (`proposed`, totals, `net_unrealised_minor` = gain less loss) and one `fx_revaluation_lines` row per item (zero-adjustment items included, without journal line numbers). The CHECKs, the partial unique index and the triggers of `DATABASE_DESIGN.md` 11.6 back the engine rules. | `journal.created` (the journal) and `fx_revaluation.prepared`, `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, period, items, items_revalued, journal_number}`. |
+| GET /fx-revaluations/{revaluation_id} | `fx.read` in the revaluation's company. | Read-only: `fx_revaluations`, `fx_revaluation_lines`, `journal_headers`, `journal_lines`, `chart_of_accounts`, the party and document tables, `users`. | None. |
+| POST /fx-revaluations/{revaluation_id}/approve | `fx.revaluations.approve` in the revaluation's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_fx_revaluations_approver_not_preparer`, engine, API and `allowed_actions`). | One transaction. The journal goes `pending_approval` to `approved` to `posted` (approver, poster and times), inserts one `ledger_entries` row per journal line, and the revaluation becomes `posted` with `approved_by_user_id` and `approved_at`. A trigger refuses `posted` unless the journal is posted; a posted revaluation and its journal are frozen. | `journal.approved` and `journal.posted` (the journal), `fx_revaluation.approved` and `fx_revaluation.posted`, each with `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, journal_number}`. |
+| POST /fx-revaluations/{revaluation_id}/reject | `fx.revaluations.approve` in the revaluation's company; never the preparer. | Sets the journal `rejected` (`rejected_by_user_id`, `rejected_at`, reasons) and the revaluation `rejected` with `rejected_by_user_id`, `rejected_at`, `rejection_reason`. The revaluation lines stay. The CHECK `rejected_has_who_and_why` and the frozen-when-final trigger apply. | `journal.rejected` and `fx_revaluation.rejected`, `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, reason}`. |
+| GET /fx-exposure | `fx.read` in `company_id`. | Read-only: `ledger_entries`, `bank_accounts`, `chart_of_accounts`, `contracts`, `contract_milestones`, `customer_invoices`, `exchange_rates`, the party and document tables. | None. |
+| GET /fx-realised | `fx.read` in `company_id`. | Read-only: `ledger_entries`, `journal_headers`, `journal_lines`, `supplier_payments`, `payment_batch_lines`, `customer_receipts`, `receipt_allocations`, `fx_transactions`, the invoice tables. | None. |
+| GET /contracts | `contracts.read` in `company_id`. | Read-only: `contracts`, `contract_milestones`, `customers`, `projects`. | None. |
+| POST /contracts | `contracts.manage` in `company_id` (`FC`, `FM`, `PROJECT_ACCOUNTANT`). | One transaction. Inserts one `contracts` row (`status` `active`, `signing_rate` the looked-up rate) and its `contract_milestones` rows. The CHECKs (number format, value and amounts above zero, share format) and the party-company trigger back the engine checks. | `contract.created`, `detail_json` `{contract_number, customer, project, currency_code, contract_value_minor, signing_rate, milestones}`. |
+| GET /contracts/{contract_id} | `contracts.read` in the contract's company. | Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `customers`, `projects`, `users`. | None. |
+| POST /contracts/{contract_id}/milestones/{milestone_id}/link-invoice | `contracts.manage` in the contract's company. | Sets `customer_invoice_id`, `linked_by_user_id` and `linked_at` on the `contract_milestones` row. The triggers `link_update` and `link_set_once` and the UNIQUE constraint on `customer_invoice_id` back the engine. | `contract.milestone_linked`, `detail_json` `{contract_number, milestone, invoice_number, amount_minor}`. |
+| GET /contracts/{contract_id}/fx-summary | `contracts.read` in the contract's company. | Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `receipt_allocations`, `customer_receipts`, `ledger_entries`, `fx_revaluation_lines`, `exchange_rates`. | None. |
+| GET /fx-transactions | `fx.read` in `company_id`. | Read-only: `fx_transactions`, `bank_accounts`, `journal_headers`, `users`. | None. |
+| POST /fx-transactions | `treasury.transactions.prepare` in `company_id` (`FM`, `TREASURY_ANALYST`). The caller becomes the preparer. | One transaction. Inserts one `fx_transactions` row (`pending_approval`, both rates, `realised_fx_minor`, `journal_id` null). No journal and no ledger entry exist yet. The CHECKs (accounts differ, amounts above zero, transfer equal and no FX) and the bank-account trigger back the engine. | `fx_transaction.prepared`, `detail_json` `{transaction_number, sell, buy, realised_fx_minor}`. |
+| GET /fx-transactions/{transaction_id} | `fx.read` in the transaction's company. | Read-only: `fx_transactions`, `bank_accounts`, `chart_of_accounts`, `journal_headers`, `journal_lines`, `users`. | None. |
+| POST /fx-transactions/{transaction_id}/approve | `treasury.transactions.approve` in the transaction's company (`GROUP_FD`, `FD`, `FC`), and not the preparer (CHECK `ck_fx_transactions_approver_not_preparer`). | One transaction. Inserts a posted `journal_headers` row, its `journal_lines` and `ledger_entries`; sets `status` `posted`, `approved_by_user_id`, `approved_at` and `journal_id` on the `fx_transactions` row together (CHECK `posted_has_approver_and_journal`, trigger `posted_needs_posted_journal`). A posted transaction is frozen. | `journal.created`, `journal.approved`, `journal.posted` (the journal), `fx_transaction.approved` and `fx_transaction.posted`, each with `detail_json` `{transaction_number, journal_number}` (`posted` adds `realised_fx_minor`). |
+| POST /fx-transactions/{transaction_id}/reject | `treasury.transactions.approve` in the transaction's company; never the preparer. | Sets `status` `rejected`, `rejected_by_user_id`, `rejected_at` and `rejection_reason` on the `fx_transactions` row (CHECK `rejected_has_who_and_why`); the row is then frozen. | `fx_transaction.rejected`, `detail_json` `{transaction_number, reason}`. |
+| GET /intercompany-transactions | `fx.read` in `company_id`. | Read-only: `intercompany_transactions`, `companies`, `bank_accounts`, `ledger_entries` (for the agreement), `users`. | None. |
+| POST /intercompany-transactions | `treasury.intercompany.prepare` in the lender's company (`FC`, `TREASURY_ANALYST`); the borrower's company need not be the caller's. | One transaction. Inserts one `intercompany_transactions` row (`pending_approval`, both journal ids null). No journal and no ledger entry yet. The CHECK (companies differ) and the bank-account trigger back the engine. | `intercompany_transaction.prepared`, `detail_json` `{ic_number, from_company, to_company, currency_code, amount_minor}`: one row for each of the two companies. |
+| GET /intercompany-transactions/counterparty-accounts | `treasury.intercompany.prepare` in any company; the borrower company need not be accessible to the caller. | Read-only: `bank_accounts`, `companies`. | None. |
+| GET /intercompany-transactions/{record_id} | `fx.read` in either of the two companies the caller can access. | Read-only: `intercompany_transactions`, `companies`, `bank_accounts`, `journal_headers`, `journal_lines`, `ledger_entries`, `users`. | None. |
+| POST /intercompany-transactions/{record_id}/approve | `treasury.intercompany.approve` in both companies (`GROUP_FD`, `FD`), and not the preparer (CHECK `ck_intercompany_transactions_approver_not_preparer`). | One transaction. Inserts two posted `journal_headers` rows (one per company), their `journal_lines` and `ledger_entries`; sets `status` `posted`, `approved_by_user_id`, `approved_at`, `from_journal_id` and `to_journal_id` together (CHECK `posted_has_approver_and_journals`, trigger `posted_needs_posted_journals`). | `journal.created`, `journal.approved`, `journal.posted` for each journal, and `intercompany_transaction.approved` and `intercompany_transaction.posted` for each of the two companies, `detail_json` `{ic_number, from_journal_number, to_journal_number}`. |
+| POST /intercompany-transactions/{record_id}/reject | `treasury.intercompany.approve` in both companies; never the preparer. | Sets `status` `rejected`, `rejected_by_user_id`, `rejected_at`, `rejection_reason` on the `intercompany_transactions` row; the row is then frozen. | `intercompany_transaction.rejected`, `detail_json` `{ic_number, reason}`: one row for each of the two companies. |
+| GET /treasury/cash-position | `fx.read` in `company_id`, or, for the group view, in each company listed. | Read-only: `bank_accounts`, `ledger_entries`, `chart_of_accounts`, `bank_statements`, `reconciliation_sessions`, `exchange_rates`, `companies`. | None. |
+| GET /treasury/liquidity-forecast | `fx.read` in `company_id`. | Read-only: `bank_accounts`, `ledger_entries`, `customer_invoices`, `receipt_allocations`, `supplier_invoices`, `supplier_credit_notes`, `payment_batch_lines`, `exchange_rates`. | None. |
+| GET /settlement-bank-accounts | `ap.payments.prepare` in `company_id` for `kind=ap_payment`; `ar.receipts.record` in `company_id` for `kind=ar_receipt`. | Read-only: `bank_accounts`, `chart_of_accounts`, `companies`. | None. |
 
 Day 4 adds the 34 rows above (details in section 13) and changes the journal, ledger and approvals endpoints listed in 13.9: `POST /journals` and the workflow steps take the opening-balance permissions for `source: opening_balance`, journal lines and ledger entries carry `bank_ref`, and `GET /approvals` lists five more item types.
 
+Day 5 adds the 28 rows above that follow the Day 4 rows (details in section 16, where the table's long cells are the nine PART 13 headings) and changes 50 existing operations listed in 16.11: payment batches, supplier and customer invoices and receipts carry the bank account and the carrying amount, the journal endpoints refuse the three new sources (409 `subledger_journal`), `GET /approvals` lists three more item types, `GET /currencies` gains `functional_for`, and `GET /exchange-rates` gains filters.
+
 ## 7. Known limitations and open issues
 
-Day 3 limits are listed in section 12 and Day 4 limits in section 15; the items below are from Days 1 and 2 and still stand unless section 12 or 15 says otherwise.
+Day 3 limits are listed in section 12, Day 4 limits in section 15 and Day 5 limits in section 18; the items below are from Days 1 and 2 and still stand unless section 12, 15 or 18 says otherwise.
 
 - `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults: served at the application root (not
   under `/api/v1`) and unauthenticated. Acceptable for local development on synthetic data; they should
@@ -1509,7 +1539,7 @@ Generated from the live OpenAPI components. Requests refuse unknown fields (422)
 #### GET /api/v1/exchange-rates
 
 - **Method:** GET. Success status: 200.
-- **Purpose:** List the synthetic exchange rates (functional currency per 1 unit of transaction currency, 4 dp text), newest rate date first.
+- **Purpose:** List the synthetic exchange rates (functional currency per 1 unit of transaction currency, 4 dp text), newest rate date first. (Day 5 adds the `rate_type` and `source` filters and the `rate_type`, `source` and `created_by` fields, moves the route to the FX router and adds `POST /exchange-rates`: 16.4 and 16.11.)
 - **Request schema:** Query: `from`: string (pattern `^[A-Z]{3}$`) or null; `to`: string (pattern `^[A-Z]{3}$`) or null; `date_from`: date or null; `date_to`: date or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
 - **Response schema:** 200 `ExchangeRatePage` (`{items, total}`: the page of rows and the count before paging).
 - **Validation:** `from` and `to` are three upper-case letters; `date_from` and `date_to` are dates from 2000-01-01 to 2100-12-31; `date_from` after `date_to` is 422 `invalid_date_range`. Day 3 holds the eight EURGBP rows of the bar, all with `is_synthetic` true and source `synthetic_bar`.
@@ -2148,7 +2178,7 @@ Generated from the live OpenAPI components. Requests refuse unknown fields (422)
 - **Purpose:** Create a draft batch of payments, one per counterparty. Each payment settles all its documents in full at the settlement rate of the payment date; the rate, functional amount, carrying amount and realised FX are fixed now and stored.
 - **Request schema:** Body: `PaymentBatchCreate` (section 10.3).
 - **Response schema:** 201 `PaymentBatch`; every document carries `allowed_actions` computed for the caller and `journal` as `{id, journal_number}` or null.
-- **Validation:** `bank_account_code` must be `1010` (422 `invalid_bank_account`); at least one payment (422 `invalid_payment`); one payment per counterparty (422 `duplicate_counterparty`) and a document in one payment only (422 `duplicate_document`); each document must belong to the counterparty (422 `document_party_mismatch`), be `approved` (409 `invalid_status`), dated on or before the payment date (422 `payment_before_document`), and not already in a live batch (409 `already_in_batch`); a credit note must be paid with its invoice (422 `credit_note_needs_invoice`); all documents of a payment in one currency (422 `mixed_currency`); the net must be above zero (422 `nothing_open`); the rate for the payment date must exist (422 `rate_not_found`); optional `number` `PB-{CC}-{YYYY}-{NNNN}` and `payment_number` `PAY-{CC}-{NNNN}` must match the format and be unused (422 `invalid_number`, 409 `number_in_use`).
+- **Validation:** (Superseded by Day 5, 16.11: the bank account is chosen by `bank_account_id`, or the default operating account; 422 `unknown_bank_account`, `bank_currency_mismatch`; the Day 3 text follows.) `bank_account_code` must be `1010` (422 `invalid_bank_account`); at least one payment (422 `invalid_payment`); one payment per counterparty (422 `duplicate_counterparty`) and a document in one payment only (422 `duplicate_document`); each document must belong to the counterparty (422 `document_party_mismatch`), be `approved` (409 `invalid_status`), dated on or before the payment date (422 `payment_before_document`), and not already in a live batch (409 `already_in_batch`); a credit note must be paid with its invoice (422 `credit_note_needs_invoice`); all documents of a payment in one currency (422 `mixed_currency`); the net must be above zero (422 `nothing_open`); the rate for the payment date must exist (422 `rate_not_found`); optional `number` `PB-{CC}-{YYYY}-{NNNN}` and `payment_number` `PAY-{CC}-{NNNN}` must match the format and be unused (422 `invalid_number`, 409 `number_in_use`).
 - **Permissions:** `ap.payments.prepare` in `company_id`. The caller becomes the batch creator.
 - **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `already_in_batch`, `number_in_use`; 422 as listed.
 - **Database effects:** Inserts one `payment_batches` row (`status` draft, `created_by_user_id`, `payment_count`, `total_functional_minor`), one `supplier_payments` row per counterparty and one `payment_batch_lines` row per document (with `carrying_minor`), and one `audit_logs` row. The triggers `trg_payment_batch_lines_*` refuse a document that is unapproved, of another counterparty or currency, or already in another live batch.
@@ -2391,7 +2421,7 @@ Generated from the live OpenAPI components. Requests refuse unknown fields (422)
 #### POST /api/v1/customer-receipts/{receipt_id}/approve
 
 - **Method:** POST. Success status: 200.
-- **Purpose:** Approve a receipt and post Dr 1010 for the functional amount received, Cr 1100 per allocated invoice (at the invoice's rate and carrying amount, with a `Carrying amount adjustment` line if needed) and 7100 (Cr gain, Dr loss) when the realised FX is not zero. Bar C: GBP 475,000.00 received against INV-UK-1195.
+- **Purpose:** (Day 5, 16.11: the debit goes to the GL account of the receipt's chosen bank account, in that account's currency.) Approve a receipt and post Dr 1010 for the functional amount received, Cr 1100 per allocated invoice (at the invoice's rate and carrying amount, with a `Carrying amount adjustment` line if needed) and 7100 (Cr gain, Dr loss) when the realised FX is not zero. Bar C: GBP 475,000.00 received against INV-UK-1195.
 - **Request schema:** Path: `receipt_id` (integer, 1 to 2147483647).
 - **Response schema:** 200 `CustomerReceipt`; every document carries `allowed_actions` computed for the caller and `journal` as `{id, journal_number}` or null.
 - **Validation:** Status `pending_approval`; approver is not the recorder (403 `segregation_of_duties`); open period (409 `period_not_open`); the invoices' outstanding amounts must not have changed since submission (409 `allocation_stale`); ledger validation (422 `journal_invalid`).
@@ -2479,7 +2509,7 @@ Where the code differs from `docs/architecture/day-03-plan.md`, the code is desc
 - **The approval queue has no permission code**: it needs company access and returns only what the caller may decide.
 - **`GET /exchange-rates` is group-wide** (permission held anywhere, no company parameter) and paged.
 - **Payment journals** are prepared by the batch creator, approved by the batch approver and posted by the releaser (the plan said `posted_by` = the releaser; the preparer and approver were not specified).
-- **Not built, by design:** requisitions, supplier and customer contacts, customer credit notes, contractor contracts, multi-level approvals, tolerances on the three-way match (zero tolerance), bank accounts other than 1010 (Day 4 builds bank accounts and reconciliation, section 13, but AP and AR still post to 1010), partial settlement of foreign-currency documents, cash on account, FX revaluation (Day 5) and rate maintenance (Day 5). Exchange rates are synthetic.
+- **Not built, by design:** requisitions, supplier and customer contacts, customer credit notes, contractor contracts, multi-level approvals, tolerances on the three-way match (zero tolerance), bank accounts other than 1010 (built on Day 5, 16.11), partial settlement of foreign-currency documents (receipts: built on Day 5; AP pays in full only), cash on account, FX revaluation (built on Day 5, 16.5) and rate maintenance (built on Day 5, 16.4). Exchange rates are synthetic.
 - **No CSRF token** on the Day 3 writes either; the Day 1 and Day 2 position in section 7 stands.
 - **Lists are paged** (`limit`/`offset`, `total`), unlike the Day 2 journals list, which is not.
 
@@ -3207,7 +3237,7 @@ A reconciliation is the matching of one imported statement with the ledger entri
 - **Purpose:** Propose an adjustment journal from the open exceptions: `bank_charges` takes all open `bank_fee` rows (per row Dr 6500 / Cr the bank GL account for money out, reversed for money in) and `suspense` takes all open `unmatched_bank` rows (per row Dr the bank GL account / Cr 2900 for money in, reversed for money out). In each row the debit line comes first; every line carries the row's bank transaction ID as `bank_ref`; GL date is the statement period end; the journal is in the account's currency at rate 1.0000. Nothing is posted: the adjustment waits for a second user.
 - **Request schema:** Body: `AdjustmentInput` (section 13.3). Path: `reconciliation_id` (integer, 1 to 2147483647).
 - **Response schema:** 201 `Reconciliation`.
-- **Validation:** Body `AdjustmentInput` `{kind}`. Session `in_progress` (409 `invalid_status`); the bank account must be in the company's functional currency (422 `foreign_currency_adjustment_not_supported`); one pending adjustment per kind (409 `adjustment_pending`, `detail.adjustment_id`); at least one open exception of the kind (422 `nothing_to_adjust`); the period of the period end must exist and be open (422 `period_not_found`, 409 `period_not_open`). The journal description is `Bank charges`, `Unidentified receipt to suspense`, `Unidentified payment to suspense` or `Unidentified items to suspense`.
+- **Validation:** Body `AdjustmentInput` `{kind}`. Session `in_progress` (409 `invalid_status`); (Day 5, 16.11: a foreign-currency account is no longer refused; both lines post in the account's currency at the rate of the period end) ~~the bank account must be in the company's functional currency (422 `foreign_currency_adjustment_not_supported`)~~; one pending adjustment per kind (409 `adjustment_pending`, `detail.adjustment_id`); at least one open exception of the kind (422 `nothing_to_adjust`); the period of the period end must exist and be open (422 `period_not_found`, 409 `period_not_open`). The journal description is `Bank charges`, `Unidentified receipt to suspense`, `Unidentified payment to suspense` or `Unidentified items to suspense`.
 - **Permissions:** `bank.reconciliations.prepare` in the session's company. The caller becomes the preparer.
 - **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`, `adjustment_pending`, `period_not_open`; 422 `foreign_currency_adjustment_not_supported`, `nothing_to_adjust`, `period_not_found`, `invalid_kind`.
 - **Database effects:** Inserts one `reconciliation_adjustments` row (`pending_approval`, `total_minor` the sum of the absolute amounts) and sets `adjustment_id` on the exceptions it covers. No journal yet. The pending lines are not stored; they are shown in `adjustments[].lines`.
@@ -3494,12 +3524,1120 @@ Where the code differs from `docs/architecture/day-04-plan.md`, the code is desc
 - **Reconciliation blocking reasons** are `unreconciled_difference`, `open_reference_mismatch`, `open_bank_fee`, `open_unmatched_bank`, `open_currency_mismatch` and `adjustment_pending`. The plan's wording named the exception types and the pending adjustment; the codes are the engine's.
 - **Rejecting a sign-off** returns the reconciliation to `in_progress` and clears the submitter, so it must be submitted again by someone who may; the rejection is shown as `signoff_rejection` until the next submission.
 - **A match can be undone before sign-off by the preparer role**, including an auto (R1) match and an R2-confirmed one; an adjustment match cannot be undone. The plan (acceptance criterion AC4, as updated) says the same: auto matches can be undone with a reason, adjustment matches never.
-- **Foreign-currency bank accounts** can be imported and matched, but an adjustment is refused (422 `foreign_currency_adjustment_not_supported`) and a ledger line in another currency raises `currency_mismatch`, which blocks sign-off. Revaluation and FX are Day 5.
+- **Foreign-currency bank accounts** can be imported and matched, but an adjustment is refused (422 `foreign_currency_adjustment_not_supported`) and a ledger line in another currency raises `currency_mismatch`, which blocks sign-off. Revaluation and FX are Day 5. (Day 5 removes the adjustment refusal and exempts revaluation lines from `currency_mismatch`: 16.11.)
 - **Balance sheet reconciliation source names.** The API shows `bank_reconciliation`, `sub_ledger`, `suspense_register` and `manual`; the table stores `subledger` and `suspense` for the middle two.
 - **Suspense clearance counterparties** are `customer` or `supplier` (the request schema), although the ledger also accepts `contractor`; a control account needs a counterparty code.
 - **The opening-balance journal has no screen**: it is created through `POST /journals` with `source: opening_balance` and shown by the journal screens.
 - **Opening open items** (the debtors and creditors in the opening balance) are not loaded into the AR and AP sub-ledgers; scenario D's L1, L2, L3, L8 and L9 are manual journals that clear them, so the sub-ledger support of 1100 and 2100 in a balance sheet reconciliation differs from the GL until Day 9.
 - **Engine-internal codes.** `invalid_kind`, `rules_exist`, `rules_missing` and `journal_series_missing` exist in the banking engine but no Day 4 route can return them (the schema refuses a bad `kind`, the rules row is created with the account, and the numbering series is seeded); `adjustment_stale` with status 500 is an internal consistency guard, not an expected response.
-- **Not built:** bank feeds and file formats other than CSV, editing the matching rules, re-opening a closed reconciliation, correcting an imported statement, other bank accounts in AP and AR (they post to 1010), foreign-currency adjustments, bank charges in another currency, a separate exceptions endpoint (exceptions are part of the reconciliation), delete endpoints (nothing is deleted; matches are reversed, adjustments rejected).
+- **Not built:** bank feeds and file formats other than CSV, editing the matching rules, re-opening a closed reconciliation, correcting an imported statement, other bank accounts in AP and AR (they post to 1010; built on Day 5, 16.11), foreign-currency adjustments (built on Day 5, 16.11), bank charges in another currency, a separate exceptions endpoint (exceptions are part of the reconciliation), delete endpoints (nothing is deleted; matches are reversed, adjustments rejected).
 - **No CSRF token** on the Day 4 writes either; the Day 1 to Day 3 position in section 7 stands.
 
+## 16. Day 5 endpoints: FX, treasury, contracts and intercompany
+
+28 new endpoints under `/api/v1`, all requiring the session cookie: 1 for exchange rates (`POST`; the list already existed, is changed and is documented again in 16.4, so 29 operations are described in 16.4 to 16.10), 6 for FX revaluation, 2 for exposure and the realised-FX register, 5 for contracts, 5 for FX transactions, 6 for intercompany records, 2 for the cash position and liquidity forecast and 1 for settlement bank accounts (16 that only read, the revaluation preview included, and 12 that write). Day 5 also changes 50 existing operations (16.11): the currency list, the exchange-rate list, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue and the bank adjustments and reconciliations of foreign-currency accounts. The accounting rules live in `backend/app/engines/fx/` (rates, realised FX, positions, revaluation), `backend/app/engines/treasury/` (contracts, exposure, FX transactions, intercompany, cash position, liquidity) and `backend/app/engines/{ap,ar,banking,settlement.py,carrying.py}` (bank account choice, carrying amount); postings go through the ledger engine (`engines/ledger/subledger.py`: `propose_subledger_journal`, `approve_and_post_subledger_journal`, `reject_subledger_journal`, `post_subledger_journal`). The API layer (`backend/app/api/{fx,treasury}.py` and `backend/app/services/{fx,revaluations,contracts,fx_transactions,intercompany,cash,treasury_common}.py`) checks permissions per company, shapes the responses and owns the transaction. The OpenAPI file has the same paths and schemas; this section adds the behaviour it cannot carry. Tables and columns are in `DATABASE_DESIGN.md` section 11 and `docs/database/data-dictionary.md`.
+
+**Every exchange rate is synthetic** (the eight bar EURGBP rates, the 496 generated demo rates and the rates users type in); there is no live market data, no rate feed and no hedge accounting. Nothing in this section is simulated: every figure is computed by the engines from the posted ledger, the sub-ledgers and the stored rates, and every state change is a database write inside one transaction. What is not built is listed in section 18.
+
+### 16.1 Conventions shared by every Day 5 endpoint
+
+**Order of checks.** The first failing check decides the response:
+
+1. No valid session: 401 `not_authenticated`, before request validation.
+2. Request validation by the schema (types, bounds, patterns, unknown fields refused on the request bodies): 422 with FastAPI's list body (section 2).
+3. Company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`.
+4. Segregation of duties where the service checks it first: the preparer of a revaluation, FX transaction or intercompany record cannot approve or reject it (403 `segregation_of_duties`, before the permission check).
+5. The engine: status (409 `invalid_status`), then the rules (the 409 and 422 codes under each endpoint).
+
+**Per-company permissions.** As Days 2 to 4: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment. The ten Day 5 permissions are in 16.2. Two exceptions are judged on the union of the caller's companies, not per company: rates are group-wide (`fx.rates.read`, `fx.rates.manage`) and `GET /intercompany-transactions/counterparty-accounts` needs `treasury.intercompany.prepare` in any company. An intercompany approval needs `treasury.intercompany.approve` in **both** companies of the record.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any error rolls back everything, so a refused action leaves the data as it was. Posting a journal happens inside the same transaction as the change to the revaluation, FX transaction or intercompany record: a record is never `posted` without its journal(s), and a journal never posts without its record; an intercompany approval posts two journals or none. A database IntegrityError that slips past the engine returns 409 `conflict` ("The change conflicts with existing data; reload and try again.").
+
+**Statuses.**
+
+| Record | Statuses | Moves |
+|---|---|---|
+| FX revaluation | `proposed` (shown "Proposed"), `posted`, `rejected` | prepare creates `proposed`; approve posts; reject ends it (a new revaluation may then be prepared for the period). `posted` and `rejected` are final. |
+| FX transaction | `pending_approval`, `posted`, `rejected` | prepare creates `pending_approval` with no journal; approve posts its journal; reject ends it. |
+| Intercompany record | `pending_approval`, `posted`, `rejected` | as FX transactions, with two journals. |
+| Contract | `active` (the only status written on Day 5; the table also allows `completed`, `cancelled`) | no endpoint changes it. |
+| Contract milestone | unlinked, linked | `link-invoice` links once; a link is never changed. |
+
+**Segregation of duties** (engine, API and database): the approver of a revaluation, FX transaction or intercompany record is never its preparer, and neither is the user who rejects it (CHECKs `approver_not_preparer` and `rejector_not_preparer`, listed in `DATABASE_DESIGN.md` 11.9). The approval queue and `allowed_actions` hide what the caller may not do; the endpoints re-check everything.
+
+**`allowed_actions`.** Revaluations, FX transactions, intercompany records and contracts carry `allowed_actions`, computed on the server for the caller from status, per-company permission and segregation of duties (`approve`, `reject`; `link_invoice` on a contract). The UI shows only these.
+
+**Money, signs and rates.** Amounts are integer `*_minor`, never floats. Signed figures: balances, carrying amounts, adjustments and exposures are signed with debit positive (an asset positive, a liability negative); `net_unrealised_minor`, `unrealised_fx_minor` and `realised_fx_minor` are signed with a gain positive and a loss negative, and every response that shows one also shows the direction in words, never colour alone. Rates are 4 dp text, functional currency per 1 unit of the transaction currency, looked up by pair and exact date (no inverse, cross-rate or nearest-date derivation: a missing rate is 422 `rate_not_found` naming the pair and the date). `HALF_UP` is applied to the absolute value and the sign re-applied (`CONVENTIONS.md` section 3); scenario E's exact half, 3,500,644.5 minor units, becomes 3,500,645.
+
+**Lists.** Every Day 5 company list (revaluations, contracts, FX transactions, intercompany records) takes `company_id` (required) and `limit` (1 to 200, default 50) and `offset`; the response is `{items, total}`. The cash position, liquidity forecast, exposure and realised register are reports, not lists.
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: `detail.revaluation_number` on `revaluation_exists`, `later_revaluation_exists`, `earlier_revaluation_pending` and `revaluation_stale`; `detail.period` on `period_not_open`; `detail.balance_minor`, `required_minor`, `currency_code` on `insufficient_funds`; `detail.from_currency`, `to_currency`, `rate_date`, `existing_rate_id` on `rate_exists`; `detail.total`, `total_minor`, `contract_value_minor` on the milestone sums; `detail.invoice_gross_minor`, `milestone_amount_minor` on `amount_mismatch`; `detail.source`, `source_reference` on `subledger_journal`.
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company |
+| 404 | `not_found` | the record or company does not exist or is not accessible |
+| 409 | `invalid_status` | the action needs another status |
+| 403 | `segregation_of_duties` | the preparer tries to approve or reject |
+| 409 | `period_not_open` | the date is in a closed or future period (also 422 `period_not_found`) |
+| 422 | `rate_not_found` | no exact-date rate for the pair |
+| 422 | `journal_invalid` | the ledger engine refused the journal; nothing was saved |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | list body | request-schema violation |
+
+Engine codes that the request schema already makes unreachable (for example `invalid_date`, `invalid_amount`, `milestones_required`) are listed on the write endpoints for completeness, as on Day 4; they are not expected responses.
+
+### 16.2 Day 5 permission catalogue
+
+Ten permissions added by `backend/app/demo_data/day5_access.py`, judged per company (except as stated in 16.1). `SYS_ADMIN` and `EMPLOYEE` hold none; `AUDITOR` holds `fx.read` and `contracts.read` only. `fx.rates.read` (Day 3) keeps reading rates.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `fx.read` | View positions and exposure, revaluations, the realised-FX register, FX transactions, intercompany records, the cash position and the liquidity forecast. | `GROUP_FD`, `FD`, `FC`, `FM`, `TREASURY_ANALYST`, `AUDITOR` |
+| `fx.rates.manage` | Add exchange rates (insert-only). | `FC`, `TREASURY_ANALYST` |
+| `fx.revaluations.prepare` | Preview and prepare a revaluation. | `FC`, `FM`, `TREASURY_ANALYST` |
+| `fx.revaluations.approve` | Approve (and so post) or reject a revaluation prepared by someone else. | `GROUP_FD`, `FD`, `FC` |
+| `treasury.transactions.prepare` | Prepare FX transactions. | `FM`, `TREASURY_ANALYST` |
+| `treasury.transactions.approve` | Approve (and so post) or reject an FX transaction prepared by someone else. | `GROUP_FD`, `FD`, `FC` |
+| `treasury.intercompany.prepare` | Prepare intercompany funding transfers. | `FC`, `TREASURY_ANALYST` |
+| `treasury.intercompany.approve` | Approve or reject an intercompany record prepared by someone else; needed in both companies. | `GROUP_FD`, `FD` |
+| `contracts.read` | View contracts and their FX summary. | `GROUP_FD`, `FD`, `FC`, `FM`, `TREASURY_ANALYST`, `AUDITOR`, `PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`, `AR_OFFICER` |
+| `contracts.manage` | Register contracts and link invoices to milestones. | `FC`, `FM`, `PROJECT_ACCOUNTANT` |
+
+In the demonstration data (MCUK) the bar journeys use: `hannah.doyle` (Project Accountant) to register the €2m contract and link the milestone invoice; `emma.whitfield` to prepare and `james.holloway` to approve the milestone invoice; `emma.whitfield` to record the receipt into `BA-UK-EUR-01` and `richard.ashworth` (Financial Controller) to approve it; `harriet.lowe` (Group Treasury Analyst) to prepare the revaluation of scenario E, which `richard.ashworth` can approve (the bar leaves it Proposed in the shared database). The non-bar FX close in the browser uses MPME: `mariam.alhashimi` (Treasury Analyst) prepares and `omar.haddad` (Finance Director) approves and posts. These actors come from `docs/architecture/day-05-plan.md`; the permission checks above, not the names, are what the API enforces.
+
+### 16.3 Day 5 schemas
+
+Generated from the live OpenAPI components. The Day 5 request schemas refuse unknown fields (422). Bounds are those of the schema; the engine may be stricter (stated per endpoint). `RejectInput` is `app__schemas__fx__RejectInput` in the OpenAPI file (the name collides with the Day 2 journal `RejectInput`, which has the same field).
+
+
+**Request schemas**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `ExchangeRateInput` | `from_currency` | string (pattern `^[A-Z]{3}$`) | yes |
+| `ExchangeRateInput` | `rate` | string (pattern `^[0-9]{1,8}(\.[0-9]{1,4})?$`; max length 14) | yes |
+| `ExchangeRateInput` | `rate_date` | date | yes |
+| `ExchangeRateInput` | `rate_type` | string (one of `daily`, `closing`) | yes |
+| `ExchangeRateInput` | `to_currency` | string (pattern `^[A-Z]{3}$`) | yes |
+| `RevaluationInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `RevaluationInput` | `period_id` | integer (min 1; max 2147483647) | yes |
+| `RejectInput` | `reason` | string (min length 3; max length 500) | yes |
+| `ContractInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `ContractInput` | `contract_number` | string (min length 1; max length 20) | yes |
+| `ContractInput` | `contract_value_minor` | integer (min 1; max 10000000000000) | yes |
+| `ContractInput` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `ContractInput` | `customer_id` | integer (min 1; max 2147483647) | yes |
+| `ContractInput` | `milestones` | array of MilestoneInput, 1 to 50 items | yes |
+| `ContractInput` | `project_id` | integer (min 1; max 2147483647) or null | no |
+| `ContractInput` | `signed_on` | date | yes |
+| `ContractInput` | `title` | string (min length 1; max length 200) | yes |
+| `MilestoneInput` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `MilestoneInput` | `code` | string (min length 1; max length 20) | yes |
+| `MilestoneInput` | `description` | string (min length 1; max length 200) | yes |
+| `MilestoneInput` | `share_percent` | string (pattern `^[0-9]{1,3}(\.[0-9]{1,2})?$`; max length 6) | yes |
+| `LinkInvoiceInput` | `customer_invoice_id` | integer (min 1; max 2147483647) | yes |
+| `FxTransactionInput` | `buy_amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `FxTransactionInput` | `buy_bank_account_id` | integer (min 1; max 2147483647) | yes |
+| `FxTransactionInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `FxTransactionInput` | `reference` | string (min length 0; max length 50) or null | no |
+| `FxTransactionInput` | `sell_amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `FxTransactionInput` | `sell_bank_account_id` | integer (min 1; max 2147483647) | yes |
+| `FxTransactionInput` | `trade_date` | date | yes |
+| `IntercompanyInput` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `IntercompanyInput` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `IntercompanyInput` | `description` | string (min length 1; max length 200) | yes |
+| `IntercompanyInput` | `from_bank_account_id` | integer (min 1; max 2147483647) | yes |
+| `IntercompanyInput` | `from_company_id` | integer (min 1; max 2147483647) | yes |
+| `IntercompanyInput` | `to_bank_account_id` | integer (min 1; max 2147483647) | yes |
+| `IntercompanyInput` | `to_company_id` | integer (min 1; max 2147483647) | yes |
+| `IntercompanyInput` | `transaction_date` | date | yes |
+
+**Request schemas changed by Day 5 (only the Day 5 fields are new: `bank_account_id`, and on `PaymentBatchCreate` the now-optional `bank_account_code`; the full tables are in section 10)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `PaymentBatchCreate` | `bank_account_code` | string (pattern `^[0-9]{4}$`) or null | no |
+| `PaymentBatchCreate` | `bank_account_id` | integer (min 1; max 2147483647) or null | no |
+| `PaymentBatchCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `PaymentBatchCreate` | `number` | string (min length 0; max length 50) or null | no |
+| `PaymentBatchCreate` | `payment_date` | date | yes |
+| `PaymentBatchCreate` | `payments` | array of PaymentInput, 1 to 200 items | yes |
+| `CustomerReceiptCreate` | `allocations` | array of AllocationInput, 1 to 200 items | yes |
+| `CustomerReceiptCreate` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `CustomerReceiptCreate` | `bank_account_id` | integer (min 1; max 2147483647) or null | no |
+| `CustomerReceiptCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `CustomerReceiptCreate` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `CustomerReceiptCreate` | `customer_code` | string (pattern `^CUS-[A-Z]{2}-[A-Z0-9]{2,12}$`) | yes |
+| `CustomerReceiptCreate` | `number` | string (min length 0; max length 30) or null | no |
+| `CustomerReceiptCreate` | `payer_reference` | string (min length 1; max length 50) | yes |
+| `CustomerReceiptCreate` | `receipt_date` | date | yes |
+| `CustomerReceiptUpdate` | `allocations` | array of AllocationInput, 1 to 200 items | yes |
+| `CustomerReceiptUpdate` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `CustomerReceiptUpdate` | `bank_account_id` | integer (min 1; max 2147483647) or null | no |
+| `CustomerReceiptUpdate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `CustomerReceiptUpdate` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `CustomerReceiptUpdate` | `customer_code` | string (pattern `^CUS-[A-Z]{2}-[A-Z0-9]{2,12}$`) | yes |
+| `CustomerReceiptUpdate` | `number` | string (min length 0; max length 30) or null | no |
+| `CustomerReceiptUpdate` | `payer_reference` | string (min length 1; max length 50) | yes |
+| `CustomerReceiptUpdate` | `receipt_date` | date | yes |
+
+**Response schemas**
+
+| Schema | Field | Type | Required |
+|---|---|---|---|
+| `ExchangeRate` | `created_by` | UserRef or null | yes |
+| `ExchangeRate` | `from_currency` | string | yes |
+| `ExchangeRate` | `id` | integer | yes |
+| `ExchangeRate` | `is_synthetic` | boolean | yes |
+| `ExchangeRate` | `rate` | string | yes |
+| `ExchangeRate` | `rate_date` | date | yes |
+| `ExchangeRate` | `rate_type` | string (one of `daily`, `closing`) | yes |
+| `ExchangeRate` | `source` | string (one of `synthetic_bar`, `synthetic_demo`, `manual`) | yes |
+| `ExchangeRate` | `to_currency` | string | yes |
+| `ExchangeRatePage` | `items` | array of ExchangeRate | yes |
+| `ExchangeRatePage` | `total` | integer | yes |
+| `CurrencyInfo` | `code` | string | yes |
+| `CurrencyInfo` | `functional_for` | array of CompanyCodeRef | yes |
+| `CurrencyInfo` | `minor_units` | integer | yes |
+| `CurrencyInfo` | `name` | string | yes |
+| `CurrencyInfo` | `symbol` | string | yes |
+| `CompanyCodeRef` | `code` | string | yes |
+| `CompanyCodeRef` | `id` | integer | yes |
+| `CompanyCodeRef` | `short_name` | string | yes |
+| `CodeRef` | `code` | string | yes |
+| `CodeRef` | `id` | integer | yes |
+| `CodeRef` | `name` | string | yes |
+| `PeriodRef` | `end_date` | date | yes |
+| `PeriodRef` | `id` | integer | yes |
+| `PeriodRef` | `name` | string | yes |
+| `PeriodRef` | `start_date` | date | yes |
+| `PeriodRef` | `status` | string (one of `future`, `open`, `closed`) | yes |
+| `LinkedDocument` | `id` | integer | yes |
+| `LinkedDocument` | `number` | string | yes |
+| `LinkedDocument` | `type` | string (one of `supplier_invoice`, `supplier_credit_note`, `customer_invoice`) | yes |
+| `FxPositionItem` | `account_code` | string | yes |
+| `FxPositionItem` | `account_name` | string | yes |
+| `FxPositionItem` | `bank_account_code` | string or null | yes |
+| `FxPositionItem` | `carrying_minor` | integer | yes |
+| `FxPositionItem` | `counterparty_code` | string or null | yes |
+| `FxPositionItem` | `counterparty_name` | string or null | yes |
+| `FxPositionItem` | `counterparty_type` | string (one of `customer`, `supplier`, `contractor`) or null | yes |
+| `FxPositionItem` | `currency_code` | string | yes |
+| `FxPositionItem` | `item_kind` | string (one of `bank`, `debtor`, `creditor`, `intercompany`, `other`) | yes |
+| `FxPositionItem` | `linked_document` | LinkedDocument or null | yes |
+| `FxPositionItem` | `reference` | string or null | yes |
+| `FxPositionItem` | `transaction_balance_minor` | integer | yes |
+| `FxRevaluationItem` | `account_code` | string | yes |
+| `FxRevaluationItem` | `account_name` | string | yes |
+| `FxRevaluationItem` | `bank_account_code` | string or null | yes |
+| `FxRevaluationItem` | `carrying_minor` | integer | yes |
+| `FxRevaluationItem` | `closing_rate` | string | yes |
+| `FxRevaluationItem` | `counterparty_code` | string or null | yes |
+| `FxRevaluationItem` | `counterparty_name` | string or null | yes |
+| `FxRevaluationItem` | `counterparty_type` | string (one of `customer`, `supplier`, `contractor`) or null | yes |
+| `FxRevaluationItem` | `currency_code` | string | yes |
+| `FxRevaluationItem` | `fx_journal_line_number` | integer or null | yes |
+| `FxRevaluationItem` | `item_journal_line_number` | integer or null | yes |
+| `FxRevaluationItem` | `item_kind` | string (one of `bank`, `debtor`, `creditor`, `intercompany`, `other`) | yes |
+| `FxRevaluationItem` | `item_number` | integer | yes |
+| `FxRevaluationItem` | `linked_document` | LinkedDocument or null | yes |
+| `FxRevaluationItem` | `reference` | string or null | yes |
+| `FxRevaluationItem` | `revalued_minor` | integer | yes |
+| `FxRevaluationItem` | `transaction_balance_minor` | integer | yes |
+| `FxRevaluationItem` | `unrealised_fx_minor` | integer | yes |
+| `TreasuryJournalLine` | `account_code` | string | yes |
+| `TreasuryJournalLine` | `account_name` | string | yes |
+| `TreasuryJournalLine` | `counterparty_code` | string or null | yes |
+| `TreasuryJournalLine` | `counterparty_type` | string (one of `customer`, `supplier`, `contractor`) or null | yes |
+| `TreasuryJournalLine` | `currency_code` | string | yes |
+| `TreasuryJournalLine` | `exchange_rate` | string | yes |
+| `TreasuryJournalLine` | `functional_amount_minor` | integer | yes |
+| `TreasuryJournalLine` | `line_number` | integer | yes |
+| `TreasuryJournalLine` | `reference` | string or null | yes |
+| `TreasuryJournalLine` | `side` | string (one of `Dr`, `Cr`) | yes |
+| `TreasuryJournalLine` | `transaction_amount_minor` | integer | yes |
+| `RevaluationSummary` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `RevaluationSummary` | `company_id` | integer | yes |
+| `RevaluationSummary` | `functional_currency` | string | yes |
+| `RevaluationSummary` | `id` | integer | yes |
+| `RevaluationSummary` | `items_count` | integer | yes |
+| `RevaluationSummary` | `journal` | JournalLink | yes |
+| `RevaluationSummary` | `journal_status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `RevaluationSummary` | `net_unrealised_minor` | integer | yes |
+| `RevaluationSummary` | `period` | PeriodRef | yes |
+| `RevaluationSummary` | `prepared_at` | date-time | yes |
+| `RevaluationSummary` | `prepared_by` | UserRef | yes |
+| `RevaluationSummary` | `revaluation_date` | date | yes |
+| `RevaluationSummary` | `revaluation_number` | string | yes |
+| `RevaluationSummary` | `status` | string (one of `proposed`, `posted`, `rejected`) | yes |
+| `RevaluationSummary` | `total_gain_minor` | integer | yes |
+| `RevaluationSummary` | `total_loss_minor` | integer | yes |
+| `RevaluationPage` | `items` | array of RevaluationSummary | yes |
+| `RevaluationPage` | `total` | integer | yes |
+| `Revaluation` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `Revaluation` | `approved_at` | date-time or null | yes |
+| `Revaluation` | `approved_by` | UserRef or null | yes |
+| `Revaluation` | `company_id` | integer | yes |
+| `Revaluation` | `functional_currency` | string | yes |
+| `Revaluation` | `id` | integer | yes |
+| `Revaluation` | `items` | array of FxRevaluationItem | yes |
+| `Revaluation` | `items_count` | integer | yes |
+| `Revaluation` | `journal` | JournalLink | yes |
+| `Revaluation` | `journal_lines` | array of TreasuryJournalLine | yes |
+| `Revaluation` | `journal_status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `Revaluation` | `net_unrealised_minor` | integer | yes |
+| `Revaluation` | `period` | PeriodRef | yes |
+| `Revaluation` | `posted_at` | date-time or null | yes |
+| `Revaluation` | `prepared_at` | date-time | yes |
+| `Revaluation` | `prepared_by` | UserRef | yes |
+| `Revaluation` | `rejected_at` | date-time or null | yes |
+| `Revaluation` | `rejected_by` | UserRef or null | yes |
+| `Revaluation` | `rejection_reason` | string or null | yes |
+| `Revaluation` | `revaluation_date` | date | yes |
+| `Revaluation` | `revaluation_number` | string | yes |
+| `Revaluation` | `status` | string (one of `proposed`, `posted`, `rejected`) | yes |
+| `Revaluation` | `total_credit_minor` | integer | yes |
+| `Revaluation` | `total_debit_minor` | integer | yes |
+| `Revaluation` | `total_gain_minor` | integer | yes |
+| `Revaluation` | `total_loss_minor` | integer | yes |
+| `RevaluationPreview` | `anomalies` | array of string | yes |
+| `RevaluationPreview` | `company_id` | integer | yes |
+| `RevaluationPreview` | `functional_currency` | string | yes |
+| `RevaluationPreview` | `items` | array of FxRevaluationItem | yes |
+| `RevaluationPreview` | `items_count` | integer | yes |
+| `RevaluationPreview` | `journal_lines` | array of TreasuryJournalLine | yes |
+| `RevaluationPreview` | `net_unrealised_minor` | integer | yes |
+| `RevaluationPreview` | `period` | PeriodRef | yes |
+| `RevaluationPreview` | `revaluation_date` | date | yes |
+| `RevaluationPreview` | `total_credit_minor` | integer | yes |
+| `RevaluationPreview` | `total_debit_minor` | integer | yes |
+| `RevaluationPreview` | `total_gain_minor` | integer | yes |
+| `RevaluationPreview` | `total_loss_minor` | integer | yes |
+| `CurrencyExposure` | `as_at_rate` | string or null | yes |
+| `CurrencyExposure` | `carrying_minor` | integer | yes |
+| `CurrencyExposure` | `currency_code` | string | yes |
+| `CurrencyExposure` | `missing_rate_message` | string or null | yes |
+| `CurrencyExposure` | `monetary_assets_minor` | integer | yes |
+| `CurrencyExposure` | `monetary_liabilities_minor` | integer | yes |
+| `CurrencyExposure` | `net_exposure_minor` | integer | yes |
+| `CurrencyExposure` | `valued_minor` | integer or null | yes |
+| `ContractExposure` | `as_at_rate` | string or null | yes |
+| `ContractExposure` | `contract_id` | integer | yes |
+| `ContractExposure` | `contract_number` | string | yes |
+| `ContractExposure` | `contract_value_minor` | integer | yes |
+| `ContractExposure` | `currency_code` | string | yes |
+| `ContractExposure` | `customer_name` | string | yes |
+| `ContractExposure` | `label` | string | yes |
+| `ContractExposure` | `missing_rate_message` | string or null | yes |
+| `ContractExposure` | `movement_since_signing_minor` | integer or null | yes |
+| `ContractExposure` | `signing_rate` | string | yes |
+| `ContractExposure` | `title` | string | yes |
+| `ContractExposure` | `unbilled_at_as_at_rate_minor` | integer or null | yes |
+| `ContractExposure` | `unbilled_at_signing_rate_minor` | integer | yes |
+| `ContractExposure` | `unbilled_minor` | integer | yes |
+| `FxExposure` | `anomalies` | array of string | yes |
+| `FxExposure` | `as_at` | date | yes |
+| `FxExposure` | `company_id` | integer | yes |
+| `FxExposure` | `contracts` | array of ContractExposure | yes |
+| `FxExposure` | `currencies` | array of CurrencyExposure | yes |
+| `FxExposure` | `functional_currency` | string | yes |
+| `FxExposure` | `items` | array of FxPositionItem | yes |
+| `RegisterJournal` | `id` | integer | yes |
+| `RegisterJournal` | `journal_number` | string or null | yes |
+| `RealisedFxRow` | `carrying_cleared_minor` | integer | yes |
+| `RealisedFxRow` | `counterparty_code` | string or null | yes |
+| `RealisedFxRow` | `currency_code` | string | yes |
+| `RealisedFxRow` | `direction` | string (one of `gain`, `loss`, `none`) | yes |
+| `RealisedFxRow` | `document_number` | string or null | yes |
+| `RealisedFxRow` | `functional_settled_minor` | integer | yes |
+| `RealisedFxRow` | `gl_date` | date | yes |
+| `RealisedFxRow` | `journal` | RegisterJournal | yes |
+| `RealisedFxRow` | `journal_line_number` | integer | yes |
+| `RealisedFxRow` | `realised_fx_minor` | integer | yes |
+| `RealisedFxRow` | `settlement_id` | integer or null | yes |
+| `RealisedFxRow` | `settlement_kind` | string (one of `ap_payment`, `ar_receipt`, `fx_transaction`) or null | yes |
+| `RealisedFxRow` | `settlement_number` | string | yes |
+| `RealisedFxRow` | `traced` | boolean | yes |
+| `RealisedFxRow` | `transaction_amount_minor` | integer | yes |
+| `RealisedFxRegister` | `agrees` | boolean | yes |
+| `RealisedFxRegister` | `company_id` | integer | yes |
+| `RealisedFxRegister` | `date_from` | date | yes |
+| `RealisedFxRegister` | `date_to` | date | yes |
+| `RealisedFxRegister` | `functional_currency` | string | yes |
+| `RealisedFxRegister` | `ledger_7100_movement_minor` | integer | yes |
+| `RealisedFxRegister` | `register_total_minor` | integer | yes |
+| `RealisedFxRegister` | `rows` | array of RealisedFxRow | yes |
+| `ContractSummary` | `company_id` | integer | yes |
+| `ContractSummary` | `contract_number` | string | yes |
+| `ContractSummary` | `contract_value_minor` | integer | yes |
+| `ContractSummary` | `created_at` | date-time | yes |
+| `ContractSummary` | `created_by` | UserRef | yes |
+| `ContractSummary` | `currency_code` | string | yes |
+| `ContractSummary` | `customer` | CodeRef | yes |
+| `ContractSummary` | `id` | integer | yes |
+| `ContractSummary` | `milestones_count` | integer | yes |
+| `ContractSummary` | `milestones_linked_count` | integer | yes |
+| `ContractSummary` | `project` | CodeRef or null | yes |
+| `ContractSummary` | `signed_on` | date | yes |
+| `ContractSummary` | `signing_rate` | string | yes |
+| `ContractSummary` | `status` | string | yes |
+| `ContractSummary` | `title` | string | yes |
+| `ContractPage` | `items` | array of ContractSummary | yes |
+| `ContractPage` | `total` | integer | yes |
+| `ContractMilestone` | `amount_minor` | integer | yes |
+| `ContractMilestone` | `code` | string | yes |
+| `ContractMilestone` | `customer_invoice` | LinkedInvoice or null | yes |
+| `ContractMilestone` | `description` | string | yes |
+| `ContractMilestone` | `id` | integer | yes |
+| `ContractMilestone` | `linked_at` | date-time or null | yes |
+| `ContractMilestone` | `linked_by` | UserRef or null | yes |
+| `ContractMilestone` | `share_percent` | string | yes |
+| `LinkedInvoice` | `gross_minor` | integer | yes |
+| `LinkedInvoice` | `id` | integer | yes |
+| `LinkedInvoice` | `invoice_number` | string | yes |
+| `LinkedInvoice` | `status` | string | yes |
+| `Contract` | `allowed_actions` | array of string | yes |
+| `Contract` | `company_id` | integer | yes |
+| `Contract` | `contract_number` | string | yes |
+| `Contract` | `contract_value_minor` | integer | yes |
+| `Contract` | `created_at` | date-time | yes |
+| `Contract` | `created_by` | UserRef | yes |
+| `Contract` | `currency_code` | string | yes |
+| `Contract` | `customer` | CodeRef | yes |
+| `Contract` | `id` | integer | yes |
+| `Contract` | `milestones` | array of ContractMilestone | yes |
+| `Contract` | `milestones_count` | integer | yes |
+| `Contract` | `milestones_linked_count` | integer | yes |
+| `Contract` | `project` | CodeRef or null | yes |
+| `Contract` | `signed_on` | date | yes |
+| `Contract` | `signing_rate` | string | yes |
+| `Contract` | `status` | string | yes |
+| `Contract` | `title` | string | yes |
+| `ContractFxSummary` | `as_at` | date | yes |
+| `ContractFxSummary` | `closing_rate` | string | yes |
+| `ContractFxSummary` | `contract_gbp_at_signing_reference_minor` | integer | yes |
+| `ContractFxSummary` | `contract_id` | integer | yes |
+| `ContractFxSummary` | `contract_number` | string | yes |
+| `ContractFxSummary` | `contract_value_eur_minor` | integer | yes |
+| `ContractFxSummary` | `currency_code` | string | yes |
+| `ContractFxSummary` | `debtor_cleared_at_carrying_rate_minor` | integer | yes |
+| `ContractFxSummary` | `functional_currency` | string | yes |
+| `ContractFxSummary` | `fx_movement_on_unbilled_exposure_since_signing_not_posted_minor` | integer | yes |
+| `ContractFxSummary` | `m1_invoiced_eur_minor` | integer | yes |
+| `ContractFxSummary` | `m1_invoiced_gbp_minor` | integer | yes |
+| `ContractFxSummary` | `open_debtor_at_31_oct_eur_minor` | integer | yes |
+| `ContractFxSummary` | `open_debtor_carrying_before_revaluation_minor` | integer | yes |
+| `ContractFxSummary` | `open_debtor_revalued_at_0_8725_minor` | integer | yes |
+| `ContractFxSummary` | `realised_fx_minor` | integer | yes |
+| `ContractFxSummary` | `receipt_eur_minor` | integer | yes |
+| `ContractFxSummary` | `receipt_gbp_at_0_8710_minor` | integer | yes |
+| `ContractFxSummary` | `recognised_fx_from_contract_in_october_minor` | integer | yes |
+| `ContractFxSummary` | `signing_rate` | string | yes |
+| `ContractFxSummary` | `unbilled_contract_value_eur_minor` | integer | yes |
+| `ContractFxSummary` | `unbilled_exposure_at_closing_rate_minor` | integer | yes |
+| `ContractFxSummary` | `unbilled_exposure_at_signing_rate_minor` | integer | yes |
+| `ContractFxSummary` | `unrealised_fx_on_debtor_minor` | integer | yes |
+| `TreasuryBankRef` | `code` | string | yes |
+| `TreasuryBankRef` | `currency_code` | string | yes |
+| `TreasuryBankRef` | `id` | integer | yes |
+| `TreasuryBankRef` | `name` | string | yes |
+| `FxTransactionSummary` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `FxTransactionSummary` | `buy_amount_minor` | integer | yes |
+| `FxTransactionSummary` | `buy_bank_account` | TreasuryBankRef | yes |
+| `FxTransactionSummary` | `buy_currency` | string | yes |
+| `FxTransactionSummary` | `buy_rate` | string | yes |
+| `FxTransactionSummary` | `company_id` | integer | yes |
+| `FxTransactionSummary` | `id` | integer | yes |
+| `FxTransactionSummary` | `journal` | JournalLink or null | yes |
+| `FxTransactionSummary` | `prepared_at` | date-time | yes |
+| `FxTransactionSummary` | `prepared_by` | UserRef | yes |
+| `FxTransactionSummary` | `realised_fx_direction` | string (one of `gain`, `loss`, `none`) | yes |
+| `FxTransactionSummary` | `realised_fx_minor` | integer | yes |
+| `FxTransactionSummary` | `reference` | string or null | yes |
+| `FxTransactionSummary` | `sell_amount_minor` | integer | yes |
+| `FxTransactionSummary` | `sell_bank_account` | TreasuryBankRef | yes |
+| `FxTransactionSummary` | `sell_currency` | string | yes |
+| `FxTransactionSummary` | `sell_rate` | string | yes |
+| `FxTransactionSummary` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `FxTransactionSummary` | `trade_date` | date | yes |
+| `FxTransactionSummary` | `transaction_number` | string | yes |
+| `FxTransactionPage` | `items` | array of FxTransactionSummary | yes |
+| `FxTransactionPage` | `total` | integer | yes |
+| `FxTransaction` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `FxTransaction` | `approved_at` | date-time or null | yes |
+| `FxTransaction` | `approved_by` | UserRef or null | yes |
+| `FxTransaction` | `buy_amount_minor` | integer | yes |
+| `FxTransaction` | `buy_bank_account` | TreasuryBankRef | yes |
+| `FxTransaction` | `buy_currency` | string | yes |
+| `FxTransaction` | `buy_rate` | string | yes |
+| `FxTransaction` | `company_id` | integer | yes |
+| `FxTransaction` | `functional_currency` | string | yes |
+| `FxTransaction` | `id` | integer | yes |
+| `FxTransaction` | `journal` | JournalLink or null | yes |
+| `FxTransaction` | `journal_lines` | array of TreasuryJournalLine | yes |
+| `FxTransaction` | `posted_at` | date-time or null | yes |
+| `FxTransaction` | `prepared_at` | date-time | yes |
+| `FxTransaction` | `prepared_by` | UserRef | yes |
+| `FxTransaction` | `realised_fx_direction` | string (one of `gain`, `loss`, `none`) | yes |
+| `FxTransaction` | `realised_fx_minor` | integer | yes |
+| `FxTransaction` | `reference` | string or null | yes |
+| `FxTransaction` | `rejected_at` | date-time or null | yes |
+| `FxTransaction` | `rejected_by` | UserRef or null | yes |
+| `FxTransaction` | `rejection_reason` | string or null | yes |
+| `FxTransaction` | `sell_amount_minor` | integer | yes |
+| `FxTransaction` | `sell_bank_account` | TreasuryBankRef | yes |
+| `FxTransaction` | `sell_currency` | string | yes |
+| `FxTransaction` | `sell_rate` | string | yes |
+| `FxTransaction` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `FxTransaction` | `total_credit_minor` | integer | yes |
+| `FxTransaction` | `total_debit_minor` | integer | yes |
+| `FxTransaction` | `trade_date` | date | yes |
+| `FxTransaction` | `transaction_number` | string | yes |
+| `IntercompanySide` | `bank_account` | TreasuryBankRef | yes |
+| `IntercompanySide` | `company` | CompanyCodeRef | yes |
+| `IntercompanySide` | `functional_amount_minor` | integer | yes |
+| `IntercompanySide` | `functional_currency` | string | yes |
+| `IntercompanySide` | `journal` | JournalLink or null | yes |
+| `IntercompanySide` | `rate` | string | yes |
+| `IntercompanyAgreement` | `agrees` | boolean | yes |
+| `IntercompanyAgreement` | `difference_minor` | integer | yes |
+| `IntercompanyAgreement` | `payable_2300_minor` | integer | yes |
+| `IntercompanyAgreement` | `receivable_1300_minor` | integer | yes |
+| `IntercompanyJournalLines` | `company` | CompanyCodeRef | yes |
+| `IntercompanyJournalLines` | `functional_currency` | string | yes |
+| `IntercompanyJournalLines` | `lines` | array of TreasuryJournalLine | yes |
+| `IntercompanyJournalLines` | `total_credit_minor` | integer | yes |
+| `IntercompanyJournalLines` | `total_debit_minor` | integer | yes |
+| `IntercompanySummary` | `agreement` | IntercompanyAgreement or null | yes |
+| `IntercompanySummary` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `IntercompanySummary` | `amount_minor` | integer | yes |
+| `IntercompanySummary` | `currency_code` | string | yes |
+| `IntercompanySummary` | `description` | string | yes |
+| `IntercompanySummary` | `from_side` | IntercompanySide | yes |
+| `IntercompanySummary` | `ic_number` | string | yes |
+| `IntercompanySummary` | `id` | integer | yes |
+| `IntercompanySummary` | `prepared_at` | date-time | yes |
+| `IntercompanySummary` | `prepared_by` | UserRef | yes |
+| `IntercompanySummary` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `IntercompanySummary` | `to_side` | IntercompanySide | yes |
+| `IntercompanySummary` | `transaction_date` | date | yes |
+| `IntercompanyPage` | `items` | array of IntercompanySummary | yes |
+| `IntercompanyPage` | `total` | integer | yes |
+| `IntercompanyTransaction` | `agreement` | IntercompanyAgreement or null | yes |
+| `IntercompanyTransaction` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `IntercompanyTransaction` | `amount_minor` | integer | yes |
+| `IntercompanyTransaction` | `approved_at` | date-time or null | yes |
+| `IntercompanyTransaction` | `approved_by` | UserRef or null | yes |
+| `IntercompanyTransaction` | `currency_code` | string | yes |
+| `IntercompanyTransaction` | `description` | string | yes |
+| `IntercompanyTransaction` | `from_side` | IntercompanySide | yes |
+| `IntercompanyTransaction` | `ic_number` | string | yes |
+| `IntercompanyTransaction` | `id` | integer | yes |
+| `IntercompanyTransaction` | `journals` | array of IntercompanyJournalLines | yes |
+| `IntercompanyTransaction` | `posted_at` | date-time or null | yes |
+| `IntercompanyTransaction` | `prepared_at` | date-time | yes |
+| `IntercompanyTransaction` | `prepared_by` | UserRef | yes |
+| `IntercompanyTransaction` | `rejected_at` | date-time or null | yes |
+| `IntercompanyTransaction` | `rejected_by` | UserRef or null | yes |
+| `IntercompanyTransaction` | `rejection_reason` | string or null | yes |
+| `IntercompanyTransaction` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `IntercompanyTransaction` | `to_side` | IntercompanySide | yes |
+| `IntercompanyTransaction` | `transaction_date` | date | yes |
+| `CounterpartyAccount` | `code` | string | yes |
+| `CounterpartyAccount` | `currency_code` | string | yes |
+| `CounterpartyAccount` | `id` | integer | yes |
+| `CounterpartyAccount` | `name` | string | yes |
+| `CounterpartyAccountList` | `items` | array of CounterpartyAccount | yes |
+| `CashBankRef` | `code` | string | yes |
+| `CashBankRef` | `currency_code` | string | yes |
+| `CashBankRef` | `gl_account_code` | string | yes |
+| `CashBankRef` | `id` | integer | yes |
+| `CashBankRef` | `name` | string | yes |
+| `CashAccount` | `balance_minor` | integer | yes |
+| `CashAccount` | `bank_account` | CashBankRef | yes |
+| `CashAccount` | `carrying_minor` | integer | yes |
+| `CashAccount` | `last_reconciled_period_end` | date or null | yes |
+| `CashAccount` | `latest_statement_closing_minor` | integer or null | yes |
+| `CashAccount` | `latest_statement_date` | date or null | yes |
+| `CashCompany` | `accounts` | array of CashAccount | yes |
+| `CashCompany` | `company` | CompanyCodeRef | yes |
+| `CashCompany` | `functional_currency` | string | yes |
+| `CashCompany` | `rate_to_group` | string or null | yes |
+| `CashCompany` | `total_functional_minor` | integer | yes |
+| `CashCompany` | `total_group_minor` | integer or null | yes |
+| `CashPosition` | `as_at` | date | yes |
+| `CashPosition` | `companies` | array of CashCompany | yes |
+| `CashPosition` | `group_currency` | string | yes |
+| `CashPosition` | `group_total_minor` | integer or null | yes |
+| `CashPosition` | `missing_rates` | array of string | yes |
+| `CashPosition` | `scope` | string (one of `company`, `group`) | yes |
+| `LiquidityBucket` | `closing_minor` | integer | yes |
+| `LiquidityBucket` | `end_date` | date or null | yes |
+| `LiquidityBucket` | `key` | string | yes |
+| `LiquidityBucket` | `label` | string | yes |
+| `LiquidityBucket` | `opening_minor` | integer | yes |
+| `LiquidityBucket` | `payments_minor` | integer | yes |
+| `LiquidityBucket` | `receipts_minor` | integer | yes |
+| `LiquidityBucket` | `start_date` | date or null | yes |
+| `LiquidityCurrency` | `beyond_horizon_payments_minor` | integer | yes |
+| `LiquidityCurrency` | `beyond_horizon_receipts_minor` | integer | yes |
+| `LiquidityCurrency` | `buckets` | array of LiquidityBucket | yes |
+| `LiquidityCurrency` | `closing_functional_minor` | integer or null | yes |
+| `LiquidityCurrency` | `closing_minor` | integer | yes |
+| `LiquidityCurrency` | `currency_code` | string | yes |
+| `LiquidityCurrency` | `opening_cash_minor` | integer | yes |
+| `LiquidityCurrency` | `opening_functional_minor` | integer or null | yes |
+| `LiquidityCurrency` | `rate` | string or null | yes |
+| `LiquidityForecast` | `as_at` | date | yes |
+| `LiquidityForecast` | `assumptions` | array of string | yes |
+| `LiquidityForecast` | `company_id` | integer | yes |
+| `LiquidityForecast` | `currencies` | array of LiquidityCurrency | yes |
+| `LiquidityForecast` | `functional_currency` | string | yes |
+| `LiquidityForecast` | `total_closing_functional_minor` | integer or null | yes |
+| `LiquidityForecast` | `weeks` | integer | yes |
+| `SettlementBankAccount` | `code` | string | yes |
+| `SettlementBankAccount` | `currency_code` | string | yes |
+| `SettlementBankAccount` | `gl_account_code` | string | yes |
+| `SettlementBankAccount` | `id` | integer | yes |
+| `SettlementBankAccount` | `is_default` | boolean | yes |
+| `SettlementBankAccount` | `name` | string | yes |
+| `SettlementBankAccountList` | `items` | array of SettlementBankAccount | yes |
+
+**Fields added to existing response schemas** (see 16.11): `PaymentBatch`, `PaymentBatchSummary` and `CustomerReceipt` gain `bank_account_id` (integer), `bank_account_name` (string), `bank_account_currency` (string) and `bank_gl_account_code` (string), and their `bank_account_code` (string) now holds the bank account's code; `CustomerInvoice`, the `InvoiceBalance` block of supplier invoices, and `CustomerReceipt` gain `carrying_amount_minor` (integer); `CustomerInvoice` and `InvoiceBalance` also gain `revaluation_adjustment_minor` (integer), `carrying_rate` (string) and `last_revaluation` (`LastRevaluation` or null); `BatchPayment` gains `carrying_amount_minor` and `PaymentDocument` `carrying_minor` and `carrying_rate`; `Journal` and `JournalSummary` `source`, and `ApprovalItem.type`, gain the new values (16.11).
+
+**New schema used by the carrying amount**
+
+| Schema | Field | Type | Required |
+|---|---|---|---|
+| `LastRevaluation` | `adjustment_minor` | integer | yes |
+| `LastRevaluation` | `closing_rate` | string | yes |
+| `LastRevaluation` | `revaluation_date` | date | yes |
+| `LastRevaluation` | `revaluation_id` | integer | yes |
+| `LastRevaluation` | `revaluation_number` | string | yes |
+
+### 16.4 Exchange rates
+
+#### GET /api/v1/exchange-rates
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List exchange rates, newest date first, with the filters of the rates screen. The rate is functional-currency units per 1 unit of the first currency (EURGBP: GBP per 1 EUR) as 4 dp text. Every rate is synthetic or typed in by a user (`is_synthetic` is always true): the eight bar EURGBP rates (`synthetic_bar`), the 496 generated demo rates (`synthetic_demo`) and rates added through `POST /exchange-rates` (`manual`). There is no live market data. Lookup everywhere is by the exact date: the list shows what exists, nothing is derived.
+- **Request schema:** Query: `from`: string (pattern `^[A-Z]{3}$`) or null; `to`: string (pattern `^[A-Z]{3}$`) or null; `date_from`: date or null; `date_to`: date or null; `rate_type`: string (one of `daily`, `closing`) or null; `source`: string (one of `synthetic_bar`, `synthetic_demo`, `manual`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `ExchangeRatePage`.
+- **Validation:** Filters `from`, `to` (three capital letters), `date_from`, `date_to` (YYYY-MM-DD, `date_from` not after `date_to`: 422 `invalid_date_range`), `rate_type` (`daily` or `closing`) and `source` (`synthetic_bar`, `synthetic_demo` or `manual`); an unknown `rate_type` or `source` is a schema violation (422 list body). `limit` 1 to 200 (default 50), `offset` from 0. Ordered by rate date descending, then id descending.
+- **Permissions:** `fx.rates.read` (held in any company: rates are group-wide).
+- **Error handling:** 401 `not_authenticated`; 403 `forbidden`; 422 list body for schema violations (section 2); 422 `invalid_date_range`.
+- **Database effects:** Read-only: `exchange_rates`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/exchange-rates
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Add one exchange rate. Rates are insert-only (`DATABASE_DESIGN.md` 11.4): there is no edit and no delete, and a wrong rate cannot be corrected in place. The rate is stored at 4 dp with source `manual` and the caller as `created_by`. It is a synthetic, manually entered rate, never market data.
+- **Request schema:** Body: `ExchangeRateInput` (section 16.3).
+- **Response schema:** 201 `ExchangeRate`.
+- **Validation:** Schema first (`ExchangeRateInput`: unknown fields refused, `rate` digits with at most 4 decimals, `rate_type` `daily` or `closing`). Then the engine, first error wins: each currency must exist and be active (422 `invalid_currency`); the two currencies must differ (422 `invalid_pair`); the date (422 `invalid_date`); the type (422 `invalid_rate_type`); the rate must be decimal text greater than zero with at most 4 decimal places, never a float or a signed or scientific value, and is stored padded to 4 dp, for example `0.87` as `0.8700` (422 `invalid_rate`); a second rate for the same pair and date is refused (409 `rate_exists`, `detail.from_currency`, `to_currency`, `rate_date`, `existing_rate_id`), because rates cannot be replaced.
+- **Permissions:** `fx.rates.manage` in any company (`FC` and `TREASURY_ANALYST`); rates are group-wide, so the permission is not judged per company.
+- **Error handling:** 401 `not_authenticated`; 403 `forbidden`; 422 list body for schema violations (section 2); 409 `rate_exists`; 422 `invalid_currency`, `invalid_pair`, `invalid_date`, `invalid_rate_type`, `invalid_rate`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `exchange_rates` row (`source` `manual`, `created_by_user_id` the caller). The unique pair-and-date constraint backs the 409; the insert-only triggers forbid any later change.
+- **Audit effects:** `exchange_rate.created`, `detail_json` `{from_currency, to_currency, rate_date, rate, rate_type, source}`; `company_id` is null (group-wide).
+
+### 16.5 FX revaluation
+
+Every revaluation walks one path: preview (nothing saved) then prepare (Proposed, journal `pending_approval`) then a **different** user approves (journal posted, revaluation Posted) or rejects. The bar's scenario E (MCUK, 31 October 2026) is prepared this way; its journal is left Proposed in the shared end-to-end database for the close (Day 9) and is approved and posted at engine and API level in isolated databases.
+
+#### GET /api/v1/fx-revaluations
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the FX revaluations of one company, newest revaluation date first, with status, totals, the journal link and the caller's `allowed_actions` (`approve`, `reject`).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `status`: string (one of `proposed`, `posted`, `rejected`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `RevaluationPage`.
+- **Validation:** `company_id` required; optional `status` (`proposed`, `posted`, `rejected`); `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `fx_revaluations`, `financial_periods`, `journal_headers`, `companies`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/fx-revaluations/preview
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Compute the revaluation of an open period without saving anything: every foreign-currency monetary item of the company at the period end date, its transaction balance, functional carrying amount, the closing rate looked up in `exchange_rates` for that exact date, the revalued amount (`HALF_UP(transaction balance x closing rate)`, sign re-applied) and the unrealised FX (revalued less carrying; a gain on an asset or a fall in a liability is a gain), the totals, and the journal lines that would be proposed (transaction amount 0 on the revalued item's own line; the 7200 line in the functional currency at 1.0000). Items whose ledger entries cannot be classed are listed in `anomalies`.
+- **Request schema:** Body: `RevaluationInput` (section 16.3).
+- **Response schema:** 200 `RevaluationPreview`.
+- **Validation:** Body `RevaluationInput` `{company_id, period_id}`. The period must belong to the company (404 `not_found` otherwise) and be `open` (409 `period_not_open`, `detail.period`). Every currency of an item needs a rate for the period end date (422 `rate_not_found`, the message names the pair and the date); there is no inverse, cross-rate or nearest-date fallback. The monetary accounts are every GL account linked to a bank account of the company plus 1100, 1110, 1150, 1300, 2100, 2150, 2160, 2300 and 2900; everything else is not revalued. Items with a zero adjustment are listed and have no journal lines. A preview with no non-zero adjustment succeeds (the refusal `nothing_to_revalue` is made by prepare).
+- **Permissions:** `fx.revaluations.prepare` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `period_not_open`; 422 `rate_not_found`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `bank_accounts`, `customers`, `suppliers`, `contractors`, the AP and AR document tables (to link an item to an open document), `exchange_rates`, `financial_periods`. Nothing is written, no number is consumed.
+- **Audit effects:** None.
+
+#### POST /api/v1/fx-revaluations
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare the revaluation of a period: create the revaluation (status `proposed`, shown as Proposed) and its journal (source `fx_revaluation`, series `FX`, ledger status `pending_approval`, GL date the period end) in one transaction. One pair of lines per item with a non-zero adjustment, in item order (account code, then counterparty code, then reference), debit line first: an asset gain is Dr item / Cr 7200, an asset loss Dr 7200 / Cr item, a liability loss Dr 7200 / Cr item, a liability gain Dr item / Cr 7200. Nothing reaches the ledger until a second user approves. Not reversed in the next period.
+- **Request schema:** Body: `RevaluationInput` (section 16.3).
+- **Response schema:** 201 `Revaluation`.
+- **Validation:** As the preview, then the ordering rules: one live (proposed or posted) revaluation per company and period (409 `revaluation_exists`, `detail.revaluation_number`); none may exist for a later period (409 `later_revaluation_exists`) and an earlier period's revaluation must not still be proposed (409 `earlier_revaluation_pending`); at least one item must have a non-zero adjustment (422 `nothing_to_revalue`); and whatever the ledger engine refuses for the proposed journal (422 `journal_invalid`, 409 `period_not_open`). A rejected revaluation does not block a new one for its period. The number is `FXR-{UK|EU|ME}-{YYYY}-{MM}-{NN}` (the first October 2026 revaluation of MCUK is `FXR-UK-2026-10-01`) and the description is `FX revaluation {Month YYYY}`.
+- **Permissions:** `fx.revaluations.prepare` in `company_id`. The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `period_not_open`, `revaluation_exists`, `later_revaluation_exists`, `earlier_revaluation_pending`; 422 `rate_not_found`, `nothing_to_revalue`, `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts a `journal_headers` row (`fx_revaluation`, `pending_approval`, `source_reference` the revaluation number, numbered from the `FX` series in `journal_sequences`) and its `journal_lines` (no `ledger_entries`), one `fx_revaluations` row (`proposed`, totals, `net_unrealised_minor` = gain less loss) and one `fx_revaluation_lines` row per item (zero-adjustment items included, without journal line numbers). The CHECKs, the partial unique index and the triggers of `DATABASE_DESIGN.md` 11.6 back the engine rules.
+- **Audit effects:** `journal.created` (the journal) and `fx_revaluation.prepared`, `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, period, items, items_revalued, journal_number}`.
+
+#### GET /api/v1/fx-revaluations/{revaluation_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One revaluation: header, status (Proposed, Posted or Rejected), totals, who and when, the items (each with its linked document), the journal lines as proposed or as posted (a transaction amount of 0 on the revalued item's own lines) with the debit and credit totals, the journal link and status, and the caller's `allowed_actions`.
+- **Request schema:** Path: `revaluation_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `Revaluation`.
+- **Validation:** Path id only. The items are the stored `fx_revaluation_lines`, so a posted revaluation shows exactly what was posted.
+- **Permissions:** `fx.read` in the revaluation's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `fx_revaluations`, `fx_revaluation_lines`, `journal_headers`, `journal_lines`, `chart_of_accounts`, the party and document tables, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/fx-revaluations/{revaluation_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a proposed revaluation and post its journal unchanged, in one transaction. The items are recomputed first from the ledger and the rates: if any balance, carrying amount or closing rate differs from what was prepared the approval is refused (409 `revaluation_stale`: reject it and prepare again). After posting, the ledger carries the revalued amounts and the open foreign-currency documents carry the adjustments in their carrying amount.
+- **Request schema:** Path: `revaluation_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `Revaluation`.
+- **Validation:** The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `proposed` (409 `invalid_status`); the period must still be open (409 `period_not_open`); the recomputed items must equal the stored ones (409 `revaluation_stale`, `detail.revaluation_number`); the ledger engine re-validates the journal (422 `journal_invalid`).
+- **Permissions:** `fx.revaluations.approve` in the revaluation's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_fx_revaluations_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`, `revaluation_stale`; 422 `journal_invalid`, `rate_not_found`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. The journal goes `pending_approval` to `approved` to `posted` (approver, poster and times), inserts one `ledger_entries` row per journal line, and the revaluation becomes `posted` with `approved_by_user_id` and `approved_at`. A trigger refuses `posted` unless the journal is posted; a posted revaluation and its journal are frozen.
+- **Audit effects:** `journal.approved` and `journal.posted` (the journal), `fx_revaluation.approved` and `fx_revaluation.posted`, each with `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, journal_number}`.
+
+#### POST /api/v1/fx-revaluations/{revaluation_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a proposed revaluation with a reason; its journal is rejected too and nothing reaches the ledger. A new revaluation may then be prepared for the period.
+- **Request schema:** Body: `RejectInput` (section 16.3). Path: `revaluation_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `Revaluation`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `proposed` (409 `invalid_status`); the preparer cannot reject their own revaluation (403 `segregation_of_duties`).
+- **Permissions:** `fx.revaluations.approve` in the revaluation's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the journal `rejected` (`rejected_by_user_id`, `rejected_at`, reasons) and the revaluation `rejected` with `rejected_by_user_id`, `rejected_at`, `rejection_reason`. The revaluation lines stay. The CHECK `rejected_has_who_and_why` and the frozen-when-final trigger apply.
+- **Audit effects:** `journal.rejected` and `fx_revaluation.rejected`, `detail_json` `{revaluation_number, journal_id, net_unrealised_minor, reason}`.
+
+### 16.6 Currency exposure and the realised-FX register
+
+#### GET /api/v1/fx-exposure
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Currency exposure of one company at an as-at date: for each foreign currency the monetary assets, liabilities, net exposure and carrying amount, valued at the `exchange_rates` rate of the as-at date where one exists (otherwise `missing_rate_message` reads, for example, `no rate for EUR to GBP on 2026-10-31`), the monetary items behind them, and the economic exposure of every active foreign-currency contract: unbilled value, valued at the signing rate and at the as-at rate, and the movement since signing, always labelled not posted (no journal line carries it).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `as_at` (required): date.
+- **Response schema:** 200 `FxExposure`.
+- **Validation:** `company_id` and `as_at` (a date) required. Monetary items are those of 16.5 (bank accounts, 1100, 1110, 1150, 1300, 2100, 2150, 2160, 2300, 2900) with a non-zero transaction or functional balance, from posted ledger entries with a GL date up to `as_at`, revaluation lines included in the carrying amount. Contract unbilled value is the contract value less the gross of the linked approved invoices dated up to `as_at`; contracts signed after `as_at` are omitted. Ledger entries that cannot be classed are listed in `anomalies`. Read-only: nothing is posted.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `ledger_entries`, `bank_accounts`, `chart_of_accounts`, `contracts`, `contract_milestones`, `customer_invoices`, `exchange_rates`, the party and document tables.
+- **Audit effects:** None.
+
+#### GET /api/v1/fx-realised
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The realised-FX register of one company for a date range: every posted 7100 line traced to its settlement (an AP payment, an AR receipt or an FX transaction) with the document, currency, transaction amount, carrying amount cleared, functional amount settled, realised FX (gain or loss) and journal, the register total, and the ledger's 7100 movement for the range. The two totals must be equal; both are returned so the screen can show the check.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `date_from` (required): date; `date_to` (required): date.
+- **Response schema:** 200 `RealisedFxRegister`.
+- **Validation:** `company_id`, `date_from` and `date_to` required; `date_from` after `date_to` is 422 `invalid_range`. The range is on the GL date of the 7100 line. Realised FX is signed: positive is a gain, negative a loss, in functional minor units; the register shows the direction in words.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `invalid_range`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `journal_lines`, `supplier_payments`, `payment_batch_lines`, `customer_receipts`, `receipt_allocations`, `fx_transactions`, the invoice tables.
+- **Audit effects:** None.
+
+### 16.7 Contracts
+
+#### GET /api/v1/contracts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the customer contracts of one company, newest signed first, with milestone counts and linked-milestone counts.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `ContractPage`.
+- **Validation:** `company_id` required; `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `contracts.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `contracts`, `contract_milestones`, `customers`, `projects`.
+- **Audit effects:** None.
+
+#### POST /api/v1/contracts
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Register a customer contract with its milestones. The signing rate is looked up in `exchange_rates` for the signed date and stored (never typed; 1.0000 for a contract in the functional currency). Nothing is posted: a contract is a register entry, and revenue recognition beyond milestone invoicing is not built (Day 6).
+- **Request schema:** Body: `ContractInput` (section 16.3).
+- **Response schema:** 201 `Contract`.
+- **Validation:** Schema first (`ContractInput`: unknown fields refused; 1 to 50 milestones). Then the engine, first error wins: the number must look like `CT-{UK|EU|ME}-YYYY-NNN` (422 `invalid_contract_number`) and carry the company's prefix (422 `contract_number_company_mismatch`) and be unused (409 `duplicate_contract_number`); the customer must be an active customer of the company (422 `unknown_customer`, `customer_inactive`); the project must be a project of the company (422 `unknown_project`; the schema allows null but the engine and the table require one); the currency must be active (422 `unknown_currency`); value and amounts whole minor units from 1 to 10^13 (422 `invalid_amount`); text lengths (422 `invalid_text`); dates (422 `invalid_date`); each share is text with two decimals above 0 and at most 100 (422 `invalid_share`); milestone codes unique (422 `milestone_code_duplicate`); the shares add to 100.00 (422 `milestone_shares_invalid`, `detail.total`) and the amounts add to the contract value (422 `milestone_amounts_invalid`, `detail.total_minor`, `contract_value_minor`); the rate of the signed date must exist (422 `rate_not_found`).
+- **Permissions:** `contracts.manage` in `company_id` (`FC`, `FM`, `PROJECT_ACCOUNTANT`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_contract_number`; 422 `invalid_contract_number`, `contract_number_company_mismatch`, `unknown_customer`, `customer_inactive`, `unknown_project`, `unknown_currency`, `invalid_amount`, `invalid_text`, `invalid_date`, `invalid_share`, `milestones_required`, `invalid_milestone`, `milestone_code_duplicate`, `milestone_shares_invalid`, `milestone_amounts_invalid`, `rate_not_found`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `contracts` row (`status` `active`, `signing_rate` the looked-up rate) and its `contract_milestones` rows. The CHECKs (number format, value and amounts above zero, share format) and the party-company trigger back the engine checks.
+- **Audit effects:** `contract.created`, `detail_json` `{contract_number, customer, project, currency_code, contract_value_minor, signing_rate, milestones}`.
+
+#### GET /api/v1/contracts/{contract_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One contract with its milestones, each with its linked invoice (if any) and the caller's `allowed_actions` (`link_invoice` for a caller who can manage contracts while an unlinked milestone remains).
+- **Request schema:** Path: `contract_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `Contract`.
+- **Validation:** Path id only.
+- **Permissions:** `contracts.read` in the contract's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `customers`, `projects`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/contracts/{contract_id}/milestones/{milestone_id}/link-invoice
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Link an approved customer invoice to a milestone (once). The link is what lets the contract FX summary and the exposure treat the milestone as billed; it posts nothing.
+- **Request schema:** Body: `LinkInvoiceInput` (section 16.3). Path: `contract_id` (integer (min 1; max 2147483647)); `milestone_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `Contract`.
+- **Validation:** Body `LinkInvoiceInput` `{customer_invoice_id}`. The milestone must belong to the contract (404 `not_found`) and be unlinked (409 `milestone_already_linked`); the invoice must be of the contract's company (422 `unknown_invoice`), `approved` (422 `invoice_not_approved`), of the contract's customer (422 `customer_mismatch`) and currency (422 `currency_mismatch`), with a gross amount equal to the milestone amount (422 `amount_mismatch`, `detail.invoice_gross_minor`, `milestone_amount_minor`), and not already linked to another milestone (409 `invoice_already_linked`). A link cannot be changed or removed afterwards (trigger).
+- **Permissions:** `contracts.manage` in the contract's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `milestone_already_linked`, `invoice_already_linked`; 422 `unknown_invoice`, `invoice_not_approved`, `customer_mismatch`, `currency_mismatch`, `amount_mismatch`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `customer_invoice_id`, `linked_by_user_id` and `linked_at` on the `contract_milestones` row. The triggers `link_update` and `link_set_once` and the UNIQUE constraint on `customer_invoice_id` back the engine.
+- **Audit effects:** `contract.milestone_linked`, `detail_json` `{contract_number, milestone, invoice_number, amount_minor}`.
+
+#### GET /api/v1/contracts/{contract_id}/fx-summary
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The contract's FX summary at an as-at date, computed from the ledger, the sub-ledger and the rates (nothing stored): contract value, its value at the signing rate, the invoiced milestone in the contract currency and in the functional currency, the receipt, the debtor cleared at the carrying rate, the realised FX, the open debtor, its carrying amount before revaluation and revalued at the closing rate, the unrealised FX on the debtor, the unbilled value in the contract currency, the unbilled exposure at the signing rate and at the closing rate, the movement on the unbilled exposure since signing (**not posted**: no journal line carries it) and the FX recognised in the month of the as-at date. The 17 figure fields are named after the keys of the frozen bar `scenario-day5-eur-2m-contract.yaml` (`expected.figures`), so the bar check is a field-by-field comparison; the names are the contract's, not generic.
+- **Request schema:** Query: `as_at` (required): date. Path: `contract_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ContractFxSummary`.
+- **Validation:** `as_at` (a date) required. The closing rate is the `exchange_rates` row of `as_at` (422 `rate_not_found` when absent); the signing rate is the stored one. A contract in the functional currency has no FX: rates are 1.0000 and every FX figure is 0. The unbilled movement is an economic exposure and is labelled as such.
+- **Permissions:** `contracts.read` in the contract's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `rate_not_found`.
+- **Database effects:** Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `receipt_allocations`, `customer_receipts`, `ledger_entries`, `fx_revaluation_lines`, `exchange_rates`.
+- **Audit effects:** None.
+
+### 16.8 FX transactions
+
+#### GET /api/v1/fx-transactions
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the FX transactions (treasury conversions and same-currency transfers) of one company, newest trade date first, with status and the caller's `allowed_actions`.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `status`: string (one of `pending_approval`, `posted`, `rejected`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `FxTransactionPage`.
+- **Validation:** `company_id` required; optional `status` (`pending_approval`, `posted`, `rejected`); `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `fx_transactions`, `bank_accounts`, `journal_headers`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/fx-transactions
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a conversion or transfer between two different active bank accounts of one company: sell an amount from one, buy an amount into the other. Nothing is posted: the journal that approval will post is worked out and shown (Dr buy bank in the buy currency, Cr sell bank in the sell currency, the difference to 7100 as realised FX on conversion, no 7100 line when the difference is zero or for a transfer). Rates are the exact-date rates of the trade date to the functional currency; they are synthetic or entered by hand.
+- **Request schema:** Body: `FxTransactionInput` (section 16.3).
+- **Response schema:** 201 `FxTransaction`.
+- **Validation:** Schema first (`FxTransactionInput`). Then the engine, first error wins: each bank account must be an account of the company (422 `unknown_bank_account`) and active (422 `bank_account_inactive`) and the two must differ (422 `same_bank_account`); amounts whole minor units from 1 to 10^13 (422 `invalid_amount`); a same-currency transfer needs equal amounts (422 `transfer_amounts_differ`); the trade date must be in an open period (422 `period_not_found`, 409 `period_not_open`); the trade-date rate to the functional currency must exist for both currencies (422 `rate_not_found`); the sell account's ledger balance in its own currency at the trade date, revaluation lines excluded, must be at least the sell amount (422 `insufficient_funds`, `detail.balance_minor`, `required_minor`, `currency_code`; other pending FX transactions are not reserved). The number is `FXT-{UK|EU|ME}-{YYYY}-{NNNN}`.
+- **Permissions:** `treasury.transactions.prepare` in `company_id` (`FM`, `TREASURY_ANALYST`). The caller becomes the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `period_not_open`; 422 `unknown_bank_account`, `bank_account_inactive`, `same_bank_account`, `invalid_amount`, `invalid_text`, `invalid_date`, `transfer_amounts_differ`, `period_not_found`, `rate_not_found`, `insufficient_funds`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `fx_transactions` row (`pending_approval`, both rates, `realised_fx_minor`, `journal_id` null). No journal and no ledger entry exist yet. The CHECKs (accounts differ, amounts above zero, transfer equal and no FX) and the bank-account trigger back the engine.
+- **Audit effects:** `fx_transaction.prepared`, `detail_json` `{transaction_number, sell, buy, realised_fx_minor}`.
+
+#### GET /api/v1/fx-transactions/{transaction_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One FX transaction with both bank accounts, both rates, the realised FX, who prepared, approved or rejected it and when, the journal lines as they will be posted (or as posted) and the caller's `allowed_actions`.
+- **Request schema:** Path: `transaction_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `FxTransaction`.
+- **Validation:** Path id only.
+- **Permissions:** `fx.read` in the transaction's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `fx_transactions`, `bank_accounts`, `chart_of_accounts`, `journal_headers`, `journal_lines`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/fx-transactions/{transaction_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending FX transaction and post its journal (source `fx_conversion`, series `FX`, GL date the trade date) through the ledger engine, in one transaction. Lines in order: 1 Dr buy bank GL (buy currency), 2 Cr sell bank GL (sell currency), 3 7100 (functional currency, rate 1.0000) when the difference is not zero: Cr for a gain, Dr for a loss. Realised FX is the functional amount bought less the functional amount sold, both at the trade-date rates.
+- **Request schema:** Path: `transaction_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `FxTransaction`.
+- **Validation:** The preparer is refused first (403 `segregation_of_duties`). Status `pending_approval` (409 `invalid_status`); the sell account's balance is checked again at approval (422 `insufficient_funds`); the period must be open (409 `period_not_open`); the ledger engine validates the journal (422 `journal_invalid`).
+- **Permissions:** `treasury.transactions.approve` in the transaction's company (`GROUP_FD`, `FD`, `FC`), and not the preparer (CHECK `ck_fx_transactions_approver_not_preparer`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`; 422 `insufficient_funds`, `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts a posted `journal_headers` row, its `journal_lines` and `ledger_entries`; sets `status` `posted`, `approved_by_user_id`, `approved_at` and `journal_id` on the `fx_transactions` row together (CHECK `posted_has_approver_and_journal`, trigger `posted_needs_posted_journal`). A posted transaction is frozen.
+- **Audit effects:** `journal.created`, `journal.approved`, `journal.posted` (the journal), `fx_transaction.approved` and `fx_transaction.posted`, each with `detail_json` `{transaction_number, journal_number}` (`posted` adds `realised_fx_minor`).
+
+#### POST /api/v1/fx-transactions/{transaction_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending FX transaction with a reason. No journal exists at this point, so nothing is reversed.
+- **Request schema:** Body: `RejectInput` (section 16.3). Path: `transaction_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `FxTransaction`.
+- **Validation:** Body `RejectInput` `{reason}` (schema 3 to 500 characters; the engine requires 5 to 500: 422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own (403 `segregation_of_duties`).
+- **Permissions:** `treasury.transactions.approve` in the transaction's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `rejected`, `rejected_by_user_id`, `rejected_at` and `rejection_reason` on the `fx_transactions` row (CHECK `rejected_has_who_and_why`); the row is then frozen.
+- **Audit effects:** `fx_transaction.rejected`, `detail_json` `{transaction_number, reason}`.
+
+### 16.9 Intercompany records
+
+#### GET /api/v1/intercompany-transactions
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List the intercompany funding records in which the company is the lender or the borrower, newest first, with both sides and, once posted, whether the lender's 1300 agrees with the borrower's 2300 in the transaction currency.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `status`: string (one of `pending_approval`, `posted`, `rejected`) or null; `limit`: integer (min 1; max 200); `offset`: integer (min 0; max 10000000).
+- **Response schema:** 200 `IntercompanyPage`.
+- **Validation:** `company_id` required; optional `status` (`pending_approval`, `posted`, `rejected`); `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `intercompany_transactions`, `companies`, `bank_accounts`, `ledger_entries` (for the agreement), `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/intercompany-transactions
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a funding transfer from a bank account of the lender (the company in `from_company_id`) to a bank account of the borrower, in one currency. Nothing is posted: approval will post Dr 1300 Intercompany receivable / Cr the lender's bank in the lender's ledger and Dr the borrower's bank / Cr 2300 Intercompany payable in the borrower's, each line in the transaction currency at that company's rate of the date to its own functional currency.
+- **Request schema:** Body: `IntercompanyInput` (section 16.3).
+- **Response schema:** 201 `IntercompanyTransaction`.
+- **Validation:** Schema first (`IntercompanyInput`). Then the engine, first error wins: the companies must differ (422 `same_company`); each bank account must belong to its company (422 `bank_account_company_mismatch`), be active (422 `bank_account_inactive`) and be in the transaction currency (422 `bank_currency_mismatch`); amount from 1 to 10^13 (422 `invalid_amount`); the date must fall in an open period of both companies (422 `period_not_found`, 409 `period_not_open`); each company's rate of the date to its functional currency must exist (422 `rate_not_found`; same currency is 1.0000). The number is `IC-{YYYY}-{NNNN}`, numbered across the group.
+- **Permissions:** `treasury.intercompany.prepare` in the lender's company (`FC`, `TREASURY_ANALYST`); the borrower's company need not be the caller's.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `period_not_open`; 422 `same_company`, `bank_account_company_mismatch`, `bank_account_inactive`, `bank_currency_mismatch`, `invalid_amount`, `invalid_text`, `invalid_date`, `period_not_found`, `rate_not_found`, `unknown_currency`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `intercompany_transactions` row (`pending_approval`, both journal ids null). No journal and no ledger entry yet. The CHECK (companies differ) and the bank-account trigger back the engine.
+- **Audit effects:** `intercompany_transaction.prepared`, `detail_json` `{ic_number, from_company, to_company, currency_code, amount_minor}`: one row for each of the two companies.
+
+#### GET /api/v1/intercompany-transactions/counterparty-accounts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The active bank accounts of another company that a lender may pay into, so the preparer can choose the borrower's account without holding `bank.read` there.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647).
+- **Response schema:** 200 `CounterpartyAccountList`.
+- **Validation:** `company_id` (the borrower) required; an unknown company is 404.
+- **Permissions:** `treasury.intercompany.prepare` in any company; the borrower company need not be accessible to the caller.
+- **Error handling:** 401 `not_authenticated`; 403 `forbidden`; 404 `not_found` (unknown company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `bank_accounts`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/intercompany-transactions/{record_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One intercompany record with both sides (company, bank account, functional amount) and both journals as they will be, or were, posted, the agreement of 1300 and 2300 once posted, and the caller's `allowed_actions`.
+- **Request schema:** Path: `record_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `IntercompanyTransaction`.
+- **Validation:** Path id only.
+- **Permissions:** `fx.read` in either of the two companies the caller can access.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2) (404 only when the caller can access neither company).
+- **Database effects:** Read-only: `intercompany_transactions`, `companies`, `bank_accounts`, `journal_headers`, `journal_lines`, `ledger_entries`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/intercompany-transactions/{record_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending intercompany record and post **both** journals in one transaction (source `intercompany`, series `IC`, GL date the transaction date, each in its own company's ledger; every line's reference is `{IC number} {other company code}`; 1300 and 2300 carry no counterparty dimension on Day 5). If either journal is refused (for example a closed period) nothing is posted for either.
+- **Request schema:** Path: `record_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `IntercompanyTransaction`.
+- **Validation:** The preparer is refused first (403 `segregation_of_duties`). The caller must hold the approve permission in **both** companies (403 `forbidden` otherwise). Status `pending_approval` (409 `invalid_status`); the ledger engine validates each journal (422 `journal_invalid`, 409 `period_not_open`).
+- **Permissions:** `treasury.intercompany.approve` in both companies (`GROUP_FD`, `FD`), and not the preparer (CHECK `ck_intercompany_transactions_approver_not_preparer`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`; 422 `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts two posted `journal_headers` rows (one per company), their `journal_lines` and `ledger_entries`; sets `status` `posted`, `approved_by_user_id`, `approved_at`, `from_journal_id` and `to_journal_id` together (CHECK `posted_has_approver_and_journals`, trigger `posted_needs_posted_journals`).
+- **Audit effects:** `journal.created`, `journal.approved`, `journal.posted` for each journal, and `intercompany_transaction.approved` and `intercompany_transaction.posted` for each of the two companies, `detail_json` `{ic_number, from_journal_number, to_journal_number}`.
+
+#### POST /api/v1/intercompany-transactions/{record_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending intercompany record with a reason; nothing was posted.
+- **Request schema:** Body: `RejectInput` (section 16.3). Path: `record_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `IntercompanyTransaction`.
+- **Validation:** Body `RejectInput` `{reason}` (schema 3 to 500 characters; engine 5 to 500: 422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own (403 `segregation_of_duties`); the approve permission is needed in both companies.
+- **Permissions:** `treasury.intercompany.approve` in both companies; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `rejected`, `rejected_by_user_id`, `rejected_at`, `rejection_reason` on the `intercompany_transactions` row; the row is then frozen.
+- **Audit effects:** `intercompany_transaction.rejected`, `detail_json` `{ic_number, reason}`: one row for each of the two companies.
+
+### 16.10 Cash position, liquidity forecast and settlement bank accounts
+
+#### GET /api/v1/treasury/cash-position
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The cash position at an as-at date. For each bank account: its balance in its own currency (posted entries up to the date, revaluation lines excluded), its carrying amount in the company's functional currency (revaluation lines included), the latest imported statement closing balance and date, and the last reconciled period end. Per company the carrying amounts are summed in its functional currency. With `company_id` omitted the response is the group: every company where the caller holds `fx.read`, each in its functional currency, plus a group total in GBP only when every needed exact-date rate exists; otherwise the total is null and `missing_rates` lists the pairs (for example `AEDGBP on 2026-10-31`). All rates are synthetic.
+- **Request schema:** Query: `as_at` (required): date; `company_id`: integer (min 1; max 2147483647) or null.
+- **Response schema:** 200 `CashPosition`.
+- **Validation:** `as_at` required; `company_id` optional. With `company_id` the caller needs `fx.read` there; without it the scope is the caller's companies with `fx.read` (an empty list, total null, when there are none: not an error). A company already in GBP, or with a zero total, needs no rate. An inactive bank account is listed only while it still holds a balance.
+- **Permissions:** `fx.read` in `company_id`, or, for the group view, in each company listed.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown company or one the caller cannot access); 403 `forbidden`; 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `bank_accounts`, `ledger_entries`, `chart_of_accounts`, `bank_statements`, `reconciliation_sessions`, `exchange_rates`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/treasury/liquidity-forecast
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** A liquidity forecast per currency: opening cash at the as-at date, then open customer receipts and supplier payments by due date in an overdue bucket and weekly buckets, with the closing balance of each bucket. Computed live and never stored; the stated assumptions are returned in `assumptions`.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `as_at` (required): date; `weeks`: integer (min 1; max 26).
+- **Response schema:** 200 `LiquidityForecast`.
+- **Validation:** `company_id` and `as_at` required; `weeks` 1 to 26 (default 13; the schema refuses other values). Receipts are approved customer invoices dated up to `as_at` with an outstanding amount, at their due date; payments are approved supplier invoices dated up to `as_at` that are still open, at their due date; items due after the last week are totalled in `beyond_horizon_*`. No probability weighting; payroll and tax flows are not forecast (Day 7). The functional value of opening and closing cash is shown at the as-at rate where one exists, else null.
+- **Permissions:** `fx.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `invalid_weeks`.
+- **Database effects:** Read-only: `bank_accounts`, `ledger_entries`, `customer_invoices`, `receipt_allocations`, `supplier_invoices`, `supplier_credit_notes`, `payment_batch_lines`, `exchange_rates`.
+- **Audit effects:** None.
+
+#### GET /api/v1/settlement-bank-accounts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The bank accounts an AP payment batch or an AR receipt may use: the company's active bank accounts in its functional currency or in any of the given document currencies (all active accounts when no `currency` is given), with `is_default` marking the company's operating account in its functional currency. The AP batch and AR receipt forms use it for their bank account choice.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `kind` (required): string (one of `ap_payment`, `ar_receipt`); `currency`: array of string or null.
+- **Response schema:** 200 `SettlementBankAccountList`.
+- **Validation:** `company_id` and `kind` (`ap_payment` or `ar_receipt`) required; `currency` optional and repeatable, each three capital letters, at most 10 (422 `invalid_currency`). Judged by the settlement permission, not `bank.read`.
+- **Permissions:** `ap.payments.prepare` in `company_id` for `kind=ap_payment`; `ar.receipts.record` in `company_id` for `kind=ar_receipt`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `invalid_currency`.
+- **Database effects:** Read-only: `bank_accounts`, `chart_of_accounts`, `companies`.
+- **Audit effects:** None.
+
+### 16.11 Changed Day 2 to Day 4 endpoints
+
+50 existing operations behave differently on Day 5, in 10 groups. Their paths are unchanged and are described in sections 5, 8, 10 and 13; this section is the whole of what changes, under the nine headings. Where a field says "As Day 3" the Day 3 description in section 10 applies unchanged.
+
+#### GET /api/v1/currencies
+
+- **Method:** `GET /api/v1/currencies`.
+- **Purpose:** List the active currencies by code. New on Day 5: each carries `functional_for`, the companies the caller can access whose functional currency it is, so the currencies screen shows GBP, EUR, USD and AED with their precision and which entity uses each.
+- **Request schema:** None (no parameters).
+- **Response schema:** 200 array of `CurrencyInfo` (`code`, `name`, `symbol`, `minor_units`, `functional_for`: array of `CompanyCodeRef`).
+- **Validation:** None.
+- **Permissions:** `currencies.read` (as Day 1).
+- **Error handling:** 401 `not_authenticated`; 403 `forbidden`.
+- **Database effects:** Read-only: `currencies`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/exchange-rates
+
+- **Method:** `GET /api/v1/exchange-rates`.
+- **Purpose:** List exchange rates. The route moved from the approvals router to the FX router and gained filters and fields: `rate_type` and `source` filters, and `rate_type`, `source` and `created_by` on each rate. Full behaviour is in 16.4.
+- **Request schema:** As 16.4.
+- **Response schema:** 200 `ExchangeRatePage`. See 16.4.
+- **Validation:** As 16.4.
+- **Permissions:** `fx.rates.read` (as Day 3).
+- **Error handling:** As 16.4.
+- **Database effects:** Read-only.
+- **Audit effects:** None.
+
+#### Payment batches (9 operations)
+
+- **Method:** `POST /api/v1/payment-batches`; `GET /api/v1/payment-batches`; `GET /api/v1/payment-batches/proposal`; `GET /api/v1/payment-batches/{batch_id}`; `POST /api/v1/payment-batches/{batch_id}/submit`; `POST /api/v1/payment-batches/{batch_id}/approve`; `POST /api/v1/payment-batches/{batch_id}/reject`; `POST /api/v1/payment-batches/{batch_id}/release`; `POST /api/v1/payment-batches/{batch_id}/cancel`.
+- **Purpose:** A payment batch now chooses the company's bank account it pays from. `POST /payment-batches` accepts `bank_account_id` (and still accepts the Day 3 `bank_account_code`, a GL code such as `1010`; when both are given they must agree and the id wins). Omitted, the default is the company's active operating bank account in its functional currency (MCUK: `BA-UK-GBP-01` on GL 1010), so the Day 3 and bar paths are unchanged. Each document is cleared at its **carrying amount** (original functional amount less carrying already cleared plus the adjustments of posted revaluations), its 2100 line at the carrying rate (the closing rate of its latest posted revaluation, else the document rate) with a transaction-0 line for any rounding difference; realised FX is posted to 7100 on the carrying amount. A foreign-currency bank account is posted in its own currency at the payment-date rate. AP still pays documents in full only.
+- **Request schema:** `POST /payment-batches`: body `PaymentBatchCreate` (section 16.3): `bank_account_id` (integer or null) and `bank_account_code` (four digits or null) are new and optional. The other operations: as Day 3.
+- **Response schema:** `PaymentBatch` and `PaymentBatchSummary` gain `bank_account_id`, `bank_account_name`, `bank_account_currency` and `bank_gl_account_code`; **`bank_account_code` now holds the bank account's own code** (`BA-UK-GBP-01`), and the GL code that field held on Day 3 (`1010`) is `bank_gl_account_code`. `BatchPayment` and `PaymentDocument` gain the carrying amount (`carrying_amount_minor`, `carrying_minor`, `carrying_rate`).
+- **Validation:** The bank account must be an active account of the batch's company (422 `unknown_bank_account`, also at release if it has been deactivated since) and in the company's functional currency or in the currency of every payment of the batch (422 `bank_currency_mismatch`, `detail.bank_currency`, `document_currency`). A revaluation posted after the batch was created changes a document's carrying amount: approve and release refuse a stale batch (409 `carrying_stale`, `detail.payment_number`): cancel it and create it again. Everything else as Day 3.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3, plus 422 `unknown_bank_account`, `bank_currency_mismatch`; 409 `carrying_stale`.
+- **Database effects:** As Day 3, plus `payment_batches.bank_account_id` (NOT NULL) and `bank_account_code` (its GL code; triggers tie both to the company); the released payments' journals post the bank line to the chosen bank account's GL account.
+- **Audit effects:** As Day 3 (section 11).
+
+#### Supplier invoices and the self-bill (8 operations)
+
+- **Method:** `POST /api/v1/supplier-invoices`; `GET /api/v1/supplier-invoices/{invoice_id}`; `PUT /api/v1/supplier-invoices/{invoice_id}`; `POST /api/v1/supplier-invoices/{invoice_id}/submit`; `POST /api/v1/supplier-invoices/{invoice_id}/approve`; `POST /api/v1/supplier-invoices/{invoice_id}/reject`; `POST /api/v1/supplier-invoices/{invoice_id}/cancel`; `POST /api/v1/timesheets/{timesheet_id}/self-bill`.
+- **Purpose:** The invoice balance now carries the invoice's carrying amount, so a foreign-currency creditor shows what it is carried at after a posted revaluation.
+- **Request schema:** As Day 3.
+- **Response schema:** The `InvoiceBalance` block of the invoice (and of the self-billed invoice returned by `POST /timesheets/{timesheet_id}/self-bill`) gains `carrying_amount_minor` (the open invoice's functional carrying amount, a positive number: the functional total, less the debit-positive adjustments of posted revaluation lines linked to it, so a credit adjustment makes the liability grow, less the carrying of its approved credit notes, less the carrying cleared by released payments), `revaluation_adjustment_minor` (those adjustments, signed, debit positive), `carrying_rate` (4 dp text: the closing rate of the latest posted revaluation, else the invoice rate) and `last_revaluation` (`LastRevaluation` or null: revaluation id, number and date, closing rate and the adjustment).
+- **Validation:** As Day 3. The carrying amount is computed on read; nothing is stored.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3.
+- **Database effects:** As Day 3 (read-only additions).
+- **Audit effects:** As Day 3.
+
+#### Customer invoices (7 operations)
+
+- **Method:** `POST /api/v1/customer-invoices`; `GET /api/v1/customer-invoices/{invoice_id}`; `PUT /api/v1/customer-invoices/{invoice_id}`; `POST /api/v1/customer-invoices/{invoice_id}/submit`; `POST /api/v1/customer-invoices/{invoice_id}/approve`; `POST /api/v1/customer-invoices/{invoice_id}/reject`; `POST /api/v1/customer-invoices/{invoice_id}/cancel`.
+- **Purpose:** The customer invoice response now carries the invoice's carrying amount, which the receipt form and the contract FX summary use.
+- **Request schema:** As Day 3.
+- **Response schema:** `CustomerInvoice` gains `carrying_amount_minor` (functional carrying amount of the open invoice: functional amount due less carrying cleared by approved receipts plus the adjustments of posted revaluation lines linked to it), `revaluation_adjustment_minor`, `carrying_rate` and `last_revaluation`, as for supplier invoices; its balance block gains `carrying_rate`, the rate a receipt would clear it at.
+- **Validation:** As Day 3. The carrying amount is computed on read; nothing is stored.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3.
+- **Database effects:** As Day 3 (read-only additions).
+- **Audit effects:** As Day 3.
+
+#### Customer receipts (6 operations)
+
+- **Method:** `POST /api/v1/customer-receipts`; `GET /api/v1/customer-receipts/{receipt_id}`; `PUT /api/v1/customer-receipts/{receipt_id}`; `POST /api/v1/customer-receipts/{receipt_id}/submit`; `POST /api/v1/customer-receipts/{receipt_id}/approve`; `POST /api/v1/customer-receipts/{receipt_id}/reject`.
+- **Purpose:** A receipt now chooses the company bank account the cash goes into, and may **part-settle** a foreign-currency invoice (scenario K-J2: a EUR 500,000.00 receipt against a EUR 2,000,000.00 invoice). Omitted `bank_account_id` defaults to the company's active operating account in its functional currency (MCUK: GL 1010), so the Day 3 path is unchanged. The journal is Dr the bank account's GL account (a foreign-currency bank account in the receipt currency at the receipt-date rate; a functional-currency one at the converted amount), Cr 1100 per allocation at the carrying rate, and 7100 for the realised FX on the **carrying amount** cleared. A partial receipt clears `HALF_UP(amount x carrying rate)`; a full receipt clears the remaining carrying amount exactly. Whole-receipt allocation still applies: unallocated cash is not supported.
+- **Request schema:** `POST /customer-receipts` and `PUT /customer-receipts/{receipt_id}`: bodies `CustomerReceiptCreate` and `CustomerReceiptUpdate` (section 16.3) gain the optional `bank_account_id`. Other operations: as Day 3.
+- **Response schema:** `CustomerReceipt` gains `bank_account_id`, `bank_account_name`, `bank_account_currency` and `bank_gl_account_code`, and **`bank_account_code` now holds the bank account's own code**, not the GL code (the GL code is `bank_gl_account_code`); `carrying_amount_minor` is the functional carrying amount cleared and `realised_fx_minor` the realised FX (signed, gain positive).
+- **Validation:** The bank account must be an active account of the receipt's company (422 `unknown_bank_account`) and in its functional currency or the receipt currency (422 `bank_currency_mismatch`). An allocation may not exceed the invoice's outstanding amount (422 `over_allocated`, `detail.outstanding_minor`); an allocation that equals it clears the remaining carrying amount exactly. Everything else as Day 3.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3, plus 422 `unknown_bank_account`, `bank_currency_mismatch`.
+- **Database effects:** As Day 3, plus `customer_receipts.bank_account_id` (NOT NULL) and `bank_account_code`; the approved receipt's journal posts the bank line to the chosen account's GL account.
+- **Audit effects:** As Day 3 (section 11).
+
+#### Journals (9 operations: new sources, own workflows)
+
+- **Method:** `GET /api/v1/journals`; `POST /api/v1/journals`; `GET /api/v1/journals/{journal_id}`; `PUT /api/v1/journals/{journal_id}`; `POST /api/v1/journals/{journal_id}/submit`; `POST /api/v1/journals/{journal_id}/approve`; `POST /api/v1/journals/{journal_id}/reject`; `POST /api/v1/journals/{journal_id}/post`; `POST /api/v1/journals/{journal_id}/reverse`.
+- **Purpose:** Three new journal sources, `fx_revaluation`, `fx_conversion` and `intercompany`, are created, approved and posted by their own workflows (16.5, 16.8, 16.9), never through the journal workflow. The journal list and detail show them (`source`, `source_reference` the revaluation, FX transaction or intercompany number, numbers from the `FX` and `IC` series). A revaluation journal's lines show a transaction amount of 0 on the revalued item's line.
+- **Request schema:** As Day 2 and Day 4.
+- **Response schema:** `Journal` and `JournalSummary` `source` gain `fx_revaluation`, `fx_conversion` and `intercompany`. `allowed_actions` of such a journal is empty.
+- **Validation:** `POST /journals/{id}/approve`, `/reject`, `/post` and `/reverse` on a journal of one of the three sources are refused (409 `subledger_journal`, `detail.source`, `detail.source_reference`): approve, reject or post it through its revaluation, FX transaction or intercompany record; a posted one is corrected by a new revaluation or a new transaction, not by reversal. The other operations behave as before; these journals cannot be created or edited through `POST` and `PUT` (the `source` of a manual journal is `manual` or `opening_balance`).
+- **Permissions:** As Day 2 and Day 4 (the permission checks are unchanged; the refusal comes after them).
+- **Error handling:** As Day 2 and Day 4, plus 409 `subledger_journal` on `approve`, `reject`, `post` and `reverse`.
+- **Database effects:** None new.
+- **Audit effects:** None new.
+
+#### GET /api/v1/approvals (new item types)
+
+- **Method:** `GET /api/v1/approvals`.
+- **Purpose:** The caller's approval queue (10.15, 13.9). New on Day 5: three more item types, each only for a caller who holds the approving permission in the company and is not the preparer.
+- **Request schema:** Query: `company_id` (required).
+- **Response schema:** 200 `ApprovalQueue`; `ApprovalItem.type` gains `fx_revaluation` (a proposed revaluation; `id` the revaluation id, `number` `FXR-...`, `counterparty` `{company code} {Month YYYY}`, `amount_minor` the journal total in the functional currency, `action` approve), `fx_transaction` (a pending FX transaction; `id` its id, `number` `FXT-...`, `counterparty` `{sell currency} to {buy currency}`, the sell amount and currency, `action` approve) and `intercompany_transaction` (a pending intercompany record; `id` its id, `number` `IC-...`, `counterparty` `{lender code} to {borrower code}`, the transfer amount and currency, `action` approve).
+- **Validation:** `company_id` required. An intercompany record appears in the queue of either of its two companies, but only to a caller who holds `treasury.intercompany.approve` in both.
+- **Permissions:** Company access only. `fx_revaluation` items need `fx.revaluations.approve`; `fx_transaction` items `treasury.transactions.approve`; `intercompany_transaction` items `treasury.intercompany.approve` in both companies.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (company not accessible); 422 list body. A caller with no approving permission gets 200 with `items` empty.
+- **Database effects:** Read-only: `fx_revaluations`, `fx_transactions`, `intercompany_transactions`, `journal_headers`, `companies`.
+- **Audit effects:** None.
+
+#### Bank adjustments and suspense clearance on a foreign-currency account (4 operations)
+
+- **Method:** `POST /api/v1/reconciliations/{reconciliation_id}/adjustments`; `POST /api/v1/reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/approve`; `POST /api/v1/suspense-items/{item_id}/clearance`; `POST /api/v1/suspense-items/{item_id}/clearance/approve`.
+- **Purpose:** Fee and suspense adjustments, and suspense clearances, on a bank account whose currency is not the company's functional currency are no longer refused (Day 4 returned 422 `foreign_currency_adjustment_not_supported`; that code no longer exists). Both lines of the journal are in the account's currency at the `exchange_rates` rate of the GL date (the period end for an adjustment, the clearing GL date for a clearance), functional amount `HALF_UP`; a functional-currency account is unchanged at 1.0000.
+- **Request schema:** As Day 4.
+- **Response schema:** As Day 4.
+- **Validation:** A missing rate for the account's currency on the GL date is 422 `rate_not_found` (naming the pair and the date). Everything else as Day 4.
+- **Permissions:** As Day 4.
+- **Error handling:** As Day 4, plus 422 `rate_not_found`; the code `foreign_currency_adjustment_not_supported` is no longer returned.
+- **Database effects:** As Day 4; the posted journal's lines carry the account's currency and the looked-up rate.
+- **Audit effects:** As Day 4.
+
+#### Reconciliations and revaluation lines (4 operations)
+
+- **Method:** `POST /api/v1/reconciliations`; `GET /api/v1/reconciliations`; `GET /api/v1/reconciliations/{reconciliation_id}`; `POST /api/v1/reconciliations/{reconciliation_id}/run-matching`.
+- **Purpose:** The ledger side of a reconciliation of a foreign-currency bank account no longer includes revaluation lines. A posted revaluation line on the bank GL account (journal source `fx_revaluation`, transaction amount 0, the account's currency) changes only the functional carrying amount: it is not a matching candidate, is not listed, and does not raise `currency_mismatch`, so a revaluation does not block sign-off.
+- **Request schema:** As Day 4.
+- **Response schema:** As Day 4.
+- **Validation:** As Day 4. Ledger lines of another transaction currency, or with a transaction amount of 0 that are not revaluation lines, still raise `currency_mismatch`.
+- **Permissions:** As Day 4.
+- **Error handling:** As Day 4.
+- **Database effects:** As Day 4.
+- **Audit effects:** As Day 4.
+
+## 17. Day 5 audit actions
+
+Every rate creation, revaluation step, FX transaction step, intercompany step, contract registration and milestone link writes to `audit_logs` in the same transaction as the change: `entity_type` is the record type, `action` is `{entity_type}.{verb}`, `entity_id` the record id as text, `company_id` the record's company, `detail_json` a JSON object with sorted keys. Reads, previews and refused actions are not audited. A preview writes nothing.
+
+| `entity_type` | Verbs written | Typical `detail_json` keys |
+|---|---|---|
+| `exchange_rate` | `created` (`company_id` null: rates are group-wide) | `from_currency`, `to_currency`, `rate_date`, `rate`, `rate_type`, `source` |
+| `fx_revaluation` | `prepared`, `approved`, `posted`, `rejected` | `revaluation_number`, `journal_id`, `net_unrealised_minor`; `period`, `items`, `items_revalued`, `journal_number` on `prepared`; `journal_number` on `approved` and `posted`; `reason` on `rejected` |
+| `fx_transaction` | `prepared`, `approved`, `posted`, `rejected` | `transaction_number`; `sell`, `buy`, `realised_fx_minor` on `prepared`; `journal_number` on `approved` and `posted` (`posted` adds `realised_fx_minor`); `reason` on `rejected` |
+| `intercompany_transaction` | `prepared`, `approved`, `posted`, `rejected`, one row for **each** of the two companies | `ic_number`; `from_company`, `to_company`, `currency_code`, `amount_minor` on `prepared`; `from_journal_number`, `to_journal_number` on `approved` and `posted`; `reason` on `rejected` |
+| `contract` | `created`, `milestone_linked` | `contract_number`; `customer`, `project`, `currency_code`, `contract_value_minor`, `signing_rate`, `milestones` on `created`; `milestone`, `invoice_number`, `amount_minor` on `milestone_linked` |
+| `journal` | `created`, `approved`, `posted` for each journal an approved FX transaction, intercompany record or revaluation posts (revaluation and FX transaction: one journal; intercompany: two); `created` when a revaluation is prepared; `rejected` when one is rejected | as Day 2 and Day 3, plus `source` and `source_reference` |
+
+An approved revaluation writes the three journal rows, `fx_revaluation.approved` and `fx_revaluation.posted`. A prepared revaluation writes `journal.created` and `fx_revaluation.prepared`. A prepared FX transaction or intercompany record writes no journal rows: the journal is created at approval. The audit table is not append-only (`DATABASE_DESIGN.md` 2.8).
+
+## 18. Day 5 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-05-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` by `backend/tests/test_docs_openapi.py` and has 162 operations; every Day 5 operation in this document was compared with the file for method, path, success status, request and response schema and parameters while this section was written.
+- **Two endpoints beyond the plan's table:** `GET /intercompany-transactions/counterparty-accounts` (the lender's preparer needs the borrower's bank accounts without `bank.read` there) and `GET /settlement-bank-accounts` (the bank account choice of the AP and AR forms). Currency positions are not a separate endpoint: the items are part of `GET /fx-exposure`.
+- **`bank_account_code` changed meaning in responses.** On payment batches and receipts it was the GL code (`1010`); it is now the bank account's code (`BA-UK-GBP-01`) and the GL code is `bank_gl_account_code`. The Day 3 request field `bank_account_code` (a GL code) is still accepted on `POST /payment-batches` and the id wins; a client that read the old response field must change.
+- **Rejection reasons.** The request schema allows 3 to 500 characters; the revaluation, FX transaction and intercompany engines require 5 to 500 after trimming (422 `invalid_reason`).
+- **The contract FX summary's figure names** are the keys of the frozen bar's `expected.figures` (for example `open_debtor_revalued_at_0_8725_minor`), so a rate appears in a field name; they are the contract's names, and the values are computed from the stored rates, not hard-coded.
+- **A contract's `project_id` is optional in the schema but required in practice:** the engine and the table refuse a contract without a project (422 `unknown_project`).
+- **No update or delete endpoints.** A rate, a revaluation, an FX transaction, an intercompany record and a contract link cannot be edited or deleted (insert-only or frozen by trigger); a revaluation is rejected and prepared again, an FX transaction or intercompany record is rejected and prepared again. There is no endpoint that changes a contract's status or milestones.
+- **A revaluation is not reversed in the next period;** the next revaluation starts from the carrying amount that already includes the posted one. A posted revaluation is corrected only by a later revaluation.
+- **Revaluation preview and prepare read the ledger as it is.** An item that cannot be classed (an entry in another currency on a bank GL account) is reported in `anomalies` and excluded.
+- **The unbilled movement on a contract is not posted.** It is an economic exposure, shown on `GET /fx-exposure` and `GET /contracts/{id}/fx-summary` and carried by no journal line.
+- **Liquidity forecast assumptions** (returned with the forecast): no probability weighting; AP open amounts are current, AR is as at the date; retention held is not receivable; payroll and tax flows are not forecast; unapproved documents are not included.
+- **Cash position group total** is in GBP only when every needed exact-date rate exists; otherwise the pairs are listed in `missing_rates`.
+- **Intercompany** accounts 1300 and 2300 carry no counterparty dimension on Day 5: each line's reference is `{IC number} {other company code}`.
+- **Not built:** live market rates, hedge accounting and derivatives, forward contracts, revenue recognition and retention on contracts (Day 6), project budgets, costs and forecasts, and the other PART 13 resources of Days 6 to 10 (`/project-budgets`, `/employees`, `/payroll` and so on): calling them returns the 404 envelope.
+- **No CSRF token** on the Day 5 writes either; the Day 1 to Day 3 position in section 7 stands.

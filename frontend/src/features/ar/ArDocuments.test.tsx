@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { page, projectsAp } from '../../test/apFixtures'
+import { page, projectsAp, settlementRoute } from '../../test/apFixtures'
 import {
   AR_READ,
   arApprover,
@@ -413,6 +413,8 @@ describe('customer receipt form', () => {
       [CUSTOMERS]: ok(page([makeCustomerSummary(), euroCustomerSummary()])),
       'GET /customers/21': ok(twoOpen),
       'GET /customers/22': ok(euroOpen),
+      ...settlementRoute('ar_receipt', ['GBP']),
+      ...settlementRoute('ar_receipt', ['EUR']),
       ...extra,
     })
 
@@ -512,6 +514,7 @@ describe('customer receipt form', () => {
       amount_minor: 1150000,
       currency_code: 'GBP',
       payer_reference: 'BACS 88123',
+      bank_account_id: 11,
       allocations: [
         { invoice_id: 401, amount_minor: 950000 },
         { invoice_id: 402, amount_minor: 200000 },
@@ -519,20 +522,97 @@ describe('customer receipt form', () => {
     })
   })
 
-  it('settles a foreign-currency invoice in full only: a checkbox, not an amount, and the synthetic rate', async () => {
-    mockApi(formRoutes({ [rateUrl('2026-11-02')]: rate('2026-11-02', '0.8700') }))
+  it('allows a part receipt on a foreign-currency invoice: an amount box, the synthetic rate, and the part sent as minor units', async () => {
+    let body: unknown
+    const saved = makeReceipt(604, { status: 'draft', receipt_number: 'RCT-UK-0604', journal: null, approved_by: null, allowed_actions: ['edit', 'submit'] })
+    mockApi(
+      formRoutes({
+        [rateUrl('2026-11-02')]: rate('2026-11-02', '0.8700'),
+        'POST /customer-receipts': ({ body: sent }) => {
+          body = sent
+          return ok(saved)
+        },
+        'GET /customer-receipts/604': ok(saved),
+      }),
+    )
     const user = userEvent.setup()
     renderApp('/ar/receipts/new?entity=MCUK')
     await user.selectOptions(await screen.findByLabelText(/^Customer \(required\)/), 'CUS-DE-RHEINBAU')
-    const settle = await screen.findByRole('checkbox', { name: /Settle in full/ })
-    expect(screen.queryByRole('button', { name: /Allocate in full/ })).not.toBeInTheDocument()
+    const amountBox = await screen.findByLabelText('Allocate to invoice INV-UK-0003')
+    expect(screen.queryByRole('checkbox', { name: /Settle in full/ })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/^Receipt date/), { target: { value: '2026-11-02' } })
-    await user.type(screen.getByLabelText(/^Amount received/), '10000')
-    await user.click(settle)
-    expect(screen.getByTestId('allocated')).toHaveTextContent('EUR 10,000.00')
+    await user.type(screen.getByLabelText(/^Amount received/), '4000.50')
+    await user.type(screen.getByLabelText(/^Payer reference/), 'SEPA 5521')
+    await user.type(amountBox, '4000.50')
+    expect(screen.getByTestId('allocated')).toHaveTextContent('EUR 4,000.50')
     expect(screen.getByTestId('allocation-state')).toHaveTextContent('Fully allocated.')
     expect(await screen.findByTestId('synthetic-rate')).toHaveTextContent('0.8700 GBP per 1 EUR')
-    expect(screen.getByTestId('functional-equivalent')).toHaveTextContent('£8,700.00')
+    expect(screen.getByTestId('functional-equivalent')).toHaveTextContent('£3,480.44')
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }))
+    await screen.findByTestId('receipt-number')
+    expect(body).toMatchObject({ currency_code: 'EUR', amount_minor: 400050, allocations: [{ invoice_id: 403, amount_minor: 400050 }] })
+  })
+
+  it('still refuses an allocation above what is outstanding on a foreign invoice', async () => {
+    mockApi(formRoutes())
+    const user = userEvent.setup()
+    renderApp('/ar/receipts/new?entity=MCUK')
+    await user.selectOptions(await screen.findByLabelText(/^Customer \(required\)/), 'CUS-DE-RHEINBAU')
+    await user.type(await screen.findByLabelText('Allocate to invoice INV-UK-0003'), '10000.01')
+    expect(await screen.findByText(/More than the .*outstanding on this invoice/)).toBeInTheDocument()
+  })
+
+  it('offers the operating account by default, and only accounts in the functional or the receipt currency', async () => {
+    mockApi(formRoutes())
+    const user = userEvent.setup()
+    renderApp('/ar/receipts/new?entity=MCUK')
+    await user.selectOptions(await screen.findByLabelText(/^Customer \(required\)/), 'CUS-GB-THAMES')
+    const select = await screen.findByLabelText(/^Bank account/)
+    expect(select).toHaveValue('11')
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['BA-UK-GBP-32 - GBP account 12 (GBP)', 'BA-UK-GBP-31 - GBP account 11 (GBP)'])
+    await user.selectOptions(screen.getByLabelText(/^Customer \(required\)/), 'CUS-DE-RHEINBAU')
+    await waitFor(() =>
+      expect(within(screen.getByLabelText(/^Bank account/)).getAllByRole('option').map((option) => option.textContent)).toContain('BA-UK-EUR-31 - EUR account 13 (EUR)'),
+    )
+    expect(within(screen.getByLabelText(/^Bank account/)).queryByRole('option', { name: /BA-UK-EUR-39/ })).not.toBeInTheDocument()
+    expect(within(screen.getByLabelText(/^Bank account/)).queryByRole('option', { name: /BA-UK-USD-31/ })).not.toBeInTheDocument()
+  })
+
+  it('tells the user, and says why, when a currency change makes the chosen account unusable', async () => {
+    mockApi(formRoutes())
+    const user = userEvent.setup()
+    renderApp('/ar/receipts/new?entity=MCUK')
+    await user.selectOptions(await screen.findByLabelText(/^Customer \(required\)/), 'CUS-DE-RHEINBAU')
+    await user.selectOptions(await screen.findByLabelText(/^Bank account/), '13')
+    expect(screen.getByLabelText(/^Bank account/)).toHaveValue('13')
+    await user.selectOptions(screen.getByLabelText(/^Customer \(required\)/), 'CUS-GB-THAMES')
+    const reason = 'The bank account chosen earlier cannot be used for this receipt: it is inactive or its currency is not GBP. BA-UK-GBP-31 is selected instead.'
+    await waitFor(() => expect(screen.getByLabelText(/^Bank account/)).toHaveAccessibleDescription(reason))
+    expect(screen.getByLabelText(/^Bank account/)).toHaveValue('11')
+    await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(reason))
+  })
+
+  it('sends the chosen bank account and shows the server refusal against the field', async () => {
+    let body: unknown
+    mockApi(
+      formRoutes({
+        'POST /customer-receipts': ({ body: sent }) => {
+          body = sent
+          return fail(422, 'bank_currency_mismatch', 'The bank account currency must be GBP.')
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/ar/receipts/new?entity=MCUK&customer=CUS-GB-THAMES')
+    await screen.findByLabelText('Allocate to invoice INV-UK-0001')
+    await user.selectOptions(await screen.findByLabelText(/^Bank account/), '12')
+    fireEvent.change(screen.getByLabelText(/^Receipt date/), { target: { value: '2026-11-02' } })
+    await user.type(screen.getByLabelText(/^Amount received/), '9500')
+    await user.type(screen.getByLabelText(/^Payer reference/), 'BACS 88123')
+    await user.click(screen.getByRole('button', { name: /Allocate in full for INV-UK-0001/ }))
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }))
+    expect(await screen.findByTestId('error-summary')).toHaveTextContent('Bank account: The bank account currency must be GBP.')
+    expect(body).toMatchObject({ bank_account_id: 12 })
   })
 
   it('says so when the customer has nothing open, and when the open invoices cannot be loaded', async () => {
@@ -586,6 +666,12 @@ describe('customer receipt detail', () => {
     expect(screen.getByTestId('realised-fx')).toHaveTextContent('No exchange difference')
     expect(screen.getByRole('link', { name: 'AR-UK-2026-11-0001' })).toHaveAttribute('href', '/gl/journals/96?entity=MCUK')
     expect(screen.getByText('BACS 88123')).toBeInTheDocument()
+  })
+
+  it('shows the bank account code, name, currency and GL account the receipt was paid into', async () => {
+    mockApi(routes(arReader, { 'GET /customer-receipts/605': ok(makeReceipt(605, { bank_account_code: 'BA-UK-EUR-31', bank_account_name: 'EUR account 13', bank_account_currency: 'EUR', bank_gl_account_code: '1013' })) }))
+    renderApp('/ar/receipts/605?entity=MCUK')
+    expect(await screen.findByTestId('receipt-bank')).toHaveTextContent('BA-UK-EUR-31 EUR account 13 (EUR), GL account 1013')
   })
 
   it.each([
@@ -682,5 +768,36 @@ describe('customer receipt detail', () => {
     mockApi(routes(group, { 'GET /customer-receipts/601': ok(makeReceipt(601)) }))
     renderApp('/ar/receipts/601?entity=MIEG')
     expect(await screen.findByTestId('wrong-entity')).toHaveTextContent('This customer receipt belongs to MCUK')
+  })
+})
+
+describe('customer invoice carrying amount and revaluation', () => {
+  it('shows carrying amount, rate and the last revaluation with a gain or loss in words for a foreign invoice', async () => {
+    mockApi(
+      routes(arReader, {
+        'GET /customer-invoices/506': ok(
+          makeInvoice(506, {
+            currency_code: 'EUR',
+            exchange_rate: '0.8650',
+            carrying_amount_minor: 2210000,
+            revaluation_adjustment_minor: -17500,
+            carrying_rate: '0.8431',
+            last_revaluation: { revaluation_id: 9, revaluation_number: 'FXR-UK-2026-10-0007', revaluation_date: '2026-10-31', closing_rate: '0.8431', adjustment_minor: -17500 },
+          }),
+        ),
+      }),
+    )
+    renderApp('/ar/invoices/506?entity=MCUK')
+    expect(await screen.findByTestId('carrying-amount')).toHaveTextContent('£22,100.00')
+    expect(screen.getByTestId('carrying-rate')).toHaveTextContent('0.8431')
+    expect(screen.getByTestId('last-revaluation')).toHaveTextContent('FXR-UK-2026-10-0007, 31 Oct 2026')
+    expect(screen.getByTestId('last-revaluation-adjustment')).toHaveTextContent('Loss of £175.00 (Cr)')
+  })
+
+  it('does not show the carrying section for a sterling invoice', async () => {
+    mockApi(routes(arReader, { 'GET /customer-invoices/507': ok(makeInvoice(507)) }))
+    renderApp('/ar/invoices/507?entity=MCUK')
+    await screen.findByTestId('invoice-number')
+    expect(screen.queryByTestId('carrying-section')).not.toBeInTheDocument()
   })
 })

@@ -159,15 +159,27 @@ describe('receipt allocation validation', () => {
     expect(result.errors.allocations).toBe('Allocate the receipt to at least one open invoice.')
   })
 
-  it('settles a foreign-currency invoice in full only', () => {
+  it('lets a foreign-currency invoice be part-settled, but never above what is outstanding', () => {
     const foreign = [openInvoiceDoc(403, 'INV-UK-0003', 1000000, { currency_code: 'EUR' })]
     const partial = check(form({ '403': '5,000.00' }, { amount: '5,000.00' }), foreign, eur, 'EUR')
-    expect(partial.rows[0]?.error).toBe('A foreign-currency invoice is settled in full: €10,000.00.')
-    expect(partial.input).toBeNull()
+    expect(partial.errors).toEqual({})
+    expect(partial.input).toMatchObject({ currency_code: 'EUR', amount_minor: 500000, allocations: [{ invoice_id: 403, amount_minor: 500000 }] })
 
-    const full = check(form({ '403': '10000.00' }, { amount: '10,000.00' }), foreign, eur, 'EUR')
-    expect(full.errors).toEqual({})
-    expect(full.input).toMatchObject({ currency_code: 'EUR', amount_minor: 1000000, allocations: [{ invoice_id: 403, amount_minor: 1000000 }] })
+    const over = check(form({ '403': '10000.01' }, { amount: '10,000.01' }), foreign, eur, 'EUR')
+    expect(over.rows[0]?.error).toBe('More than the €10,000.00 outstanding on this invoice.')
+    expect(over.input).toBeNull()
+  })
+
+  it('sends the bank account only when one is in force, and refuses when none can be used', () => {
+    const foreign = [openInvoiceDoc(403, 'INV-UK-0003', 1000000, { currency_code: 'EUR' })]
+    const state = form({ '403': '10000.00' }, { amount: '10,000.00' })
+    const withBank = validateReceipt(state, 1, 'EUR', eur, 'GBP', foreign, { id: 13 })
+    expect(withBank.input).toMatchObject({ bank_account_id: 13 })
+    const without = validateReceipt(state, 1, 'EUR', eur, 'GBP', foreign)
+    expect(without.input).not.toHaveProperty('bank_account_id')
+    const blocked = validateReceipt(state, 1, 'EUR', eur, 'GBP', foreign, { id: null, problem: 'No active bank account can be used for this receipt.' })
+    expect(blocked.input).toBeNull()
+    expect(blocked.errors.bank_account_id).toBe('No active bank account can be used for this receipt.')
   })
 
   it('refuses a receipt dated before the invoice, a zero allocation, and a missing payer reference', () => {

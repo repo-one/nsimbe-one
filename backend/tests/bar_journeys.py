@@ -670,3 +670,218 @@ def adjust_bar_reconciliation(ctx: dict) -> dict:
     """The started reconciliation taken through proposals and adjustments (not yet submitted)."""
     rec = api(ctx, "harriet.lowe", "GET", f"/reconciliations/{ctx['rec0']['id']}")
     return post_bar_adjustments(ctx, confirm_bar_proposals(ctx, rec))
+
+
+# =============================================================================================
+# Day 5: the EUR 2m contract (K-J1, K-J2), BF-J1 and scenario E's revaluation, via HTTP
+# =============================================================================================
+
+E, K = load("E"), load("day5-eur-2m-contract")
+
+
+def k_journals() -> dict[str, dict]:
+    return journals_of(K)
+
+
+def dimension(spec: dict, key: str) -> str | None:
+    """The first value of a dimension (customer, supplier, project, invoice) on a bar journal."""
+    for line in spec["lines"]:
+        if key in line["dimensions"]:
+            return line["dimensions"][key]
+    return None
+
+
+def register_bar_contract(ctx: dict) -> dict:
+    """hannah.doyle (Project Accountant) registers the contract from the YAML: its milestones, the
+    customer and the project by code. The signing rate is looked up server-side, never sent."""
+    inputs, company = K["inputs"], ctx["company"]
+    customers = api(ctx, "emma.whitfield", "GET", "/customers", company_id=company)["items"]
+    customer = next(c for c in customers if c["code"] == inputs["customer"]["code"])
+    projects = api(ctx, "hannah.doyle", "GET", "/projects", company_id=company)
+    project = next(p for p in projects if p["code"] == inputs["project"]["code"])
+    currency = k_journals()["K-J1"]["lines"][0]["txn_currency"]
+    ctx["contract_body"] = {
+        "company_id": company,
+        "contract_number": inputs["project"]["contract"],
+        "customer_id": customer["id"],
+        "project_id": project["id"],
+        "title": inputs["project"]["name"],
+        "currency_code": currency,
+        "contract_value_minor": inputs["project"]["contract_value_eur_minor"],
+        "signed_on": inputs["project"]["signed_date"],
+        "milestones": [
+            {
+                "code": m["id"],
+                "description": f"Milestone {m['id']}",
+                "share_percent": f"{Decimal(m['share_pct']):.2f}",
+                "amount_minor": m["eur_minor"],
+            }
+            for m in inputs["milestones"]
+        ],
+    }
+    ctx["customer"], ctx["project"] = customer, project
+    ctx["contract"] = api(ctx, "hannah.doyle", "POST", "/contracts", ctx["contract_body"], 201)
+    return ctx["contract"]
+
+
+def post_k_j1(ctx: dict) -> dict:
+    """K-J1: emma.whitfield prepares and submits INV-UK-1201, james.holloway approves."""
+    inputs, spec = K["inputs"], k_journals()["K-J1"]
+    invoice = api(
+        ctx,
+        "emma.whitfield",
+        "POST",
+        "/customer-invoices",
+        {
+            "company_id": ctx["company"],
+            "customer_code": inputs["customer"]["code"],
+            "invoice_date": spec["gl_date"],
+            "project_code": inputs["project"]["code"],
+            "contract_reference": inputs["project"]["contract"],
+            "description": spec["description"],
+            "retention_rate": "0",
+            "number": inputs["m1_invoice"]["id"],
+            "lines": [
+                {
+                    "description": spec["description"],
+                    "project_code": inputs["project"]["code"],
+                    "amount_minor": spec["lines"][0]["txn_amount_minor"],
+                }
+            ],
+        },
+        201,
+    )
+    ctx["k_invoice_draft"] = invoice
+    api(ctx, "emma.whitfield", "POST", f"/customer-invoices/{invoice['id']}/submit")
+    ctx["k_invoice"] = api(
+        ctx, "james.holloway", "POST", f"/customer-invoices/{invoice['id']}/approve"
+    )
+    return ctx["k_invoice"]
+
+
+def link_bar_milestone(ctx: dict) -> dict:
+    """hannah.doyle links milestone M1 to INV-UK-1201."""
+    m1_code = K["inputs"]["m1_invoice"]["id"]
+    milestone = ctx["contract"]["milestones"][0]
+    ctx["contract_linked"] = api(
+        ctx,
+        "hannah.doyle",
+        "POST",
+        f"/contracts/{ctx['contract']['id']}/milestones/{milestone['id']}/link-invoice",
+        {"customer_invoice_id": ctx["k_invoice"]["id"]},
+    )
+    assert m1_code == ctx["k_invoice"]["invoice_number"]
+    return ctx["contract_linked"]
+
+
+def post_k_j2(ctx: dict) -> dict:
+    """K-J2: emma.whitfield records the EUR receipt into BA-UK-EUR-01 (chosen from
+    `/settlement-bank-accounts`), richard.ashworth approves."""
+    receipt = K["inputs"]["receipt"]
+    accounts = api(
+        ctx,
+        "emma.whitfield",
+        "GET",
+        "/settlement-bank-accounts",
+        company_id=ctx["company"],
+        kind="ar_receipt",
+        currency="EUR",
+    )["items"]
+    ctx["k_bank_choices"] = accounts
+    bank = next(a for a in accounts if a["code"] == receipt["bank_account"])
+    draft = api(
+        ctx,
+        "emma.whitfield",
+        "POST",
+        "/customer-receipts",
+        {
+            "company_id": ctx["company"],
+            "customer_code": K["inputs"]["customer"]["code"],
+            "receipt_date": receipt["date"],
+            "amount_minor": receipt["eur_minor"],
+            "currency_code": k_journals()["K-J2"]["lines"][0]["txn_currency"],
+            "bank_account_id": bank["id"],
+            "payer_reference": "NOORDZEE M1",
+            "allocations": [
+                {"invoice_id": ctx["k_invoice"]["id"], "amount_minor": receipt["eur_minor"]}
+            ],
+        },
+        201,
+    )
+    ctx["k_receipt_draft"] = draft
+    api(ctx, "emma.whitfield", "POST", f"/customer-receipts/{draft['id']}/submit")
+    ctx["k_receipt"] = api(
+        ctx, "richard.ashworth", "POST", f"/customer-receipts/{draft['id']}/approve"
+    )
+    return ctx["k_receipt"]
+
+
+def post_bf_j1(ctx: dict) -> dict:
+    """BF-J1 (scenario H): sophie.hartley prepares the Bayern invoice (no PO), james.holloway
+    approves, with the Day 3 AP actors."""
+    spec = journals_of(H)["BF-J1"]
+    expense = spec["lines"][0]
+    invoice = api(
+        ctx,
+        "sophie.hartley",
+        "POST",
+        "/supplier-invoices",
+        {
+            "company_id": ctx["company"],
+            "counterparty_code": dimension(spec, "supplier"),
+            "supplier_invoice_number": dimension(spec, "invoice"),
+            "invoice_date": spec["gl_date"],
+            "lines": [
+                {
+                    "description": spec["description"],
+                    "account_code": expense["account"],
+                    "project_code": dimension(spec, "project"),
+                    "amount_minor": expense["txn_amount_minor"],
+                }
+            ],
+        },
+        201,
+    )
+    api(ctx, "sophie.hartley", "POST", f"/supplier-invoices/{invoice['id']}/submit")
+    ctx["bf_invoice"] = api(
+        ctx, "james.holloway", "POST", f"/supplier-invoices/{invoice['id']}/approve"
+    )
+    return ctx["bf_invoice"]
+
+
+def walk_day5(ctx: dict) -> dict:
+    """Everything E's ledger needs, through the API, on top of the Day 3/4 walk (`walk_abc` and
+    `post_ledger_side`): the contract, K-J1, the M1 link, K-J2 and BF-J1."""
+    register_bar_contract(ctx)
+    post_k_j1(ctx)
+    link_bar_milestone(ctx)
+    post_k_j2(ctx)
+    post_bf_j1(ctx)
+    return ctx
+
+
+def bar_period(ctx: dict, on: str) -> dict:
+    """The MCUK financial period that contains the date `on`."""
+    periods = api(ctx, "harriet.lowe", "GET", "/financial-periods", company_id=ctx["company"])
+    return next(p for p in periods if p["start_date"] <= on <= p["end_date"])
+
+
+def prepare_bar_revaluation(ctx: dict) -> dict:
+    """harriet.lowe (Group Treasury Analyst) previews, then prepares, the October revaluation."""
+    period = bar_period(ctx, E["inputs"]["revaluation_date"])
+    body = {"company_id": ctx["company"], "period_id": period["id"]}
+    ctx["e_period"] = period
+    ctx["e_preview"] = api(ctx, "harriet.lowe", "POST", "/fx-revaluations/preview", body)
+    ctx["e_revaluation"] = api(ctx, "harriet.lowe", "POST", "/fx-revaluations", body, 201)
+    return ctx["e_revaluation"]
+
+
+def approve_bar_revaluation(ctx: dict) -> dict:
+    """richard.ashworth (Financial Controller) approves and so posts it."""
+    ctx["e_posted"] = api(
+        ctx,
+        "richard.ashworth",
+        "POST",
+        f"/fx-revaluations/{ctx['e_revaluation']['id']}/approve",
+    )
+    return ctx["e_posted"]

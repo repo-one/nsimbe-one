@@ -46,6 +46,8 @@ READ_LEDGER = "gl.ledger.read"
 OB_PREPARE = "gl.opening_balances.prepare"
 OB_APPROVE = "gl.opening_balances.approve"
 OPENING = "opening_balance"
+# Day 5: their own workflows approve, reject and post these; the GL endpoints refuse them.
+OWN_WORKFLOW_SOURCES = frozenset({"fx_revaluation", "fx_conversion", "intercompany"})
 
 
 def prepare_permission(source: str) -> str:
@@ -253,6 +255,8 @@ def allowed_actions(
     access: AccessContext, journal: JournalHeader, has_live_reversal: bool
 ) -> list[str]:
     """Actions the caller may take now: status, permission in the journal's company, and SoD."""
+    if journal.source in OWN_WORKFLOW_SOURCES:
+        return []  # revaluation, FX and intercompany journals are decided in their own screens
     held = access.permissions_for(journal.company_id)
     is_preparer = journal.prepared_by_user_id == access.user.id
     actions: list[str] = []

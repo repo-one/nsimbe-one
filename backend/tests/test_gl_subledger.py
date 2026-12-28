@@ -480,6 +480,9 @@ def test_only_the_sub_ledger_sources_are_accepted(world, source):
         "bank_charges",
         "bank_suspense",
         "suspense_clearance",
+        "fx_revaluation",
+        "fx_conversion",
+        "intercompany",
     }
 
 

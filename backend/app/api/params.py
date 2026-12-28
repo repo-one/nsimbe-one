@@ -16,4 +16,5 @@ Search = Annotated[
     str | None, Query(max_length=100, description="Number, party code or party name.")
 ]
 OptionalDate = Annotated[date | None, Query(ge=MIN_DATE, le=MAX_DATE)]
+RequiredDate = Annotated[date, Query(ge=MIN_DATE, le=MAX_DATE)]
 OptionalId = Annotated[int | None, Query(ge=1, le=MAX_ID)]

@@ -35,7 +35,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     id: 'treasury',
     label: 'Treasury and projects',
     destinations: [
-      { id: 'fx', label: 'FX and Treasury', live: false },
+      { id: 'fx', label: 'FX and Treasury', live: true, path: () => '/treasury/cash', prefix: '/treasury' },
       { id: 'projects', label: 'Project Finance', live: false },
     ],
   },

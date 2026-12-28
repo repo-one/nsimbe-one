@@ -20,6 +20,7 @@ import {
   type DetailContext,
 } from '../documents/documentCommon'
 import { DocumentList, type Column } from '../documents/DocumentList'
+import { CarryingSection } from './CarryingSection'
 import {
   ActionBar,
   Amount,
@@ -419,6 +420,8 @@ function InvoiceView({ invoice, context }: { invoice: SupplierInvoice; context: 
           <Field term="Payment status">{PAYMENT_STATUS_LABEL[balance.payment_status] ?? balance.payment_status}</Field>
         </DetailList>
       </section>
+
+      {foreign ? <CarryingSection carrying={balance} heading="Carrying amount and revaluation" /> : null}
 
       <section aria-labelledby="credit-notes-heading" className="space-y-2">
         <h2 id="credit-notes-heading">Credit notes</h2>

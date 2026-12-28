@@ -68,6 +68,14 @@ DAY4_TABLES = {
     "suspense_items",
     "balance_sheet_reconciliations",
 }
+DAY5_TABLES = {
+    "fx_revaluations",
+    "fx_revaluation_lines",
+    "contracts",
+    "contract_milestones",
+    "fx_transactions",
+    "intercompany_transactions",
+}
 
 
 def _tables(database_url: str) -> set[str]:
@@ -78,17 +86,17 @@ def _tables(database_url: str) -> set[str]:
         engine.dispose()
 
 
-def test_upgrade_creates_exactly_the_day1_to_day3_tables(database_url, alembic_config):
+def test_upgrade_creates_exactly_the_day1_to_day5_tables(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
     assert _tables(database_url) == (
-        DAY1_TABLES | DAY2_TABLES | DAY3_TABLES | DAY4_TABLES | {"alembic_version"}
+        DAY1_TABLES | DAY2_TABLES | DAY3_TABLES | DAY4_TABLES | DAY5_TABLES | {"alembic_version"}
     )
 
 
 def test_upgrade_records_the_head_revision(engine):
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0004_day4_banking_reconciliation"
+    assert version == "0005_day5_fx_treasury"
 
 
 def test_downgrade_to_base_removes_all_tables(database_url, alembic_config):

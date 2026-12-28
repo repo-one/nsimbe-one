@@ -244,7 +244,8 @@ def test_approvals_need_an_accessible_company(api):
 
 
 def test_exchange_rates_are_the_eight_synthetic_eurgbp_rows(api):
-    page = api.get("sophie.hartley", "/exchange-rates")
+    # Day 5 seeds 496 synthetic demo rates on other pairs; EURGBP still has only the 8 bar rows
+    page = api.get("sophie.hartley", "/exchange-rates", **{"from": "EUR", "to": "GBP"})
     assert page["total"] == 8
     assert [r["rate_date"] for r in page["items"]] == sorted(
         (r["rate_date"] for r in page["items"]), reverse=True
@@ -260,8 +261,13 @@ def test_exchange_rates_are_the_eight_synthetic_eurgbp_rows(api):
         **{"from": "EUR", "to": "GBP", "date_from": "2026-10-05", "date_to": "2026-10-26"},
     )
     assert [r["rate_date"] for r in ranged["items"]][-1] == "2026-10-05" and ranged["total"] == 4
-    assert api.get("sophie.hartley", "/exchange-rates", **{"from": "USD"})["total"] == 0
-    assert len(api.get("sophie.hartley", "/exchange-rates", limit=3, offset=6)["items"]) == 2
+    assert (
+        api.get("sophie.hartley", "/exchange-rates", **{"from": "EUR", "to": "USD"})["total"] == 0
+    )
+    paged = api.get(
+        "sophie.hartley", "/exchange-rates", limit=3, offset=6, **{"from": "EUR", "to": "GBP"}
+    )
+    assert len(paged["items"]) == 2
 
 
 @pytest.mark.parametrize(

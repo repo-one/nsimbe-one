@@ -2,15 +2,22 @@
 
 Journal at approval (`ar_receipt`, description `Receipt {number}`, GL date = receipt date):
 
-    Dr 1010 functional amount received            (reference = receipt number)
-    Cr 1100 per allocation: invoice currency, amount allocated, invoice rate, carrying amount,
-            customer, reference = invoice number
-    7100    Cr gain / Dr loss in functional currency, only when non-zero
+    Dr bank  the receipt's bank account (GL code of `bank_account_id`; reference = receipt number):
+             functional-currency bank: the functional amount at the receipt-date rate (rate 1.0000,
+             Day 3); foreign-currency bank in the receipt currency: the receipt amount in that
+             currency at the receipt-date rate, functional = HALF_UP (K-J2 line 1)
+    Cr 1100  per allocation: invoice currency, amount allocated, CARRYING rate, customer,
+             reference = invoice number; then, only when the cleared carrying amount differs from
+             HALF_UP(amount x carrying rate), a transaction-0 "Carrying amount adjustment" line
+    7100     Cr gain / Dr loss in functional currency, only when non-zero
 
+Carrying amount and rate (AC4): carrying = functional amount due - carrying cleared by earlier
+receipts + adjustments of posted revaluation lines; the carrying rate is the closing rate of the
+invoice's latest posted revaluation, else the invoice rate. A partial receipt (Day 5, K-J2) clears
+HALF_UP(amount x carrying rate); a full receipt clears the remaining carrying amount exactly.
 Realised FX on an asset (CONVENTIONS s.5): functional received - carrying amount cleared; a
-positive figure is a gain. Foreign-currency invoices are settled in full (one receipt clears the
-whole outstanding amount); only functional-currency invoices can be part-paid. Cash on account is
-not supported on Day 3: allocations must add up to the receipt amount exactly.
+positive figure is a gain. Cash on account is not supported: allocations must add up to the
+receipt amount exactly.
 
 Write order (P1 triggers): allocations are written and refreshed while the receipt is a draft; the
 `journal_id` is set in the same UPDATE that sets status `approved`.
@@ -38,13 +45,21 @@ from app.engines.ar.common import (
     require_user,
     segregation,
 )
+from app.engines.fx.realised import calculate_realised_fx as fx_realised
 from app.engines.fx_rates import convert, rate_for
 from app.engines.ledger.money import format_rate
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.engines.numbering import next_number, validate_number
-from app.models import Company, Customer, CustomerInvoice, CustomerReceipt, ReceiptAllocation
+from app.engines.settlement import bank_gl_code, require_bank_currency, resolve_bank_account
+from app.models import (
+    BankAccount,
+    Company,
+    Customer,
+    CustomerInvoice,
+    CustomerReceipt,
+    ReceiptAllocation,
+)
 
-BANK_ACCOUNT = "1010"
 FX_ACCOUNT = "7100"
 MAX_AMOUNT_MINOR = 10**13
 UNIT_RATE = "1.0000"
@@ -53,12 +68,9 @@ UNIT_RATE = "1.0000"
 def calculate_realised_fx(carrying_minor: int, received_minor: int) -> int:
     """Asset rule (CONVENTIONS s.5): functional received - carrying cleared; positive = gain.
 
-    The one formula lives in the AP engine (`engines.ap.payments.calculate_realised_fx`, kind
-    "asset"); it is reused here.
+    The one formula lives in `engines.fx.realised.calculate_realised_fx` (kind "asset").
     """
-    from app.engines.ap.payments import calculate_realised_fx as realised_fx
-
-    return realised_fx(carrying_minor, received_minor, "asset")
+    return fx_realised(carrying_minor, received_minor, "asset")
 
 
 @dataclass
@@ -70,6 +82,7 @@ class AllocationLine:
     invoice_rate: str
     carrying_minor: int  # functional carrying amount cleared
     outstanding_before_minor: int
+    carrying_rate: str = UNIT_RATE  # latest posted revaluation's closing rate, else invoice_rate
 
 
 @dataclass
@@ -143,7 +156,8 @@ def allocate_receipt(
                 "receipt_before_invoice",
                 f"{label}: the receipt date is before invoice {invoice.invoice_number}.",
             )
-        balance = calculate_outstanding_balance(session, invoice.id)
+        # AC4: the carrying amount as at the receipt's GL date (later revaluations are ignored)
+        balance = calculate_outstanding_balance(session, invoice.id, carrying_as_at=receipt_date)
         if amount > balance.outstanding_minor:
             raise err(
                 "over_allocated",
@@ -153,14 +167,13 @@ def allocate_receipt(
                 outstanding_minor=balance.outstanding_minor,
             )
         full = amount == balance.outstanding_minor
-        if not full and invoice.currency_code != functional:
-            raise err(
-                "partial_foreign_settlement",
-                f"{label}: foreign-currency invoice {invoice.invoice_number} is settled in full "
-                f"({balance.outstanding_minor}); partial settlement is not supported.",
-                422,
-                outstanding_minor=balance.outstanding_minor,
-            )
+        # AC4: a full receipt clears the remaining carrying amount exactly; a partial one clears
+        # HALF_UP(amount x carrying rate), never more than what is carried.
+        cleared_carrying = (
+            balance.outstanding_carrying_minor
+            if full
+            else min(convert(amount, balance.carrying_rate), balance.outstanding_carrying_minor)
+        )
         lines.append(
             AllocationLine(
                 invoice_id=invoice.id,
@@ -168,8 +181,9 @@ def allocate_receipt(
                 currency_code=invoice.currency_code,
                 amount_minor=amount,
                 invoice_rate=invoice.exchange_rate,
-                carrying_minor=balance.outstanding_carrying_minor if full else amount,
+                carrying_minor=cleared_carrying,
                 outstanding_before_minor=balance.outstanding_minor,
+                carrying_rate=balance.carrying_rate,
             )
         )
     allocated = sum(line.amount_minor for line in lines)
@@ -219,13 +233,16 @@ def _parse(session: Session, company: Company, data: Mapping) -> tuple[Customer,
         raise err("unknown_customer", f"Customer {customer_code!r} does not exist in this company.")
     if not customer.is_active:
         raise err("customer_inactive", f"Customer {customer.code} is not active.")
-    bank = data.get("bank_account_code", BANK_ACCOUNT)
-    if bank != BANK_ACCOUNT:
-        raise err("invalid_bank_account", f"Only bank account {BANK_ACCOUNT} exists on Day 3.")
+    currency_code = require_currency(session, data.get("currency_code"))
+    bank = resolve_bank_account(
+        session, company, data.get("bank_account_id"), data.get("bank_account_code")
+    )
+    require_bank_currency(bank, company, currency_code)
     fields = {
         "receipt_date": as_date(data.get("receipt_date"), "receipt_date"),
         "amount_minor": as_int(data.get("amount_minor"), "amount_minor", 1, MAX_AMOUNT_MINOR),
-        "currency_code": require_currency(session, data.get("currency_code")),
+        "currency_code": currency_code,
+        "bank": bank,
         "payer_reference": as_text(data.get("payer_reference"), "payer_reference", maximum=50),
         "allocations": data.get("allocations"),
     }
@@ -274,7 +291,8 @@ def create_receipt_draft(session: Session, user_id: int, data: Mapping) -> Custo
         receipt_number=number,
         customer_id=customer.id,
         receipt_date=result.receipt_date,
-        bank_account_code=BANK_ACCOUNT,
+        bank_account_id=fields["bank"].id,
+        bank_account_code=bank_gl_code(session, fields["bank"]),
         currency_code=result.currency_code,
         amount_minor=result.amount_minor,
         payer_reference=fields["payer_reference"],
@@ -295,6 +313,7 @@ def create_receipt_draft(session: Session, user_id: int, data: Mapping) -> Custo
         receipt.id,
         "created",
         number=number,
+        bank_account=fields["bank"].code,
         customer=customer.code,
         amount_minor=receipt.amount_minor,
         payer_reference=receipt.payer_reference,
@@ -313,6 +332,8 @@ def update_receipt_draft(
     if user_id != receipt.recorded_by_user_id:
         raise err("forbidden", "Only the user who recorded the draft can change it.", 403)
     company = session.get(Company, receipt.company_id)
+    if data.get("bank_account_id") is None and not data.get("bank_account_code"):
+        data = {**data, "bank_account_id": receipt.bank_account_id}  # keep the chosen account
     customer, fields = _parse(session, company, data)
     result = allocate_receipt(
         session,
@@ -329,6 +350,9 @@ def update_receipt_draft(
             session, company, "customer_receipt", number, result.receipt_date
         )
     receipt.customer_id = customer.id
+    gl_code = bank_gl_code(session, fields["bank"])  # first: a query here would autoflush
+    receipt.bank_account_id = fields["bank"].id
+    receipt.bank_account_code = gl_code
     receipt.receipt_date = result.receipt_date
     receipt.currency_code = result.currency_code
     receipt.amount_minor = result.amount_minor
@@ -432,27 +456,42 @@ def approve_receipt(session: Session, user_id: int, receipt_id: int) -> Customer
             "record it again.",
             409,
         )
-    functional = session.get(Company, receipt.company_id).functional_currency_code
+    company = session.get(Company, receipt.company_id)
+    functional = company.functional_currency_code
     customer = session.get(Customer, receipt.customer_id)
-    lines = [
-        SubledgerLine(
-            account_code=BANK_ACCOUNT,
+    bank = session.get(BankAccount, receipt.bank_account_id)
+    if not bank.is_active:
+        raise err("unknown_bank_account", f"Bank account {bank.code} is not active.")
+    require_bank_currency(bank, company, receipt.currency_code)
+    if bank.currency_code == functional:
+        bank_line = SubledgerLine(  # A-J2-style: the converted functional amount, rate 1.0000
+            account_code=bank_gl_code(session, bank),
             side="Dr",
             currency_code=functional,
             transaction_amount_minor=result.functional_amount_minor,
             exchange_rate=UNIT_RATE,
             reference=receipt.receipt_number,
         )
-    ]
+    else:  # K-J2 line 1: the receipt currency at the receipt-date rate, functional HALF_UP
+        bank_line = SubledgerLine(
+            account_code=bank_gl_code(session, bank),
+            side="Dr",
+            currency_code=bank.currency_code,
+            transaction_amount_minor=result.amount_minor,
+            exchange_rate=result.receipt_rate,
+            functional_amount_minor=result.functional_amount_minor,
+            reference=receipt.receipt_number,
+        )
+    lines = [bank_line]
     for line in result.lines:
-        cleared = convert(line.amount_minor, line.invoice_rate)
+        cleared = convert(line.amount_minor, line.carrying_rate)
         lines.append(
             SubledgerLine(
                 account_code="1100",
                 side="Cr",
                 currency_code=line.currency_code,
                 transaction_amount_minor=line.amount_minor,
-                exchange_rate=line.invoice_rate,
+                exchange_rate=line.carrying_rate,
                 functional_amount_minor=cleared,
                 counterparty_type="customer",
                 counterparty_code=customer.code,
@@ -460,16 +499,17 @@ def approve_receipt(session: Session, user_id: int, receipt_id: int) -> Customer
             )
         )
         if line.carrying_minor != cleared:
-            # The invoice carries a functional amount that differs from amount x rate (rounding
-            # residue at posting): clear it exactly with a transaction-0 adjustment on 1100
-            # (the ledger allows it on a foreign-currency line with an explicit functional amount).
+            # The invoice carries a functional amount that differs from amount x carrying rate
+            # (rounding residue at posting, or a revaluation difference): clear it exactly with a
+            # transaction-0 adjustment on 1100 (the ledger allows it on a foreign-currency line
+            # with an explicit functional amount).
             lines.append(
                 SubledgerLine(
                     account_code="1100",
                     side="Cr" if line.carrying_minor > cleared else "Dr",
                     currency_code=line.currency_code,
                     transaction_amount_minor=0,
-                    exchange_rate=line.invoice_rate,
+                    exchange_rate=line.carrying_rate,
                     functional_amount_minor=abs(line.carrying_minor - cleared),
                     description="Carrying amount adjustment",
                     counterparty_type="customer",
@@ -516,6 +556,7 @@ def approve_receipt(session: Session, user_id: int, receipt_id: int) -> Customer
         "approved",
         number=receipt.receipt_number,
         journal_number=journal.journal_number,
+        bank_account=bank.code,
         realised_fx_minor=receipt.realised_fx_minor,
     )
     return receipt
