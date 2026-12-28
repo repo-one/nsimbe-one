@@ -79,8 +79,8 @@ def test_reference_data_matches_the_bar_exactly():
     )
 
 
-def test_the_chart_holds_the_33_bar_accounts_plus_the_7_day4_bank_accounts():
-    assert len(CHART_OF_ACCOUNTS) == 40
+def test_the_chart_holds_the_33_bar_accounts_plus_the_7_day4_bank_accounts_and_2_day5():
+    assert len(CHART_OF_ACCOUNTS) == 42  # 33 bar + 7 bank (Day 4) + 1300, 2300 (Day 5)
     assert tuple(row["code"] for row in DAY4_BANK_ACCOUNTS) == BANK_GL_CODES
     assert not {row["code"] for row in bar_accounts()} & set(BANK_GL_CODES)
     for row in DAY4_BANK_ACCOUNTS:
@@ -109,10 +109,12 @@ def test_inserted_rows_match_the_bar(world):
         }
         for row in rows
     ]
-    assert len(inserted) == 40
+    assert len(inserted) == 42
     by_code = {row["code"]: row for row in inserted}
     assert [by_code[row["code"]] for row in bar_accounts()] == bar_accounts()
-    assert sorted(set(by_code) - {row["code"] for row in bar_accounts()}) == list(BANK_GL_CODES)
+    assert sorted(set(by_code) - {row["code"] for row in bar_accounts()}) == sorted(
+        (*BANK_GL_CODES, "1300", "2300")
+    )
     assert all(row.is_active for row in rows)
 
 

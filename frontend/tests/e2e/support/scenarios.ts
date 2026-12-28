@@ -139,7 +139,52 @@ export interface ScenarioG {
   expected: { journals: ScenarioJournal[] }
 }
 
-function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'G' | 'H'): T {
+/** Scenario E (FX revaluation), Day 5. Only the parts the journeys read are typed. */
+export interface ScenarioE {
+  entity: string
+  functional_currency: string
+  inputs: {
+    revaluation_date: string
+    period: string
+    closing_rate: string
+    open_foreign_currency_monetary_balances: {
+      item: string
+      account: string
+      counterparty: string
+      eur_balance_minor: number
+      eur_balance_side: 'Dr' | 'Cr'
+      gbp_carrying_minor: number
+      gbp_carrying_side: 'Dr' | 'Cr'
+      invoice_date_rate?: string
+    }[]
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: Record<string, number | string>
+  }
+}
+
+/** The EUR 2m construction contract (K-J1, K-J2 and the 17 contract figures), Day 5. */
+export interface ScenarioContract {
+  entity: string
+  functional_currency: string
+  inputs: {
+    customer: { name: string; code: string }
+    project: { code: string; name: string; contract: string; contract_value_eur_minor: number; signed_date: string }
+    rate_at_signing: string
+    milestones: { id: string; share_pct: string; eur_minor: number }[]
+    m1_invoice: { id: string; eur_minor: number; gl_date: string; rate: string }
+    receipt: { eur_minor: number; date: string; account: string; bank_account: string; rate: string }
+    month_end_closing_rate: string
+    month_end_date: string
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: Record<string, number>
+  }
+}
+
+function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'E' | 'G' | 'H' | 'K'): T {
   return JSON.parse(readFileSync(path.join(runDir(), `bar-${id}.json`), 'utf8')) as T
 }
 
@@ -147,6 +192,8 @@ export const loadScenarioA = () => load<ScenarioA>('A')
 export const loadScenarioB = () => load<ScenarioB>('B')
 export const loadScenarioC = () => load<ScenarioC>('C')
 export const loadScenarioD = () => load<ScenarioD>('D')
+export const loadScenarioE = () => load<ScenarioE>('E')
+export const loadScenarioContract = () => load<ScenarioContract>('K')
 export const loadScenarioG = () => load<ScenarioG>('G')
 export const loadScenarioH = () => load<ScenarioH>('H')
 

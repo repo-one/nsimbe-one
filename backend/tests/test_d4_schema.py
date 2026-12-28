@@ -28,7 +28,7 @@ recon_template = bank_world.recon_template
 recon = bank_world.recon
 bank = bank_world.bank
 
-HEAD = "0004_day4_banking_reconciliation"
+HEAD = "0004_day4_banking_reconciliation"  # the migration these tests exercise
 NOW = "2026-10-31 09:00:00"
 TABLES = {
     "bank_accounts",
@@ -1002,7 +1002,7 @@ def _tables_and_triggers(database_url):
 def test_upgrade_creates_the_banking_tables_triggers_and_indexes_and_downgrade_removes_them(
     database_url, alembic_config
 ):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     tables, triggers, indexes, version = _tables_and_triggers(database_url)
     assert TABLES <= tables and triggers == BANKING_TRIGGERS and version == HEAD
     assert {
@@ -1015,7 +1015,7 @@ def test_upgrade_creates_the_banking_tables_triggers_and_indexes_and_downgrade_r
     tables, triggers, indexes, version = _tables_and_triggers(database_url)
     assert not TABLES & tables and triggers == set() and version == DAY3_HEAD
     assert not any("bank_txn" in i or "match_items" in i or "balance_sheet" in i for i in indexes)
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     tables, triggers, *_ = _tables_and_triggers(database_url)
     assert TABLES <= tables and triggers == BANKING_TRIGGERS
 
@@ -1023,7 +1023,7 @@ def test_upgrade_creates_the_banking_tables_triggers_and_indexes_and_downgrade_r
 def test_a_populated_day3_database_upgrades_with_empty_banking_tables(database_url, alembic_config):
     command.upgrade(alembic_config, "0002_day2_general_ledger")
     _seed_day2_database(database_url)
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(database_url)
     with engine.connect() as connection:
         for table in TABLES:
@@ -1040,8 +1040,9 @@ def test_downgrade_refuses_clearly_when_a_banking_row_exists_and_changes_nothing
     ensure_bank_account(bank)
     bank.session.commit()
     url = str(bank.session.get_bind().url)
-    before = _tables_and_triggers(url)
     config = make_alembic_config(url)
+    command.downgrade(config, HEAD)  # step back over 0005 (no Day 5 rows) to the 0004 schema
+    before = _tables_and_triggers(url)
     with pytest.raises(RuntimeError) as raised:
         command.downgrade(config, DAY3_HEAD)
     message = str(raised.value)

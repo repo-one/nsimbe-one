@@ -3,7 +3,8 @@
 Money is integer minor units. Exchange rates are stored as 4 dp text ("1.0000") and converted
 with Decimal. The immutability rules (posted journals, ledger entries) are SQLite triggers
 created by migrations 0002, 0003 (the Day 3 ledger hardening) and 0004 (the bank_ref tie); they
-are not expressible in the model.
+are not expressible in the model. Migration 0005 adds the sources fx_revaluation, fx_conversion
+and intercompany (Day 5).
 """
 
 from datetime import date, datetime
@@ -35,6 +36,9 @@ JOURNAL_SOURCES = (
     "bank_charges",
     "bank_suspense",
     "suspense_clearance",
+    "fx_revaluation",
+    "fx_conversion",
+    "intercompany",
 )
 COUNTERPARTY_TYPES = ("customer", "supplier", "contractor")
 JOURNAL_TYPES = ("standard", "accrual", "prepayment", "reclassification", "correction", "reversal")
@@ -85,7 +89,7 @@ class JournalHeader(Base):
         CheckConstraint(
             "source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice',"
             " 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense',"
-            " 'suspense_clearance')",
+            " 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany')",
             name="source_values",
         ),
         CheckConstraint(

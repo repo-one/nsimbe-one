@@ -1,6 +1,6 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors and 0004_day4_banking_reconciliation)
+# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation and 0005_day5_fx_treasury)
 
-Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described.
+Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. All rates and all amounts in the database are synthetic.
 
 Conventions used below:
 
@@ -8,7 +8,7 @@ Conventions used below:
 - Primary key and UNIQUE constraints are backed by SQLite auto-indexes named `sqlite_autoindex_<table>_<n>`. They are listed here under their constraint names.
 - `NULL` in the Default column means no default is declared.
 
-Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation), then `alembic_version`. 53 tables in all: 52 application tables and `alembic_version`.
+Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury), then `alembic_version`. 59 tables in all: 58 application tables and `alembic_version`; 132 triggers.
 
 The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
@@ -396,14 +396,14 @@ Constraints and indexes:
 
 ## journal_headers
 
-One row per journal: a manual journal, a reversal, a sub-ledger journal posted by AP or AR (`source` `ap_*` or `ar_*`, Day 3), an opening-balance (take-on) journal, or a bank journal (`bank_charges`, `bank_suspense`, `suspense_clearance`, Day 4). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
+One row per journal: a manual journal, a reversal, a sub-ledger journal posted by AP or AR (`source` `ap_*` or `ar_*`, Day 3), an opening-balance (take-on) journal, a bank journal (`bank_charges`, `bank_suspense`, `suspense_clearance`, Day 4), or an FX and treasury journal (`fx_revaluation`, `fx_conversion`, `intercompany`, Day 5). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
 | id | INTEGER | NO | NULL | PK | Surrogate primary key. |
 | company_id | INTEGER | NO | NULL | FK to companies.id; indexed (company_id, status) and (company_id, gl_date) | Company that owns the journal. |
-| journal_number | VARCHAR(30) | YES | NULL | UNIQUE | MJ-{entity prefix UK, EU or ME}-YYYY-MM-NNNN for manual journals; AP-{prefix}-YYYY-MM-NNNN or AR-{prefix}-YYYY-MM-NNNN for sub-ledger journals; OB-{prefix}-YYYY-MM-NNNN for the opening-balance journal; BK-{prefix}-YYYY-MM-NNNN for the three bank sources (series MJ, AP, AR, OB and BK in `journal_sequences`). NULL while the journal is a draft; assigned at first submission (or when a reversal is created), including for journals that are then rejected. |
-| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values; partial unique index | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, and (added by 0004) `opening_balance`, `bank_charges`, `bank_suspense` or `suspense_clearance`. Only `manual` and `opening_balance` are created through the journal workflow; every other source is posted by an engine. Sub-ledger, opening-balance and bank journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source process. At most one live (not rejected) `opening_balance` journal per company (partial unique index). |
+| journal_number | VARCHAR(30) | YES | NULL | UNIQUE | MJ-{entity prefix UK, EU or ME}-YYYY-MM-NNNN for manual journals; AP-{prefix}-YYYY-MM-NNNN or AR-{prefix}-YYYY-MM-NNNN for sub-ledger journals; OB-{prefix}-YYYY-MM-NNNN for the opening-balance journal; BK-{prefix}-YYYY-MM-NNNN for the three bank sources; FX-{prefix}-YYYY-MM-NNNN for `fx_revaluation` and `fx_conversion` journals, IC-{prefix}-YYYY-MM-NNNN for `intercompany` journals (series MJ, AP, AR, OB, BK, FX and IC in `journal_sequences`). NULL while the journal is a draft; assigned at first submission (or when a reversal is created), including for journals that are then rejected. |
+| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values; partial unique index | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, (added by 0004) `opening_balance`, `bank_charges`, `bank_suspense` or `suspense_clearance`, and (added by 0005) `fx_revaluation`, `fx_conversion` or `intercompany`. Only `manual` and `opening_balance` are created through the journal workflow; every other source is posted by an engine. Sub-ledger, opening-balance and bank journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source process. The three Day 5 sources are also refused by the journal approve, reject and post endpoints (409 `subledger_journal`): their own workflows (revaluation, FX transaction, intercompany) approve and post them. At most one live (not rejected) `opening_balance` journal per company (partial unique index). |
 | source_reference | VARCHAR(50) | YES | NULL | | Added by revision 0003. Reference of the source document: the supplier invoice number (the SB- number for a self-bill), the supplier credit note number, the payment number PAY-..., the customer invoice number or the receipt number; from Day 4 for a bank adjustment `{session number}/ADJ-{adjustment id}` and for a suspense clearance `SUSP-{bank transaction ID}`; NULL for manual and opening-balance journals. With `source`, links a journal back to its document; the document's `journal_id` links forward. |
 | journal_type | VARCHAR(20) | NO | NULL | CHECK ck_journal_headers_journal_type_values | standard, accrual, prepayment, reclassification, correction or reversal. The API refuses reversal as an input type; it is set only by the reverse action. |
 | gl_date | DATE | NO | NULL | indexed with company_id | General ledger date; decides the financial period. |
@@ -442,7 +442,7 @@ Constraints and indexes:
 - FK `fk_journal_headers_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
 - FK `fk_journal_headers_reverses_journal_id_journal_headers`: reverses_journal_id references `journal_headers (id)` (self-reference). None of the FKs has an ON DELETE/UPDATE clause.
 - UNIQUE `uq_journal_headers_journal_number` (journal_number). Several NULLs (drafts) are allowed because NULLs are distinct in SQLite.
-- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense', 'suspense_clearance')` (widened by 0004)
+- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense', 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany')` (widened by 0004 and 0005)
 - CHECK `ck_journal_headers_journal_type_values`: `journal_type IN ('standard', 'accrual', 'prepayment', 'reclassification', 'correction', 'reversal')`
 - CHECK `ck_journal_headers_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'posted', 'rejected')`
 - CHECK `ck_journal_headers_rejection_source_values`: `rejection_source IS NULL OR rejection_source IN ('validation', 'approver')`
@@ -550,7 +550,7 @@ Constraints and indexes:
 
 ## exchange_rates
 
-Synthetic daily exchange rates: functional-currency units per one unit of the transaction currency, one row per currency pair and date. Day 3 seeds exactly the eight EURGBP rows of the bar (`CONVENTIONS.md` section 4). Lookup is by exact date; there is no nearest-date fallback (Day 5 adds rate maintenance).
+Synthetic exchange rates: functional-currency units per one unit of the transaction currency, one row per currency pair and date (for EURGBP, GBP per 1 EUR). Day 3 seeds the eight EURGBP rows of the bar (`CONVENTIONS.md` section 4, source `synthetic_bar`); Day 5 seeds deterministic demo rates for the other pairs (source `synthetic_demo`) and lets a Treasury Analyst or Financial Controller add a rate (source `manual`). No rate is market data. Lookup is by exact date; there is no nearest-date fallback and no inverse or cross-rate derivation (`rate_not_found`). The table is insert-only from 0005: two triggers refuse UPDATE and DELETE, so a wrong rate is never edited in place.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -559,20 +559,24 @@ Synthetic daily exchange rates: functional-currency units per one unit of the tr
 | to_currency | CHAR(3) | NO | NULL | FK to currencies.code; in UNIQUE uq_exchange_rates_from_currency_to_currency_rate_date; CHECK ck_exchange_rates_pair_differs | Functional currency the rate converts into. The CHECK requires it to differ from from_currency. |
 | rate_date | DATE | NO | NULL | in UNIQUE uq_exchange_rates_from_currency_to_currency_rate_date; indexed | Date the rate applies to; documents use their own document date. |
 | rate | VARCHAR(20) | NO | NULL | CHECK ck_exchange_rates_rate_format | Rate as 4 dp text, for example '0.8650'; greater than zero. Text so that no float enters the money path. |
-| rate_type | VARCHAR(10) | NO | 'daily' | CHECK ck_exchange_rates_rate_type_values | daily or closing; informational on Day 3. |
-| source | VARCHAR(30) | NO | NULL |  | Where the rate came from. `synthetic_bar` for the seeded rates; they are synthetic, not market data. |
+| rate_type | VARCHAR(10) | NO | 'daily' | CHECK ck_exchange_rates_rate_type_values | daily or closing. A rate is looked up by pair and exact date whichever its type; a revaluation reads the rate of the period end date. |
+| source | VARCHAR(30) | NO | NULL | CHECK ck_exchange_rates_source_values | `synthetic_bar` (the eight bar EURGBP rates), `synthetic_demo` (the Day 5 seed's generated rates) or `manual` (entered by a user through `POST /exchange-rates`). The CHECK was added by 0005; existing rows keep `synthetic_bar`. All are synthetic, not market data. |
 | created_at | DATETIME | NO | NULL |  | Creation time, UTC. No database default. |
+| created_by_user_id | INTEGER | YES | NULL | FK to users.id | Added by 0005 (the last column). The user who entered a `manual` rate; NULL for seeded rates. |
 
 Constraints and indexes:
 
 - PK `pk_exchange_rates` (id)
 - FK `fk_exchange_rates_from_currency_currencies`: from_currency references `currencies (code)`
 - FK `fk_exchange_rates_to_currency_currencies`: to_currency references `currencies (code)`
+- FK `fk_exchange_rates_created_by_user_id_users`: created_by_user_id references `users (id)`
 - UNIQUE `uq_exchange_rates_from_currency_to_currency_rate_date` (from_currency, to_currency, rate_date)
 - CHECK `ck_exchange_rates_pair_differs`: `from_currency <> to_currency`
 - CHECK `ck_exchange_rates_rate_format`: `rate GLOB '[0-9]*' AND rate NOT GLOB '*[^0-9.]*' AND rate NOT GLOB '*.*.*' AND rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(rate AS REAL) > 0`
 - CHECK `ck_exchange_rates_rate_type_values`: `rate_type IN ('daily', 'closing')`
+- CHECK `ck_exchange_rates_source_values`: `source IN ('synthetic_bar', 'synthetic_demo', 'manual')` (added by 0005)
 - INDEX `ix_exchange_rates_rate_date` (rate_date)
+- Triggers: `trg_exchange_rates_no_delete`, `trg_exchange_rates_no_update` (see the Day 5 trigger list below)
 
 ---
 
@@ -1044,8 +1048,9 @@ Payment batches. Three different users create, approve and release (database CHE
 | company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company (legal entity) that owns the record. Every Day 3 document and party belongs to exactly one company. |
 | batch_number | VARCHAR(30) | NO | NULL | UNIQUE | PB-{CC}-{YYYY}-{NNNN}, unique. |
 | payment_date | DATE | NO | NULL | indexed | Payment date; the GL date of the payment journals and the date of the settlement rate. |
-| bank_account_code | VARCHAR(4) | NO | '1010' | CHECK ck_payment_batches_bank_account | Bank GL account; only 1010 on Day 3 (CHECK). Bank accounts are Day 4. |
-| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the bank account (the entity's functional currency on Day 3); payments inside may be in other currencies. |
+| bank_account_code | VARCHAR(4) | NO | '1010' |  | GL code of the bank account's GL account. The Day 3 CHECK that limited it to 1010 was dropped by 0005; triggers `trg_payment_batches_bank_account_insert` and `_update` require it to equal the GL code of `bank_account_id`. Kept so Day 3 reads still work; for the bar it is 1010. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; indexed | Added by 0005 (placed right after `bank_account_code`). The company bank account the batch pays from; must belong to the batch's company (trigger). Backfilled by the upgrade with the company's bank account on GL 1010 for existing batches. Frozen once released (trigger `trg_payment_batches_released_frozen`). |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the batch's bank account (the entity's functional currency or the document currency, engine `bank_currency_mismatch`); payments inside may be in other currencies. |
 | total_functional_minor | INTEGER | NO | '0' | CHECK ck_payment_batches_total_non_negative | Sum of the payments' functional_paid_minor; must equal them and be greater than zero on submission (trigger). |
 | payment_count | INTEGER | NO | '0' | CHECK ck_payment_batches_payment_count_non_negative | Number of supplier payments; must equal the actual count on submission (trigger). |
 | status | VARCHAR(20) | NO | 'draft' | CHECK ck_payment_batches_status_values, ck_payment_batches_approved_has_approver, ck_payment_batches_released_has_releaser, ck_payment_batches_rejected_has_reason; indexed | draft, pending_approval, approved, released, rejected or cancelled. |
@@ -1071,9 +1076,9 @@ Constraints and indexes:
 - FK `fk_payment_batches_approved_by_user_id_users`: approved_by_user_id references `users (id)`
 - FK `fk_payment_batches_released_by_user_id_users`: released_by_user_id references `users (id)`
 - FK `fk_payment_batches_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_payment_batches_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
 - UNIQUE `uq_payment_batches_batch_number` (batch_number)
 - CHECK `ck_payment_batches_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'released', 'rejected', 'cancelled')`
-- CHECK `ck_payment_batches_bank_account`: `bank_account_code IN ('1010')`
 - CHECK `ck_payment_batches_total_non_negative`: `total_functional_minor >= 0`
 - CHECK `ck_payment_batches_payment_count_non_negative`: `payment_count >= 0`
 - CHECK `ck_payment_batches_approver_not_creator`: `approved_by_user_id <> created_by_user_id`
@@ -1084,7 +1089,8 @@ Constraints and indexes:
 - CHECK `ck_payment_batches_rejected_has_reason`: `status <> 'rejected' OR rejection_reason IS NOT NULL`
 - INDEX `ix_payment_batches_company_id_payment_date` (company_id, payment_date)
 - INDEX `ix_payment_batches_company_id_status` (company_id, status)
-- Triggers: `trg_payment_batches_count_matches_payments`, `trg_payment_batches_draft_only_delete`, `trg_payment_batches_insert_draft_only`, `trg_payment_batches_released_frozen`, `trg_payment_batches_total_matches_lines` (see the Day 3 trigger list below)
+- INDEX `ix_payment_batches_bank_account_id` (bank_account_id) (added by 0005)
+- Triggers: `trg_payment_batches_bank_account_insert`, `trg_payment_batches_bank_account_update` (Day 5), `trg_payment_batches_count_matches_payments`, `trg_payment_batches_draft_only_delete`, `trg_payment_batches_insert_draft_only`, `trg_payment_batches_released_frozen`, `trg_payment_batches_total_matches_lines` (see the Day 3 and Day 5 trigger lists below)
 
 ---
 
@@ -1274,7 +1280,7 @@ Constraints and indexes:
 
 ## customer_receipts
 
-Customer receipts, recorded by one user and approved by another. Approval posts Dr 1010, Cr 1100 per allocated invoice, and 7100 for realised FX. The whole amount must be allocated to invoices: unallocated cash is not supported on Day 3.
+Customer receipts, recorded by one user and approved by another. Approval posts Dr the receipt's bank account (its GL account, in the bank account's currency), Cr 1100 per allocated invoice, and 7100 for realised FX. Since Day 5 the receipt chooses a bank account (`bank_account_id`) and may part-settle a foreign-currency invoice. The whole amount must still be allocated to invoices: unallocated cash is not supported.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -1283,7 +1289,8 @@ Customer receipts, recorded by one user and approved by another. Approval posts 
 | receipt_number | VARCHAR(30) | NO | NULL | UNIQUE | RCT-{CC}-{NNNN}, unique. |
 | customer_id | INTEGER | NO | NULL | FK to customers.id; indexed | Paying customer; must belong to the same company (trigger). |
 | receipt_date | DATE | NO | NULL | indexed | Date cash was received; the GL date of the journal and the date of the settlement rate. |
-| bank_account_code | VARCHAR(4) | NO | '1010' | CHECK ck_customer_receipts_bank_account | Bank GL account; only 1010 on Day 3 (CHECK). |
+| bank_account_code | VARCHAR(4) | NO | '1010' |  | GL code of the bank account's GL account. The Day 3 CHECK that limited it to 1010 was dropped by 0005; triggers `trg_customer_receipts_bank_account_insert` and `_update` require it to equal the GL code of `bank_account_id`. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; indexed | Added by 0005 (placed right after `bank_account_code`). The company bank account the cash is received into; must belong to the receipt's company (trigger); its currency is the functional currency or the receipt currency (engine `bank_currency_mismatch`). Backfilled by the upgrade with the company's bank account on GL 1010. Frozen once approved (trigger `trg_customer_receipts_approved_frozen`). |
 | currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Receipt currency; equals the allocated invoices' currency. |
 | amount_minor | INTEGER | NO | NULL | CHECK ck_customer_receipts_amount_positive | Amount received in minor units of currency_code; must equal the sum of the allocations and be greater than zero on submission (trigger). |
 | payer_reference | VARCHAR(50) | NO | NULL |  | Reference given by the payer (up to 50 characters). |
@@ -1314,10 +1321,10 @@ Constraints and indexes:
 - FK `fk_customer_receipts_approved_by_user_id_users`: approved_by_user_id references `users (id)`
 - FK `fk_customer_receipts_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
 - FK `fk_customer_receipts_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_customer_receipts_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
 - UNIQUE `uq_customer_receipts_receipt_number` (receipt_number)
 - UNIQUE `uq_customer_receipts_journal_id` (journal_id)
 - CHECK `ck_customer_receipts_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'rejected')`
-- CHECK `ck_customer_receipts_bank_account`: `bank_account_code IN ('1010')`
 - CHECK `ck_customer_receipts_receipt_rate_format`: `receipt_rate GLOB '[0-9]*' AND receipt_rate NOT GLOB '*[^0-9.]*' AND receipt_rate NOT GLOB '*.*.*' AND receipt_rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(receipt_rate AS REAL) > 0`
 - CHECK `ck_customer_receipts_amount_positive`: `amount_minor > 0`
 - CHECK `ck_customer_receipts_functional_amount_positive`: `functional_amount_minor > 0`
@@ -1328,7 +1335,8 @@ Constraints and indexes:
 - INDEX `ix_customer_receipts_company_id_receipt_date` (company_id, receipt_date)
 - INDEX `ix_customer_receipts_company_id_status` (company_id, status)
 - INDEX `ix_customer_receipts_customer_id` (customer_id)
-- Triggers: `trg_customer_receipts_approved_frozen`, `trg_customer_receipts_draft_only_delete`, `trg_customer_receipts_insert_draft_only`, `trg_customer_receipts_party_insert`, `trg_customer_receipts_party_update`, `trg_customer_receipts_total_matches_lines` (see the Day 3 trigger list below)
+- INDEX `ix_customer_receipts_bank_account_id` (bank_account_id) (added by 0005)
+- Triggers: `trg_customer_receipts_approved_frozen`, `trg_customer_receipts_bank_account_insert`, `trg_customer_receipts_bank_account_update`, `trg_customer_receipts_draft_only_delete`, `trg_customer_receipts_insert_draft_only`, `trg_customer_receipts_party_insert`, `trg_customer_receipts_party_update`, `trg_customer_receipts_total_matches_lines` (see the Day 3 and Day 5 trigger lists below)
 
 ---
 
@@ -1433,7 +1441,7 @@ Constraints and indexes:
 
 ## bank_accounts
 
-The company's bank accounts (Day 4). Each is linked to one asset account of the chart (`gl_account_id`, unique per company), is held in one currency, and is the unit that is reconciled. Names, bank names and masked numbers are synthetic (`SYN-****NNNN`). Foreign-currency accounts exist (EUR, USD, AED); only functional-currency accounts can have adjustment journals on Day 4. Day 3 payments and receipts still post to account 1010 whatever bank account is chosen elsewhere (Day 5 treasury work).
+The company's bank accounts (Day 4). Each is linked to one asset account of the chart (`gl_account_id`, unique per company), is held in one currency, and is the unit that is reconciled. Names, bank names and masked numbers are synthetic (`SYN-****NNNN`). Foreign-currency accounts exist (EUR, USD, AED). Since Day 5 AP payment batches and AR receipts choose one of the company's bank accounts (`payment_batches.bank_account_id`, `customer_receipts.bank_account_id`), fee and suspense adjustments on a foreign-currency account post in the account's currency at the rate of the GL date, and the FX and treasury tables (`fx_transactions`, `intercompany_transactions`, `fx_revaluation_lines`) refer to bank accounts.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -1921,6 +1929,306 @@ Constraints and indexes:
 
 ---
 
+## fx_revaluations
+
+One period-end revaluation of a company's foreign-currency monetary items (Day 5). Created by the engine as `proposed` together with its journal (source `fx_revaluation`, ledger status `pending_approval`); approved by a different user, which posts the journal and sets `posted`; or rejected with a reason. The number is `FXR-{UK|EU|ME}-{YYYY}-{MM}-{NN}` and the revaluation date is the period end date, which is also the GL date of the journal. One live (proposed or posted) revaluation per company and period (partial unique index); a posted or rejected revaluation is frozen (trigger) and no revaluation is ever deleted. The approver is never the preparer (CHECK). `total_gain_minor` and `total_loss_minor` are non-negative and `net_unrealised_minor` is their difference (CHECK). Amounts are functional-currency minor units. All exchange rates behind it are synthetic.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed; partial unique index | Company whose items were revalued. |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; partial unique index | Open financial period revalued; one live revaluation per company and period. |
+| revaluation_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_fx_revaluations_number_format | `FXR-{UK|EU|ME}-{YYYY}-{MM}-{NN}`, for example the first October 2026 revaluation of MCUK. The prefix is checked against the company by the engine. |
+| revaluation_date | DATE | NO | NULL |  | The period end date; the date of the closing rates and the GL date of the journal (trigger `journal_matches`). |
+| status | VARCHAR(10) | NO | 'proposed' | CHECK ck_fx_revaluations_status_values, ck_fx_revaluations_posted_has_approver, ck_fx_revaluations_approver_only_when_posted, ck_fx_revaluations_rejected_has_who_and_why; indexed | proposed, posted or rejected. Inserted only as proposed (trigger); posted needs an approver and a posted journal; rejected needs who, when and why. Shown to users as Proposed, Posted or Rejected. |
+| journal_id | INTEGER | NO | NULL | FK to journal_headers.id; UNIQUE | The revaluation journal (source `fx_revaluation`). NOT NULL and UNIQUE: created in the same transaction as the revaluation; a posted revaluation needs this journal posted (trigger). |
+| items_count | INTEGER | NO | NULL | CHECK ck_fx_revaluations_items_positive | Number of items with a non-zero adjustment (at least 1): the items that have journal lines. Items with a zero adjustment are also saved in `fx_revaluation_lines` but are not counted. |
+| total_gain_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluations_gain_non_negative, ck_fx_revaluations_net_equals_gain_less_loss | Sum of the gains, functional minor units, not negative. |
+| total_loss_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluations_loss_non_negative, ck_fx_revaluations_net_equals_gain_less_loss | Sum of the losses, functional minor units, not negative. |
+| net_unrealised_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluations_net_equals_gain_less_loss | Gains less losses, signed (CHECK). A gain on an asset and a decrease of a liability are gains; a loss on an asset and an increase of a liability are losses. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_fx_revaluations_approver_not_preparer, ck_fx_revaluations_rejector_not_preparer | User who prepared the revaluation (needs `fx.revaluations.prepare`). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_fx_revaluations_approver_not_preparer, ck_fx_revaluations_posted_has_approver, ck_fx_revaluations_approver_only_when_posted | User who approved and posted it (needs `fx.revaluations.approve`). CHECK: not the preparer; passes while NULL, so paired with `posted_has_approver` and `approver_only_when_posted`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_fx_revaluations_posted_has_approver, ck_fx_revaluations_approver_only_when_posted | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_fx_revaluations_rejector_not_preparer, ck_fx_revaluations_rejected_has_who_and_why | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_fx_revaluations_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_fx_revaluations_rejected_has_who_and_why | Reason given on rejection (engine requires one); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_fx_revaluations` (id)
+- FK `fk_fx_revaluations_company_id_companies`: company_id references `companies (id)`
+- FK `fk_fx_revaluations_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_fx_revaluations_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_fx_revaluations_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_fx_revaluations_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_fx_revaluations_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_fx_revaluations_revaluation_number` (revaluation_number)
+- UNIQUE `uq_fx_revaluations_journal_id` (journal_id)
+- CHECK `ck_fx_revaluations_status_values`: `status IN ('proposed', 'posted', 'rejected')`
+- CHECK `ck_fx_revaluations_number_format`: `revaluation_number GLOB 'FXR-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND substr(revaluation_number, 5, 2) IN ('UK', 'EU', 'ME')`
+- CHECK `ck_fx_revaluations_items_positive`: `items_count > 0`
+- CHECK `ck_fx_revaluations_gain_non_negative`: `total_gain_minor >= 0`
+- CHECK `ck_fx_revaluations_loss_non_negative`: `total_loss_minor >= 0`
+- CHECK `ck_fx_revaluations_net_equals_gain_less_loss`: `net_unrealised_minor = total_gain_minor - total_loss_minor`
+- CHECK `ck_fx_revaluations_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_fx_revaluations_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_fx_revaluations_posted_has_approver`: `status <> 'posted' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_fx_revaluations_approver_only_when_posted`: `status = 'posted' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_fx_revaluations_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- INDEX `ix_fx_revaluations_company_id_status` (company_id, status)
+- UNIQUE partial INDEX `uq_fx_revaluations_company_id_period_id_live` (company_id, period_id) WHERE `status <> 'rejected'`
+- Triggers: `trg_fx_revaluations_final_no_update`, `trg_fx_revaluations_insert_proposed`, `trg_fx_revaluations_journal_matches`, `trg_fx_revaluations_no_delete`, `trg_fx_revaluations_posted_needs_posted_journal` (see the Day 5 trigger list below)
+
+---
+
+## fx_revaluation_lines
+
+The items a revaluation revalued, one row per foreign-currency monetary item (Day 5): the transaction balance, the functional carrying amount, the closing rate taken from `exchange_rates`, the revalued amount and the adjustment (revalued less carrying, signed, debit positive; CHECK). Insert-only: no update, no delete, and rows can only be added while the revaluation is `proposed` (three triggers). The journal line numbers of the item line and of the 7200 line are stored once the journal exists. A line links at most one sub-ledger document (CHECK); a bank item names its bank account (CHECK `bank_kind_has_account`).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| revaluation_id | INTEGER | NO | NULL | FK to fx_revaluations.id; in UNIQUE uq_fx_revaluation_lines_revaluation_id_item_number | Parent revaluation. |
+| item_number | INTEGER | NO | NULL | in UNIQUE uq_fx_revaluation_lines_revaluation_id_item_number; CHECK ck_fx_revaluation_lines_item_number_positive | Position of the item, from 1, in item order (account code, then counterparty code, then reference). |
+| item_kind | VARCHAR(15) | NO | NULL | CHECK ck_fx_revaluation_lines_item_kind_values, ck_fx_revaluation_lines_bank_kind_has_account | bank (a bank account's GL account), debtor (1100, 1110), creditor (2100), intercompany (1300, 2300) or other (1150, 2150, 2160, 2900), derived from the account by the engine. |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | The monetary account revalued. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | The item's transaction currency (not the functional currency). |
+| closing_rate | VARCHAR(20) | NO | NULL | CHECK ck_fx_revaluation_lines_closing_rate_format | Closing rate used, 4 dp text, looked up from `exchange_rates` at the revaluation date for the pair (GBP per 1 unit for MCUK); never typed. Synthetic. |
+| bank_account_id | INTEGER | YES | NULL | FK to bank_accounts.id; CHECK ck_fx_revaluation_lines_bank_kind_has_account | For a bank item the bank account; NULL otherwise (CHECK `bank_kind_has_account`). |
+| counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_fx_revaluation_lines_counterparty_type_values | customer, supplier or contractor for a sub-ledger item; NULL otherwise. |
+| counterparty_code | VARCHAR(30) | YES | NULL |  | Customer, supplier or contractor code of the item; NULL for bank and intercompany items. |
+| reference | VARCHAR(50) | YES | NULL |  | The item's line reference (the invoice number for a document; the bank account code for a bank item). |
+| customer_invoice_id | INTEGER | YES | NULL | FK to customer_invoices.id; CHECK ck_fx_revaluation_lines_at_most_one_document; indexed | Open customer invoice the item is, when the reference is an open invoice of that counterparty; NULL otherwise. At most one of the three document columns is set. |
+| supplier_invoice_id | INTEGER | YES | NULL | FK to supplier_invoices.id; CHECK ck_fx_revaluation_lines_at_most_one_document; indexed | Open supplier invoice the item is, as above. |
+| supplier_credit_note_id | INTEGER | YES | NULL | FK to supplier_credit_notes.id; CHECK ck_fx_revaluation_lines_at_most_one_document; indexed | Open supplier credit note the item is, as above. |
+| transaction_balance_minor | INTEGER | NO | NULL |  | Signed sum of the transaction amounts of the item in the ledger (debit positive) at the revaluation date, in the currency's minor units. |
+| carrying_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluation_lines_adjustment_equals_revalued_less_carrying | Signed functional carrying amount (debit positive): the ledger balance of the item before this revaluation, earlier revaluation lines included. |
+| revalued_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluation_lines_adjustment_equals_revalued_less_carrying | HALF_UP(transaction balance x closing rate), signed, functional minor units (sign applied after rounding the absolute value). |
+| adjustment_minor | INTEGER | NO | NULL | CHECK ck_fx_revaluation_lines_adjustment_equals_revalued_less_carrying | Revalued less carrying, signed, debit positive (CHECK). Zero for an item that needs no journal lines (it is saved but listed without journal line numbers). |
+| item_journal_line_number | INTEGER | YES | NULL | CHECK ck_fx_revaluation_lines_item_journal_line_positive | Line number of the item's line in the revaluation journal (the transaction amount of that line is 0); NULL for a zero-adjustment item. |
+| fx_journal_line_number | INTEGER | YES | NULL | CHECK ck_fx_revaluation_lines_fx_journal_line_positive | Line number of the matching 7200 line in the journal; NULL for a zero-adjustment item. |
+
+Constraints and indexes:
+
+- PK `pk_fx_revaluation_lines` (id)
+- FK `fk_fx_revaluation_lines_revaluation_id_fx_revaluations`: revaluation_id references `fx_revaluations (id)`
+- FK `fk_fx_revaluation_lines_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_fx_revaluation_lines_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_fx_revaluation_lines_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_fx_revaluation_lines_customer_invoice_id_customer_invoices`: customer_invoice_id references `customer_invoices (id)`
+- FK `fk_fx_revaluation_lines_supplier_invoice_id_supplier_invoices`: supplier_invoice_id references `supplier_invoices (id)`
+- FK `fk_fx_revaluation_lines_supplier_credit_note_id_supplier_credit_notes`: supplier_credit_note_id references `supplier_credit_notes (id)`
+- UNIQUE `uq_fx_revaluation_lines_revaluation_id_item_number` (revaluation_id, item_number)
+- CHECK `ck_fx_revaluation_lines_item_number_positive`: `item_number >= 1`
+- CHECK `ck_fx_revaluation_lines_item_kind_values`: `item_kind IN ('bank', 'debtor', 'creditor', 'intercompany', 'other')`
+- CHECK `ck_fx_revaluation_lines_closing_rate_format`: `closing_rate GLOB '[0-9]*' AND closing_rate NOT GLOB '*[^0-9.]*' AND closing_rate NOT GLOB '*.*.*' AND closing_rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(closing_rate AS REAL) > 0`
+- CHECK `ck_fx_revaluation_lines_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor')`
+- CHECK `ck_fx_revaluation_lines_adjustment_equals_revalued_less_carrying`: `adjustment_minor = revalued_minor - carrying_minor`
+- CHECK `ck_fx_revaluation_lines_bank_kind_has_account`: `(item_kind = 'bank') = (bank_account_id IS NOT NULL)`
+- CHECK `ck_fx_revaluation_lines_at_most_one_document`: `(customer_invoice_id IS NOT NULL) + (supplier_invoice_id IS NOT NULL) + (supplier_credit_note_id IS NOT NULL) <= 1`
+- CHECK `ck_fx_revaluation_lines_item_journal_line_positive`: `item_journal_line_number IS NULL OR item_journal_line_number >= 1`
+- CHECK `ck_fx_revaluation_lines_fx_journal_line_positive`: `fx_journal_line_number IS NULL OR fx_journal_line_number >= 1`
+- INDEX `ix_fx_revaluation_lines_customer_invoice_id` (customer_invoice_id)
+- INDEX `ix_fx_revaluation_lines_supplier_credit_note_id` (supplier_credit_note_id)
+- INDEX `ix_fx_revaluation_lines_supplier_invoice_id` (supplier_invoice_id)
+- Triggers: `trg_fx_revaluation_lines_insert_while_proposed`, `trg_fx_revaluation_lines_no_delete`, `trg_fx_revaluation_lines_no_update` (see the Day 5 trigger list below)
+
+---
+
+## contracts
+
+Customer contracts, the Day 5 minimal register (Day 6 extends it without renaming it). A contract belongs to one company, customer and project, is in one currency and has a value; the signing rate is looked up in `exchange_rates` for the signed date and stored, never typed (1.0000 for a functional-currency contract). The number is `CT-{UK|EU|ME}-{YYYY}-{NNN}`. The customer and the project must belong to the contract's company (trigger). Status is `active` on Day 5. Rows are never edited by the Day 5 application.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company that owns the contract. |
+| contract_number | VARCHAR(20) | NO | NULL | UNIQUE; CHECK ck_contracts_number_format | `CT-{UK|EU|ME}-{YYYY}-{NNN}`, unique. The prefix is checked against the company by the engine. |
+| customer_id | INTEGER | NO | NULL | FK to customers.id; indexed | The customer; must belong to the contract's company (trigger). |
+| project_id | INTEGER | NO | NULL | FK to projects.id | The project the contract is for; must belong to the contract's company (trigger). |
+| title | VARCHAR(200) | NO | NULL | CHECK ck_contracts_title_not_blank | Contract title, not blank. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Contract currency. |
+| contract_value_minor | INTEGER | NO | NULL | CHECK ck_contracts_value_positive | Contract value in that currency's minor units, greater than zero. The milestone amounts add up to it (engine). |
+| signed_on | DATE | NO | NULL |  | Date the contract was signed; the date of the signing rate. |
+| signing_rate | VARCHAR(20) | NO | NULL | CHECK ck_contracts_signing_rate_format | Rate looked up in `exchange_rates` for `signed_on` (4 dp text) and stored; 1.0000 for a functional-currency contract. Not typed. |
+| status | VARCHAR(15) | NO | 'active' | CHECK ck_contracts_status_values; indexed | active (the only status the Day 5 application writes), completed or cancelled. |
+| created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who registered the contract (needs `contracts.manage`). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_contracts` (id)
+- FK `fk_contracts_company_id_companies`: company_id references `companies (id)`
+- FK `fk_contracts_customer_id_customers`: customer_id references `customers (id)`
+- FK `fk_contracts_project_id_projects`: project_id references `projects (id)`
+- FK `fk_contracts_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_contracts_created_by_user_id_users`: created_by_user_id references `users (id)`
+- UNIQUE `uq_contracts_contract_number` (contract_number)
+- CHECK `ck_contracts_status_values`: `status IN ('active', 'completed', 'cancelled')`
+- CHECK `ck_contracts_number_format`: `contract_number GLOB 'CT-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9]' AND substr(contract_number, 4, 2) IN ('UK', 'EU', 'ME')`
+- CHECK `ck_contracts_value_positive`: `contract_value_minor > 0`
+- CHECK `ck_contracts_signing_rate_format`: `signing_rate GLOB '[0-9]*' AND signing_rate NOT GLOB '*[^0-9.]*' AND signing_rate NOT GLOB '*.*.*' AND signing_rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(signing_rate AS REAL) > 0`
+- CHECK `ck_contracts_title_not_blank`: `length(trim(title)) > 0`
+- INDEX `ix_contracts_company_id_status` (company_id, status)
+- INDEX `ix_contracts_customer_id` (customer_id)
+- Triggers: `trg_contracts_party_insert` (see the Day 5 trigger list below)
+
+---
+
+## contract_milestones
+
+The milestones of a contract (Day 5): code, description, share of the contract value (two decimals, as text) and amount. The amounts add up to the contract value and the shares to 100.00 (engine). A milestone is linked once to one approved customer invoice of the same company, customer and currency whose gross amount equals the milestone amount (triggers); the link cannot be changed or removed and a linked milestone cannot be deleted. One invoice links at most one milestone (UNIQUE).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| contract_id | INTEGER | NO | NULL | FK to contracts.id; in UNIQUE uq_contract_milestones_contract_id_code | Parent contract; UNIQUE with the code. |
+| code | VARCHAR(20) | NO | NULL | in UNIQUE uq_contract_milestones_contract_id_code; CHECK ck_contract_milestones_code_not_blank | Milestone code (for example M1), not blank, unique within the contract. |
+| description | VARCHAR(200) | NO | NULL |  | What the milestone is. |
+| share_percent | VARCHAR(6) | NO | NULL | CHECK ck_contract_milestones_share_percent_format | Share of the contract value as text with two decimals, greater than 0 and at most 100 (CHECK); the shares of a contract add to 100.00 (engine). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_contract_milestones_amount_positive | Milestone amount in the contract currency's minor units, greater than zero; the amounts add up to the contract value (engine). A linked invoice's gross amount equals it (trigger). |
+| customer_invoice_id | INTEGER | YES | NULL | FK to customer_invoices.id; UNIQUE; CHECK ck_contract_milestones_link_complete | The approved customer invoice that bills this milestone; NULL until linked. UNIQUE: an invoice bills one milestone. Set once (trigger). |
+| linked_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_contract_milestones_link_complete | User who linked the invoice; set and cleared together with the link (CHECK). |
+| linked_at | DATETIME | YES | NULL | CHECK ck_contract_milestones_link_complete | Time of linking, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_contract_milestones` (id)
+- FK `fk_contract_milestones_contract_id_contracts`: contract_id references `contracts (id)`
+- FK `fk_contract_milestones_customer_invoice_id_customer_invoices`: customer_invoice_id references `customer_invoices (id)`
+- FK `fk_contract_milestones_linked_by_user_id_users`: linked_by_user_id references `users (id)`
+- UNIQUE `uq_contract_milestones_contract_id_code` (contract_id, code)
+- UNIQUE `uq_contract_milestones_customer_invoice_id` (customer_invoice_id)
+- CHECK `ck_contract_milestones_share_percent_format`: `share_percent GLOB '[0-9]*' AND share_percent NOT GLOB '*[^0-9.]*' AND share_percent NOT GLOB '*.*.*' AND share_percent GLOB '*[0-9].[0-9][0-9]' AND CAST(share_percent AS REAL) > 0 AND CAST(share_percent AS REAL) <= 100`
+- CHECK `ck_contract_milestones_amount_positive`: `amount_minor > 0`
+- CHECK `ck_contract_milestones_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_contract_milestones_link_complete`: `(customer_invoice_id IS NULL) = (linked_by_user_id IS NULL) AND (customer_invoice_id IS NULL) = (linked_at IS NULL)`
+- Triggers: `trg_contract_milestones_link_insert`, `trg_contract_milestones_link_set_once`, `trg_contract_milestones_link_update`, `trg_contract_milestones_linked_no_delete` (see the Day 5 trigger list below)
+
+---
+
+## fx_transactions
+
+Treasury conversions and same-currency transfers between two bank accounts of one company (Day 5). Prepared by a user with `treasury.transactions.prepare`, approved by a different user with `treasury.transactions.approve`, which posts the journal (source `fx_conversion`): debit the buy bank account, credit the sell bank account, the difference to 7100 as realised FX on conversion. A same-currency transfer has equal amounts and no realised FX (CHECK). The number is `FXT-{UK|EU|ME}-{YYYY}-{NNNN}`. Statuses `pending_approval`, `posted`, `rejected`; a posted or rejected row is frozen (trigger) and no row is deleted.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company that holds both bank accounts. |
+| transaction_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_fx_transactions_number_format | `FXT-{UK|EU|ME}-{YYYY}-{NNNN}`, unique. |
+| trade_date | DATE | NO | NULL | indexed | Trade date; the GL date of the journal and the date of the rates. |
+| sell_bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; CHECK ck_fx_transactions_accounts_differ | Bank account the currency is sold from (credited in the journal). Must belong to the company and be in `sell_currency` (trigger). Refused when its balance at the trade date is below the sell amount (engine, `insufficient_funds`). |
+| sell_currency | CHAR(3) | NO | NULL | FK to currencies.code; CHECK ck_fx_transactions_transfer_has_equal_amounts_and_no_fx | Currency sold (the sell bank account's currency). |
+| sell_amount_minor | INTEGER | NO | NULL | CHECK ck_fx_transactions_sell_amount_positive, ck_fx_transactions_transfer_has_equal_amounts_and_no_fx | Amount sold in the sell currency's minor units, greater than zero. |
+| buy_bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; CHECK ck_fx_transactions_accounts_differ | Bank account bought into; different from the sell account (CHECK); belongs to the company and is in `buy_currency` (trigger). |
+| buy_currency | CHAR(3) | NO | NULL | FK to currencies.code; CHECK ck_fx_transactions_transfer_has_equal_amounts_and_no_fx | Currency bought (the buy bank account's currency). |
+| buy_amount_minor | INTEGER | NO | NULL | CHECK ck_fx_transactions_buy_amount_positive, ck_fx_transactions_transfer_has_equal_amounts_and_no_fx | Amount bought in the buy currency's minor units, greater than zero. |
+| sell_rate | VARCHAR(20) | NO | NULL | CHECK ck_fx_transactions_sell_rate_format | Rate of the sell currency to the functional currency at the trade date, 4 dp text, from `exchange_rates`. Synthetic. |
+| buy_rate | VARCHAR(20) | NO | NULL | CHECK ck_fx_transactions_buy_rate_format | Rate of the buy currency to the functional currency at the trade date, 4 dp text, from `exchange_rates`. Synthetic. |
+| realised_fx_minor | INTEGER | NO | '0' | CHECK ck_fx_transactions_transfer_has_equal_amounts_and_no_fx | Realised FX on the conversion, signed functional minor units (positive gain), posted to 7100; 0 for a same-currency transfer (CHECK). |
+| reference | VARCHAR(50) | YES | NULL |  | Optional free reference, up to 50 characters. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_fx_transactions_status_values, ck_fx_transactions_posted_has_approver_and_journal, ck_fx_transactions_rejected_has_who_and_why; indexed | pending_approval, posted or rejected. Inserted only as pending_approval (trigger); posted needs an approver and a journal (CHECK); rejected needs who, when and why. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_fx_transactions_approver_not_preparer, ck_fx_transactions_rejector_not_preparer | User who prepared it (needs `treasury.transactions.prepare`). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_fx_transactions_approver_not_preparer, ck_fx_transactions_posted_has_approver_and_journal | Approver (needs `treasury.transactions.approve`). CHECK: not the preparer; passes while NULL. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_fx_transactions_posted_has_approver_and_journal | Time of approval and posting, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_fx_transactions_rejector_not_preparer, ck_fx_transactions_rejected_has_who_and_why | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_fx_transactions_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_fx_transactions_rejected_has_who_and_why | Reason given on rejection; required by CHECK when the status is rejected. |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_fx_transactions_posted_has_approver_and_journal | The posted journal (source `fx_conversion`); NULL until approval. UNIQUE; a posted transaction needs it posted (trigger). |
+
+Constraints and indexes:
+
+- PK `pk_fx_transactions` (id)
+- FK `fk_fx_transactions_company_id_companies`: company_id references `companies (id)`
+- FK `fk_fx_transactions_sell_bank_account_id_bank_accounts`: sell_bank_account_id references `bank_accounts (id)`
+- FK `fk_fx_transactions_sell_currency_currencies`: sell_currency references `currencies (code)`
+- FK `fk_fx_transactions_buy_bank_account_id_bank_accounts`: buy_bank_account_id references `bank_accounts (id)`
+- FK `fk_fx_transactions_buy_currency_currencies`: buy_currency references `currencies (code)`
+- FK `fk_fx_transactions_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_fx_transactions_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_fx_transactions_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_fx_transactions_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- UNIQUE `uq_fx_transactions_transaction_number` (transaction_number)
+- UNIQUE `uq_fx_transactions_journal_id` (journal_id)
+- CHECK `ck_fx_transactions_status_values`: `status IN ('pending_approval', 'posted', 'rejected')`
+- CHECK `ck_fx_transactions_number_format`: `transaction_number GLOB 'FXT-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]' AND substr(transaction_number, 5, 2) IN ('UK', 'EU', 'ME')`
+- CHECK `ck_fx_transactions_accounts_differ`: `sell_bank_account_id <> buy_bank_account_id`
+- CHECK `ck_fx_transactions_sell_amount_positive`: `sell_amount_minor > 0`
+- CHECK `ck_fx_transactions_buy_amount_positive`: `buy_amount_minor > 0`
+- CHECK `ck_fx_transactions_sell_rate_format`: `sell_rate GLOB '[0-9]*' AND sell_rate NOT GLOB '*[^0-9.]*' AND sell_rate NOT GLOB '*.*.*' AND sell_rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(sell_rate AS REAL) > 0`
+- CHECK `ck_fx_transactions_buy_rate_format`: `buy_rate GLOB '[0-9]*' AND buy_rate NOT GLOB '*[^0-9.]*' AND buy_rate NOT GLOB '*.*.*' AND buy_rate GLOB '*[0-9].[0-9][0-9][0-9][0-9]' AND CAST(buy_rate AS REAL) > 0`
+- CHECK `ck_fx_transactions_transfer_has_equal_amounts_and_no_fx`: `sell_currency <> buy_currency OR (sell_amount_minor = buy_amount_minor AND realised_fx_minor = 0)`
+- CHECK `ck_fx_transactions_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_fx_transactions_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_fx_transactions_posted_has_approver_and_journal`: `status <> 'posted' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND journal_id IS NOT NULL)`
+- CHECK `ck_fx_transactions_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- INDEX `ix_fx_transactions_company_id_status` (company_id, status)
+- INDEX `ix_fx_transactions_company_id_trade_date` (company_id, trade_date)
+- Triggers: `trg_fx_transactions_bank_accounts_insert`, `trg_fx_transactions_final_no_update`, `trg_fx_transactions_insert_pending`, `trg_fx_transactions_no_delete`, `trg_fx_transactions_posted_needs_posted_journal` (see the Day 5 trigger list below)
+
+---
+
+## intercompany_transactions
+
+Intercompany funding transfers between a bank account of one company and a bank account of another, in one currency (Day 5). The lending company posts Dr 1300 Intercompany receivable and Cr its bank account, the borrowing company Dr its bank account and Cr 2300 Intercompany payable (source `intercompany`, one journal per company, both posted in one transaction on approval). The approver is never the preparer (CHECK); approval needs the permission in both companies (engine). The number is `IC-{YYYY}-{NNNN}`, group-wide. A posted or rejected row is frozen and no row is deleted.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| ic_number | VARCHAR(20) | NO | NULL | UNIQUE; CHECK ck_intercompany_transactions_number_format | `IC-{YYYY}-{NNNN}`, unique, numbered across the group. |
+| from_company_id | INTEGER | NO | NULL | FK to companies.id; CHECK ck_intercompany_transactions_companies_differ; indexed | Company that sends the funds (posts Dr 1300 / Cr bank). Different from `to_company_id` (CHECK). |
+| to_company_id | INTEGER | NO | NULL | FK to companies.id; CHECK ck_intercompany_transactions_companies_differ; indexed | Company that receives the funds (posts Dr bank / Cr 2300). |
+| transaction_date | DATE | NO | NULL |  | Date of the transfer; the GL date of both journals and the date of each company's rate. |
+| currency_code | CHAR(3) | NO | NULL | FK to currencies.code | Currency of the transfer; both bank accounts are in it (trigger). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_intercompany_transactions_amount_positive | Amount in that currency's minor units, greater than zero. |
+| from_bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id | Sending company's bank account; belongs to that company, in the transaction currency (trigger). |
+| to_bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id | Receiving company's bank account; belongs to that company, in the transaction currency (trigger). |
+| description | VARCHAR(200) | NO | NULL | CHECK ck_intercompany_transactions_description_not_blank | Purpose of the funding, not blank. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_intercompany_transactions_status_values, ck_intercompany_transactions_posted_has_approver_and_journals, ck_intercompany_transactions_rejected_has_who_and_why; indexed | pending_approval, posted or rejected. Inserted only as pending_approval (trigger); posted needs an approver and both journals (CHECK); rejected needs who, when and why. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_intercompany_transactions_approver_not_preparer, ck_intercompany_transactions_rejector_not_preparer | User who prepared it (needs `treasury.intercompany.prepare`). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_intercompany_transactions_approver_not_preparer, ck_intercompany_transactions_posted_has_approver_and_journals | Approver (needs `treasury.intercompany.approve` in both companies). CHECK: not the preparer; passes while NULL. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_intercompany_transactions_posted_has_approver_and_journals | Time of approval and posting, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_intercompany_transactions_rejector_not_preparer, ck_intercompany_transactions_rejected_has_who_and_why | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_intercompany_transactions_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_intercompany_transactions_rejected_has_who_and_why | Reason given on rejection; required by CHECK when the status is rejected. |
+| from_journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_intercompany_transactions_journals_differ, ck_intercompany_transactions_posted_has_approver_and_journals | Sending company's journal (source `intercompany`); NULL until approval. UNIQUE; must differ from `to_journal_id` (CHECK). |
+| to_journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_intercompany_transactions_journals_differ, ck_intercompany_transactions_posted_has_approver_and_journals | Receiving company's journal (source `intercompany`); NULL until approval. UNIQUE. |
+
+Constraints and indexes:
+
+- PK `pk_intercompany_transactions` (id)
+- FK `fk_intercompany_transactions_from_company_id_companies`: from_company_id references `companies (id)`
+- FK `fk_intercompany_transactions_to_company_id_companies`: to_company_id references `companies (id)`
+- FK `fk_intercompany_transactions_currency_code_currencies`: currency_code references `currencies (code)`
+- FK `fk_intercompany_transactions_from_bank_account_id_bank_accounts`: from_bank_account_id references `bank_accounts (id)`
+- FK `fk_intercompany_transactions_to_bank_account_id_bank_accounts`: to_bank_account_id references `bank_accounts (id)`
+- FK `fk_intercompany_transactions_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_intercompany_transactions_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_intercompany_transactions_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_intercompany_transactions_from_journal_id_journal_headers`: from_journal_id references `journal_headers (id)`
+- FK `fk_intercompany_transactions_to_journal_id_journal_headers`: to_journal_id references `journal_headers (id)`
+- UNIQUE `uq_intercompany_transactions_ic_number` (ic_number)
+- UNIQUE `uq_intercompany_transactions_from_journal_id` (from_journal_id)
+- UNIQUE `uq_intercompany_transactions_to_journal_id` (to_journal_id)
+- CHECK `ck_intercompany_transactions_status_values`: `status IN ('pending_approval', 'posted', 'rejected')`
+- CHECK `ck_intercompany_transactions_number_format`: `ic_number GLOB 'IC-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'`
+- CHECK `ck_intercompany_transactions_companies_differ`: `from_company_id <> to_company_id`
+- CHECK `ck_intercompany_transactions_amount_positive`: `amount_minor > 0`
+- CHECK `ck_intercompany_transactions_description_not_blank`: `length(trim(description)) > 0`
+- CHECK `ck_intercompany_transactions_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_intercompany_transactions_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_intercompany_transactions_journals_differ`: `from_journal_id IS NULL OR from_journal_id <> to_journal_id`
+- CHECK `ck_intercompany_transactions_posted_has_approver_and_journals`: `status <> 'posted' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND from_journal_id IS NOT NULL AND to_journal_id IS NOT NULL)`
+- CHECK `ck_intercompany_transactions_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- INDEX `ix_intercompany_transactions_from_company_id_status` (from_company_id, status)
+- INDEX `ix_intercompany_transactions_to_company_id_status` (to_company_id, status)
+- Triggers: `trg_intercompany_bank_accounts_insert`, `trg_intercompany_final_no_update`, `trg_intercompany_insert_pending`, `trg_intercompany_no_delete`, `trg_intercompany_posted_needs_posted_journals` (see the Day 5 trigger list below)
+
+---
+
 ## Day 2 triggers
 
 Seven SQLite triggers, created by raw SQL in `0002_day2_general_ledger` and dropped by its `downgrade`. Revision 0003 drops and recreates them, unchanged, when it rebuilds the three ledger tables (SQLite cannot alter a CHECK in place). They are the database's own immutability rules and apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`, so the statement fails with an integrity error.
@@ -2066,9 +2374,48 @@ Eighteen SQLite triggers created in the banking section of `0004_day4_banking_re
 
 ---
 
+## Day 5 triggers: FX and treasury
+
+Twenty-nine SQLite triggers created or recreated by `0005_day5_fx_treasury` by raw SQL (`_rate_triggers()`, `_settlement_triggers()` and `_new_triggers()`), dropped by its `downgrade`. They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by group: insert-only exchange rates 2; bank account tied to the company and to `bank_account_code` on payment batches and customer receipts 4; revaluations 5; revaluation lines 3; contracts 1; contract milestones 4; FX transactions 5; intercompany records 5. Total 29. The other 103 triggers are carried over unchanged: 0005 rebuilds `journal_headers`, `exchange_rates`, `payment_batches` and `customer_receipts`, and recreates every existing trigger on them verbatim except `trg_payment_batches_released_frozen` and `trg_customer_receipts_approved_frozen`, which now also refuse a change to `bank_account_id`. The two exchange-rate triggers are the only bypass of the insert-only rule: a caller that must clear or correct the table (the seed's reset, a test) drops them first and recreates them afterwards with the statements in `_rate_triggers()`. The two settlement bank-account triggers contain two checks each, so their message cell shows both messages separated by ` / `.
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_contract_milestones_link_insert` | `contract_milestones`, INSERT | an invoice is given and it is not an approved invoice of the contract's company, customer and currency with a gross amount equal to the milestone amount | `a milestone links an approved invoice of the contract company, customer and currency with the same gross amount` | A milestone created already linked to a mismatching invoice. |
+| `trg_contract_milestones_link_set_once` | `contract_milestones`, UPDATE | the old row has an invoice and the invoice, the linking user or time, the amount or the contract changes | `a milestone invoice link is set once and cannot be changed` | Changing or removing a link once set, or changing a linked milestone's amount. |
+| `trg_contract_milestones_link_update` | `contract_milestones`, UPDATE | the invoice changes to a non-NULL value that is not an approved invoice of the contract's company, customer and currency with a gross amount equal to the milestone amount | `a milestone links an approved invoice of the contract company, customer and currency with the same gross amount` | Linking a milestone to an unapproved, foreign, other-currency or different-amount invoice. |
+| `trg_contract_milestones_linked_no_delete` | `contract_milestones`, DELETE | the old row has an invoice | `a linked milestone cannot be deleted` | Deleting a linked milestone. |
+| `trg_contracts_party_insert` | `contracts`, INSERT | the customer or the project is not in the contract's company | `the customer and the project must belong to the contract company` | A contract whose customer or project belongs to another company. |
+| `trg_customer_receipts_bank_account_insert` | `customer_receipts`, INSERT | the bank account is not an account of the receipt's company, or `bank_account_code` is not the GL code of the bank account | `the bank account must belong to the receipt company / bank_account_code must be the GL code of the bank account` | A receipt into another company's bank account, or with a code that disagrees with its bank account. |
+| `trg_customer_receipts_bank_account_update` | `customer_receipts`, UPDATE | as on insert | `the bank account must belong to the receipt company / bank_account_code must be the GL code of the bank account` | The same, on update. |
+| `trg_exchange_rates_no_delete` | `exchange_rates`, DELETE | always | `exchange rates are insert-only: delete refused` | Deleting a rate. The seed's reset and the tests drop and recreate these two triggers (the only bypass). |
+| `trg_exchange_rates_no_update` | `exchange_rates`, UPDATE | always | `exchange rates are insert-only: update refused` | Editing a rate. Rates are insert-only: a wrong rate is never corrected in place. |
+| `trg_fx_revaluation_lines_insert_while_proposed` | `fx_revaluation_lines`, INSERT | the parent revaluation is not `proposed` | `revaluation lines can only be added while the revaluation is proposed` | Adding items to a posted or rejected revaluation. |
+| `trg_fx_revaluation_lines_no_delete` | `fx_revaluation_lines`, DELETE | always | `revaluation lines are insert-only: delete refused` | Deleting a revalued item. |
+| `trg_fx_revaluation_lines_no_update` | `fx_revaluation_lines`, UPDATE | always | `revaluation lines are insert-only: update refused` | Changing a revalued item. |
+| `trg_fx_revaluations_final_no_update` | `fx_revaluations`, UPDATE | the old status is `posted` or `rejected` | `a posted or rejected revaluation cannot be changed` | Any change to a posted or rejected revaluation. |
+| `trg_fx_revaluations_insert_proposed` | `fx_revaluations`, INSERT | the new row's status is not `proposed` | `a revaluation can only be inserted as proposed` | Creating a revaluation that is already posted or rejected (workflow bypass). |
+| `trg_fx_revaluations_journal_matches` | `fx_revaluations`, INSERT | the journal is not an `fx_revaluation` journal of the same company, period and GL date as the revaluation date | `the journal must be an fx_revaluation journal of the same company, period and date` | A revaluation tied to a journal of another company, period, date or source. |
+| `trg_fx_revaluations_no_delete` | `fx_revaluations`, DELETE | always | `revaluations cannot be deleted` | Deleting a revaluation. |
+| `trg_fx_revaluations_posted_needs_posted_journal` | `fx_revaluations`, UPDATE | the new status is `posted` and the journal's status is not `posted` | `a revaluation can only be posted when its journal is posted` | Marking a revaluation posted while its journal is not posted. |
+| `trg_fx_transactions_bank_accounts_insert` | `fx_transactions`, INSERT | either bank account is not in the transaction's company or its currency differs from the stated sell or buy currency | `both bank accounts must belong to the company and match the sell and buy currencies` | A conversion between accounts of another company, or whose currencies are not the accounts' currencies. |
+| `trg_fx_transactions_final_no_update` | `fx_transactions`, UPDATE | the old status is `posted` or `rejected` | `a posted or rejected FX transaction cannot be changed` | Any change to a posted or rejected FX transaction. |
+| `trg_fx_transactions_insert_pending` | `fx_transactions`, INSERT | the new row's status is not `pending_approval` | `an FX transaction can only be inserted as pending_approval` | Creating an FX transaction that is already posted or rejected (workflow bypass). |
+| `trg_fx_transactions_no_delete` | `fx_transactions`, DELETE | always | `FX transactions cannot be deleted` | Deleting an FX transaction. |
+| `trg_fx_transactions_posted_needs_posted_journal` | `fx_transactions`, UPDATE | the new status is `posted` and the journal's status is not `posted` | `an FX transaction can only be posted when its journal is posted` | Marking an FX transaction posted while its journal is not posted. |
+| `trg_intercompany_bank_accounts_insert` | `intercompany_transactions`, INSERT | either bank account is not in its own company or is not in the transaction currency | `each bank account must belong to its company and be in the transaction currency` | A transfer whose accounts belong to the wrong company or are in another currency. |
+| `trg_intercompany_final_no_update` | `intercompany_transactions`, UPDATE | the old status is `posted` or `rejected` | `a posted or rejected intercompany record cannot be changed` | Any change to a posted or rejected intercompany record. |
+| `trg_intercompany_insert_pending` | `intercompany_transactions`, INSERT | the new row's status is not `pending_approval` | `an intercompany record can only be inserted as pending_approval` | Creating an intercompany record that is already posted or rejected (workflow bypass). |
+| `trg_intercompany_no_delete` | `intercompany_transactions`, DELETE | always | `intercompany records cannot be deleted` | Deleting an intercompany record. |
+| `trg_intercompany_posted_needs_posted_journals` | `intercompany_transactions`, UPDATE | the new status is `posted` and either journal is not `posted` | `an intercompany record can only be posted when both journals are posted` | Marking an intercompany record posted while either journal is not posted. |
+| `trg_payment_batches_bank_account_insert` | `payment_batches`, INSERT | the bank account is not an account of the batch's company, or `bank_account_code` is not the GL code of the bank account | `the bank account must belong to the payment batch company / bank_account_code must be the GL code of the bank account` | A payment batch settling into another company's bank account, or with a code that disagrees with its bank account. |
+| `trg_payment_batches_bank_account_update` | `payment_batches`, UPDATE | as on insert | `the bank account must belong to the payment batch company / bank_account_code must be the GL code of the bank account` | The same, on update. |
+
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0004_day4_banking_reconciliation` (`0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0005_day5_fx_treasury` (`0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

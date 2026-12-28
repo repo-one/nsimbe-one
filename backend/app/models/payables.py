@@ -14,6 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, utc_now
+from app.models.banking import default_settlement_bank_account_id
 from app.models.checks import exactly_one, line_value, rate_text, values_in
 
 INVOICE_TYPES = ("standard", "self_billed")
@@ -208,7 +209,6 @@ class PaymentBatch(Base):
     __tablename__ = "payment_batches"
     __table_args__ = (
         CheckConstraint(values_in("status", BATCH_STATUSES), name="status_values"),
-        CheckConstraint(values_in("bank_account_code", BANK_ACCOUNT_CODES), name="bank_account"),
         CheckConstraint("total_functional_minor >= 0", name="total_non_negative"),
         CheckConstraint("payment_count >= 0", name="payment_count_non_negative"),
         CheckConstraint("approved_by_user_id <> created_by_user_id", name="approver_not_creator"),
@@ -227,6 +227,7 @@ class PaymentBatch(Base):
         ),
         Index("ix_payment_batches_company_id_status", "company_id", "status"),
         Index("ix_payment_batches_company_id_payment_date", "company_id", "payment_date"),
+        Index("ix_payment_batches_bank_account_id", "bank_account_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -234,6 +235,9 @@ class PaymentBatch(Base):
     batch_number: Mapped[str] = mapped_column(String(30), unique=True)
     payment_date: Mapped[date]
     bank_account_code: Mapped[str] = mapped_column(String(4), default="1010", server_default="1010")
+    bank_account_id: Mapped[int] = mapped_column(
+        ForeignKey("bank_accounts.id"), default=default_settlement_bank_account_id
+    )
     currency_code: Mapped[str] = mapped_column(CHAR(3), ForeignKey("currencies.code"))
     total_functional_minor: Mapped[int] = mapped_column(default=0, server_default="0")
     payment_count: Mapped[int] = mapped_column(default=0, server_default="0")

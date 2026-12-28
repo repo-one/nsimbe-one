@@ -32,6 +32,7 @@ from app.engines.ap._common import (
     resolve_account,
     resolve_project,
 )
+from app.engines.carrying import carrying_rate, posted_revaluations
 from app.engines.fx_rates import convert, rate_for
 from app.engines.ledger.subledger import SubledgerLine
 from app.engines.numbering import (
@@ -873,10 +874,22 @@ def uncleared_credit_notes(session: Session, invoice_id: int) -> list[SupplierCr
     )
 
 
-def calculate_invoice_balance(session: Session, invoice_id: int) -> dict[str, Any]:
+def calculate_invoice_balance(
+    session: Session, invoice_id: int, carrying_as_at: date | None = None
+) -> dict[str, Any]:
     """total, credited (approved credit notes), paid (cash settled by released payments), open
     amount (transaction currency) and open carrying (functional), and `payment_status`:
-    unpaid | in_batch | paid | credited."""
+    unpaid | in_batch | paid | credited.
+
+    Carrying amount (Day 5, AC4): `open_carrying_minor` = functional total - the adjustments of
+    POSTED revaluation lines linked to the invoice (Dr +, so a credit adjustment makes the
+    liability grow) - the carrying of its approved credit notes (functional amount + their own
+    posted revaluation adjustments) - carrying cleared by released payments. It is also returned
+    as `carrying_amount_minor`, with `revaluation_adjustment_minor` (the invoice's own, Dr +),
+    `carrying_rate` (closing rate of the latest posted revaluation, else the invoice rate) and
+    `last_revaluation` (dict or None). AP settles in full only: a payment clears the whole open
+    carrying amount. `carrying_as_at` ignores revaluations dated after it (a settlement passes its
+    own GL date)."""
     invoice = load(session, SupplierInvoice, invoice_id, "Supplier invoice")
     notes = list(
         session.scalars(
@@ -887,7 +900,14 @@ def calculate_invoice_balance(session: Session, invoice_id: int) -> dict[str, An
         )
     )
     credited = sum(note.amount_minor for note in notes)
-    credited_functional = sum(note.functional_amount_minor for note in notes)
+    credited_functional = sum(
+        note.functional_amount_minor
+        + posted_revaluations(session, supplier_credit_note_id=note.id, as_at=carrying_as_at)[0]
+        for note in notes
+    )
+    adjustment, last = posted_revaluations(
+        session, supplier_invoice_id=invoice.id, as_at=carrying_as_at
+    )
     inv_lines = PaymentBatchLine.supplier_invoice_id == invoice.id
     note_ids = [note.id for note in notes]
     note_lines = PaymentBatchLine.supplier_credit_note_id.in_(note_ids or [-1])
@@ -899,7 +919,10 @@ def calculate_invoice_balance(session: Session, invoice_id: int) -> dict[str, An
     approved = invoice.status == "approved"
     open_minor = invoice.total_minor - credited - paid if approved else invoice.total_minor
     open_carrying = (
-        invoice.functional_total_minor - credited_functional - (settled_carrying - cleared_carrying)
+        invoice.functional_total_minor
+        - adjustment
+        - credited_functional
+        - (settled_carrying - cleared_carrying)
         if approved
         else invoice.functional_total_minor
     )
@@ -919,6 +942,40 @@ def calculate_invoice_balance(session: Session, invoice_id: int) -> dict[str, An
         "open_minor": open_minor,
         "functional_total_minor": invoice.functional_total_minor,
         "open_carrying_minor": open_carrying,
+        "carrying_amount_minor": open_carrying,
+        "revaluation_adjustment_minor": adjustment,
+        "carrying_rate": carrying_rate(last, invoice.exchange_rate),
+        "last_revaluation": last.as_dict() if last else None,
         "in_live_batch": in_batch,
         "payment_status": status,
+    }
+
+
+def calculate_credit_note_carrying(
+    session: Session, credit_note_id: int, carrying_as_at: date | None = None
+) -> dict[str, Any]:
+    """Carrying amount of a supplier credit note (AC4): functional amount + the adjustments of
+    POSTED revaluation lines linked to it (Dr +: a credit note is a debit balance on 2100) -
+    carrying cleared by a released payment. 0 once its payment is released. `carrying_rate` and
+    `last_revaluation` as for invoices."""
+    note = load(session, SupplierCreditNote, credit_note_id, "Supplier credit note")
+    adjustment, last = posted_revaluations(
+        session, supplier_credit_note_id=note.id, as_at=carrying_as_at
+    )
+    cleared = _released_sum(
+        session,
+        PaymentBatchLine.carrying_minor,
+        PaymentBatchLine.supplier_credit_note_id == note.id,
+    )
+    approved = note.status == "approved"
+    carrying = note.functional_amount_minor + adjustment - cleared if approved else 0
+    return {
+        "credit_note_id": note.id,
+        "currency_code": note.currency_code,
+        "amount_minor": note.amount_minor,
+        "functional_amount_minor": note.functional_amount_minor,
+        "revaluation_adjustment_minor": adjustment,
+        "carrying_amount_minor": carrying,
+        "carrying_rate": carrying_rate(last, note.exchange_rate),
+        "last_revaluation": last.as_dict() if last else None,
     }

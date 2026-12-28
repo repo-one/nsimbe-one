@@ -1,6 +1,10 @@
 import type { ApprovalItem, ApprovalType } from '../../types/ap'
+import type { TreasuryApprovalType } from '../../types/treasury'
 
-export const APPROVAL_TYPE_LABEL: Record<ApprovalType, string> = {
+/** Every kind the queue can hold: Days 3-4 plus the Day 5 treasury kinds (see types/treasury.ts). */
+export type AnyApprovalType = ApprovalType | TreasuryApprovalType
+
+export const APPROVAL_TYPE_LABEL: Record<AnyApprovalType, string> = {
   purchase_order: 'Purchase orders',
   supplier_invoice: 'Supplier invoices',
   supplier_credit_note: 'Supplier credit notes',
@@ -13,9 +17,12 @@ export const APPROVAL_TYPE_LABEL: Record<ApprovalType, string> = {
   suspense_clearance: 'Suspense clearances',
   opening_balance_journal: 'Opening balance journals',
   bsr_review: 'Balance sheet reconciliation reviews',
+  fx_revaluation: 'FX revaluations',
+  fx_transaction: 'FX transactions',
+  intercompany_transaction: 'Intercompany transfers',
 }
 
-export const APPROVAL_TYPE_SINGULAR: Record<ApprovalType, string> = {
+export const APPROVAL_TYPE_SINGULAR: Record<AnyApprovalType, string> = {
   purchase_order: 'Purchase order',
   supplier_invoice: 'Supplier invoice',
   supplier_credit_note: 'Supplier credit note',
@@ -28,10 +35,13 @@ export const APPROVAL_TYPE_SINGULAR: Record<ApprovalType, string> = {
   suspense_clearance: 'Suspense clearance',
   opening_balance_journal: 'Opening balance journal',
   bsr_review: 'Balance sheet reconciliation review',
+  fx_revaluation: 'FX revaluation',
+  fx_transaction: 'FX transaction',
+  intercompany_transaction: 'Intercompany transfer',
 }
 
 /** Display order of the groups on the approvals page. */
-export const APPROVAL_TYPE_ORDER: ApprovalType[] = [
+export const APPROVAL_TYPE_ORDER: AnyApprovalType[] = [
   'timesheet',
   'purchase_order',
   'supplier_invoice',
@@ -44,10 +54,13 @@ export const APPROVAL_TYPE_ORDER: ApprovalType[] = [
   'suspense_clearance',
   'opening_balance_journal',
   'bsr_review',
+  'fx_revaluation',
+  'fx_transaction',
+  'intercompany_transaction',
 ]
 
 /** Where each kind of document opens. A kind with no entry is shown as plain text, never as a link to nothing. */
-const APPROVAL_PATH: Partial<Record<ApprovalType, (id: number) => string>> = {
+const APPROVAL_PATH: Partial<Record<AnyApprovalType, (id: number) => string>> = {
   purchase_order: (id) => `/procurement/purchase-orders/${id}`,
   supplier_invoice: (id) => `/ap/invoices/${id}`,
   supplier_credit_note: (id) => `/ap/credit-notes/${id}`,
@@ -61,9 +74,12 @@ const APPROVAL_PATH: Partial<Record<ApprovalType, (id: number) => string>> = {
   suspense_clearance: () => '/bank/suspense',
   opening_balance_journal: (id) => `/gl/journals/${id}`,
   bsr_review: () => '/bank/balance-sheet',
+  fx_revaluation: (id) => `/treasury/revaluations/${id}`,
+  fx_transaction: (id) => `/treasury/transactions/${id}`,
+  intercompany_transaction: (id) => `/treasury/intercompany/${id}`,
 }
 
-export function approvalPath(item: Pick<ApprovalItem, 'type' | 'id'>): string | null {
+export function approvalPath(item: { type: AnyApprovalType; id: number }): string | null {
   return APPROVAL_PATH[item.type]?.(item.id) ?? null
 }
 
@@ -81,6 +97,6 @@ export function approvalActionLabel(item: Pick<ApprovalItem, 'action'>): string 
 }
 
 /** Count per kind, in display order, skipping kinds with nothing waiting. */
-export function countsByType(items: readonly ApprovalItem[]): { type: ApprovalType; count: number }[] {
+export function countsByType(items: readonly ApprovalItem[]): { type: AnyApprovalType; count: number }[] {
   return APPROVAL_TYPE_ORDER.map((type) => ({ type, count: items.filter((item) => item.type === type).length })).filter((entry) => entry.count > 0)
 }

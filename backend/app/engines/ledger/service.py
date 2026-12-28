@@ -71,6 +71,9 @@ OPENING = "opening_balance"
 # Sources that go through the draft -> submit -> approve -> post workflow of this module.
 WORKFLOW_SOURCES = ("manual", OPENING)
 SERIES_BY_SOURCE = {"manual": SERIES, OPENING: "OB"}
+# Day 5 journals owned by their own propose -> approve -> post workflow (see
+# `engines.ledger.subledger`); the GL manual workflow refuses them with 409 subledger_journal.
+FX_TREASURY_SOURCES = ("fx_revaluation", "fx_conversion", "intercompany")
 OPENING_ACCOUNT_TYPES = ("asset", "liability", "equity")
 # Entity prefix used in journal numbers MJ-{prefix}-YYYY-MM-NNNN.
 ENTITY_PREFIXES = {"MCUK": "UK", "MIEG": "EU", "MPME": "ME"}
@@ -187,6 +190,26 @@ def _load_journal(session: Session, journal_id: int) -> JournalHeader:
     if journal is None:
         raise _fail("not_found", "Journal not found.", 404)
     return journal
+
+
+def _subledger_error(journal: JournalHeader, instead: str) -> JournalError:
+    return _fail(
+        "subledger_journal",
+        f"Journal {journal.journal_number} comes from {journal.source} "
+        f"{journal.source_reference or '(no source document)'}; {instead}",
+        409,
+        source=journal.source,
+        source_reference=journal.source_reference,
+    )
+
+
+def _refuse_own_workflow(journal: JournalHeader) -> None:
+    """409 subledger_journal: an FX / treasury journal is approved, rejected and posted only by
+    its own process (`engines.ledger.subledger`), never through the GL manual workflow."""
+    if journal.source in FX_TREASURY_SOURCES:
+        raise _subledger_error(
+            journal, "approve, reject or post it through that process, not the journal workflow."
+        )
 
 
 def _require_status(journal: JournalHeader, *allowed: str) -> None:
@@ -804,6 +827,7 @@ def submit(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     `journal_rejected` is raised with `state_changed=True`: see the module docstring.
     """
     journal = _load_journal(session, journal_id)
+    _refuse_own_workflow(journal)
     _require_status(journal, DRAFT)
     if journal.prepared_by_user_id != user_id:
         raise _fail("forbidden", "Only the preparer can submit a draft.", 403)
@@ -835,6 +859,7 @@ def submit(session: Session, user_id: int, journal_id: int) -> JournalHeader:
 def approve(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     """pending_approval -> approved. Approver must differ from preparer (403). Re-validates."""
     journal = _load_journal(session, journal_id)
+    _refuse_own_workflow(journal)
     _require_status(journal, PENDING)
     if journal.prepared_by_user_id == user_id:
         raise _fail(
@@ -863,6 +888,15 @@ def approve(session: Session, user_id: int, journal_id: int) -> JournalHeader:
 def reject(session: Session, user_id: int, journal_id: int, reason: str) -> JournalHeader:
     """Approver rejects a pending journal with a reason of 3 to 500 characters."""
     journal = _load_journal(session, journal_id)
+    _refuse_own_workflow(journal)
+    return _reject_pending(session, user_id, journal, reason)
+
+
+def _reject_pending(
+    session: Session, user_id: int, journal: JournalHeader, reason: str
+) -> JournalHeader:
+    """pending_approval -> rejected by a user other than the preparer (shared with the FX /
+    treasury workflow in `engines.ledger.subledger`)."""
     _require_status(journal, PENDING)
     if journal.prepared_by_user_id == user_id:
         raise _fail(
@@ -890,6 +924,7 @@ def post(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     than the preparer must be on record (403 `segregation_of_duties` otherwise).
     """
     journal = _load_journal(session, journal_id)
+    _refuse_own_workflow(journal)
     _require_status(journal, APPROVED)
     return _post_approved(session, user_id, journal)
 
@@ -979,14 +1014,8 @@ def create_reversal(
     """
     original = _load_journal(session, journal_id)
     if original.source != "manual":
-        raise _fail(
-            "subledger_journal",
-            f"Journal {original.journal_number} comes from {original.source} "
-            f"{original.source_reference or '(no source document)'}; correct it through that "
-            "document or process, not by reversal.",
-            409,
-            source=original.source,
-            source_reference=original.source_reference,
+        raise _subledger_error(
+            original, "correct it through that document or process, not by reversal."
         )
     _require_status(original, POSTED)
     if original.reverses_journal_id is not None:

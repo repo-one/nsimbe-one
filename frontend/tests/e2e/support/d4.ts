@@ -57,6 +57,16 @@ export async function apiAs(baseURL: string, username: string): Promise<UserApi>
 
 export const barD = () => loadScenarioD()
 
+/**
+ * Since Day 5 the payment screens name the bank ACCOUNT ("BA-UK-GBP-01"), not its ledger account ("1010"). The bar names the
+ * ledger account of a payment; D's account block ties it to the bank account code.
+ */
+export function settlementBank(ledgerAccount: string): string {
+  const account = barD().inputs.account
+  if (account.ledger_account !== ledgerAccount) throw new Error(`The bar names no bank account for ledger account ${ledgerAccount}`)
+  return account.bank_account
+}
+
 /** "1,260,000.00" text of an amount in an input box / CSV cell: -1845000 -> "-18450.00". */
 export const amountText = inputAmount
 

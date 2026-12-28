@@ -257,6 +257,7 @@ def make_batch(w, **over) -> int:
         "batch_number": number("PB-UK-2026-"),
         "payment_date": "2026-10-26",
         "bank_account_code": "1010",
+        "bank_account_id": lookup(w, "SELECT id FROM bank_accounts WHERE code = 'BA-UK-GBP-01'"),
         "currency_code": "GBP",
         "status": "draft",
         "created_by_user_id": user(w, "hannah.doyle"),
@@ -329,6 +330,7 @@ def make_receipt(w, **over) -> int:
         "receipt_number": number("RCT-UK-"),
         "customer_id": party(w, "customers", "CUS-UK-TEST"),
         "receipt_date": "2026-10-30",
+        "bank_account_id": lookup(w, "SELECT id FROM bank_accounts WHERE code = 'BA-UK-GBP-01'"),
         "currency_code": "GBP",
         "amount_minor": 950_000,
         "payer_reference": "THAMESIDE APP 7",
@@ -445,8 +447,9 @@ def test_a_populated_day2_database_upgrades_with_empty_day3_tables_and_downgrade
         if not name.startswith(("trg_journal", "trg_ledger", "trg_rec_", "trg_bank_"))
     }
     # 11 ledger triggers + these = 85 Day 3 triggers; head adds the 18 Day 4 banking triggers
-    # (trg_rec_* and trg_bank_*, migration 0004 banking section) = 103 in total.
-    assert len(sub_ledger) == 74
+    # (trg_rec_* and trg_bank_*, migration 0004 banking section) and the 29 Day 5 triggers
+    # (migration 0005) = 132 in total, of which 74 + 29 are neither ledger nor banking.
+    assert len(sub_ledger) == 74 + 29
 
     command.downgrade(alembic_config, "0002_day2_general_ledger")
     assert _tables(database_url) == before
@@ -473,6 +476,7 @@ def test_downgrade_refuses_when_a_day3_table_holds_rows_and_changes_nothing(
     engine.dispose()
     # The downgrade first steps back over 0004 (empty banking tables: their triggers go), then is
     # refused at 0003 because exchange_rates holds a row; everything of Day 3 is left as it was.
+    command.downgrade(alembic_config, "0004_day4_banking_reconciliation")  # 0005: no Day 5 rows
     day3_triggers_before = {
         name for name in _triggers(database_url) if not name.startswith(("trg_rec_", "trg_bank_"))
     }
@@ -1438,11 +1442,12 @@ def test_payment_batch_checks_and_totals_on_submission(world):
     refused_insert(
         world,
         "payment_batches",
-        "ck_payment_batches_bank_account",
+        "bank_account_code must be the GL code of the bank account",  # Day 5 replaced the CHECK
         company_id=world.mcuk,
         batch_number=number("PB-UK-2026-"),
         payment_date="2026-10-26",
         bank_account_code="1020",
+        bank_account_id=lookup(world, "SELECT id FROM bank_accounts WHERE code = 'BA-UK-GBP-01'"),
         currency_code="GBP",
         created_by_user_id=user(world, "hannah.doyle"),
         created_at=NOW,
@@ -1474,6 +1479,7 @@ def test_payment_batch_checks_and_totals_on_submission(world):
         company_id=world.mcuk,
         batch_number=number("PB-UK-2026-"),
         payment_date="2026-10-26",
+        bank_account_id=lookup(world, "SELECT id FROM bank_accounts WHERE code = 'BA-UK-GBP-01'"),
         currency_code="GBP",
         status="approved",
         created_by_user_id=user(world, "hannah.doyle"),
@@ -1955,6 +1961,9 @@ def test_customer_receipt_checks(world):
         "receipt_number": number("RCT-UK-"),
         "customer_id": party(world, "customers", "CUS-UK-TEST"),
         "receipt_date": "2026-10-30",
+        "bank_account_id": lookup(
+            world, "SELECT id FROM bank_accounts WHERE code = 'BA-UK-GBP-01'"
+        ),
         "currency_code": "GBP",
         "amount_minor": 1,
         "payer_reference": "REF",
@@ -1968,7 +1977,10 @@ def test_customer_receipt_checks(world):
     for changes, constraint in (
         ({"amount_minor": 0}, "ck_customer_receipts_amount_positive"),
         ({"receipt_rate": "0.0000"}, "ck_customer_receipts_receipt_rate_format"),
-        ({"bank_account_code": "1020"}, "ck_customer_receipts_bank_account"),
+        (
+            {"bank_account_code": "1020"},
+            "bank_account_code must be the GL code of the bank account",
+        ),
         ({"status": "approved"}, "can only be inserted as a draft"),
         ({"payer_reference": None}, "NOT NULL constraint failed"),
     ):
@@ -2219,5 +2231,6 @@ def test_the_eleven_ledger_triggers_are_still_there_beside_the_sub_ledger_ones(w
         f"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND {LEDGER_TRIGGER_FILTER}",
     )
     assert ledger == 11
-    # 85 Day 3 triggers + the 18 Day 4 banking triggers of migration 0004 (trg_rec_*, trg_bank_*).
-    assert total == 85 + 18
+    # 85 Day 3 triggers + the 18 Day 4 banking triggers of migration 0004 (trg_rec_*, trg_bank_*)
+    # + the 29 Day 5 triggers of migration 0005.
+    assert total == 85 + 18 + 29

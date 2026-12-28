@@ -189,7 +189,8 @@ function AgeingCards({ ageing }: { ageing: DebtorAgeing }) {
               </li>
             ))}
           </ul>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+          {/* Labels wrap, amounts keep their width: a long label (retention) must not push amounts off a 390 px card. */}
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
             {BUCKET_ORDER.map((bucket) => (
               <div key={bucket} className="contents">
                 <dt className="meta">{BUCKET_LABEL[bucket]}</dt>
@@ -215,7 +216,7 @@ function AgeingCards({ ageing }: { ageing: DebtorAgeing }) {
       ))}
       <section aria-label={`Total in ${functional}`} className="panel p-3" data-testid="ageing-total">
         <h2 className="text-base">{`Total (${functional})`}</h2>
-        <dl className="mt-1 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+        <dl className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
           {BUCKET_ORDER.map((bucket) => (
             <div key={bucket} className="contents">
               <dt className="meta">{BUCKET_LABEL[bucket]}</dt>

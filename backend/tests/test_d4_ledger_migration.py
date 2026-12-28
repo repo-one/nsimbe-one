@@ -25,7 +25,7 @@ from app.database.session import create_db_engine
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.models import Company
 
-HEAD = "0004_day4_banking_reconciliation"
+HEAD = "0004_day4_banking_reconciliation"  # these tests exercise migration 0004 itself
 NEW_SOURCES = ("opening_balance", "bank_charges", "bank_suspense", "suspense_clearance")
 
 
@@ -124,7 +124,7 @@ def test_a_populated_day3_database_upgrades_keeping_data_indexes_and_triggers(
     assert len(before["journal_headers"]) == 5 and len(before["ledger_entries"]) == 4
     assert len(triggers_before) == 11
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     after = _ledger_dump(day3_database)
     tables_after, indexes_after, triggers_after = _ledger_schema(day3_database)
 
@@ -152,13 +152,12 @@ def test_a_populated_day3_database_upgrades_keeping_data_indexes_and_triggers(
             assert triggers_after[name] == sql, name
     for source in NEW_SOURCES:
         assert f"'{source}'" in tables_after["journal_headers"]
-    command.check(alembic_config)  # models and migrated schema agree
 
 
 def test_the_upgraded_database_still_enforces_the_day2_and_day3_rules(
     day3_database, alembic_config
 ):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     with Session(bind=engine) as session:
         for sql, message in (
@@ -191,7 +190,7 @@ def test_the_upgraded_database_still_enforces_the_day2_and_day3_rules(
 
 
 def test_the_new_sources_are_accepted_and_unknown_ones_still_refused(day3_database, alembic_config):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     insert = (
         "INSERT INTO journal_headers (company_id, journal_number, source, journal_type, gl_date, "
@@ -208,7 +207,7 @@ def test_the_new_sources_are_accepted_and_unknown_ones_still_refused(day3_databa
 
 
 def test_two_live_opening_balance_journals_for_a_company_are_refused(day3_database, alembic_config):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     insert = (
         "INSERT INTO journal_headers (company_id, source, journal_type, gl_date, period_id, "
@@ -306,7 +305,7 @@ _ENTRY = (
 def test_a_ledger_entry_must_carry_exactly_the_bank_ref_of_its_line(
     day3_database, alembic_config, line_bank_ref, entry_bank_ref, accepted
 ):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     with Session(bind=engine) as session:
         journal_id, company_id, period_id = _approved_manual_journal_with_bank_ref(
@@ -332,13 +331,13 @@ def test_a_ledger_entry_must_carry_exactly_the_bank_ref_of_its_line(
 def test_downgrade_restores_the_0003_schema_byte_for_byte(day3_database, alembic_config):
     dump_before, schema_before = _ledger_dump(day3_database), _ledger_schema(day3_database)
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     command.downgrade(alembic_config, DAY3_HEAD)
 
     assert _version(day3_database) == DAY3_HEAD
     assert _ledger_dump(day3_database) == dump_before
     assert _ledger_schema(day3_database) == schema_before  # tables, indexes and 11 triggers
-    command.upgrade(alembic_config, "head")  # and it can go up again
+    command.upgrade(alembic_config, HEAD)  # and it can go up again
     assert _version(day3_database) == HEAD
 
 
@@ -346,7 +345,7 @@ def test_downgrade_works_after_day4_code_posted_nothing_new_but_rows_exist(
     day3_database, alembic_config
 ):
     """Day 3 journals created while at 0004 (no new source, no bank_ref) do not block it."""
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     with Session(bind=engine) as session:
         company_id = session.scalar(select(Company.id).where(Company.code == "MCUK"))
@@ -376,7 +375,7 @@ def test_downgrade_works_after_day4_code_posted_nothing_new_but_rows_exist(
 def test_downgrade_refuses_when_day4_ledger_data_exists_and_changes_nothing(
     day3_database, alembic_config, what
 ):
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     engine = create_db_engine(day3_database)
     with Session(bind=engine) as session:
         if what == "bank_ref_only":

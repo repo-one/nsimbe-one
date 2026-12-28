@@ -7,6 +7,7 @@ import { useAnnouncer } from '../../hooks/useAnnouncer'
 import { useIsNarrow } from '../../hooks/useIsNarrow'
 import { useResource } from '../../hooks/useResource'
 import { arApi } from '../../services/arApi'
+import { apApi } from '../../services/apApi'
 import { formatDate } from '../../services/format'
 import { minorToInputText } from '../../services/money'
 import type { Company } from '../../types/api'
@@ -15,6 +16,8 @@ import { useCompany, useCurrencyFor, useDocLink } from '../documents/documentCom
 import { Amount } from '../documents/DocumentUi'
 import { ErrorSummary, FormActions, FormField, ReadOnlyField } from '../documents/FormKit'
 import { summaryItems, useSubmission } from '../documents/formState'
+import { BankAccountSelect } from '../ap/BankAccountSelect'
+import { BANK_CODE_FIELDS, allowedBankAccounts, effectiveBankAccount } from '../ap/bankChoice'
 import { ArRateField } from './ArRate'
 import { RECEIPT_CODE_FIELDS, emptyReceiptForm, receiptFormFrom, validateReceipt, type AllocationRow, type ReceiptFormState } from './receiptForm'
 
@@ -23,7 +26,7 @@ interface FormData {
   existing: CustomerReceipt | null
 }
 
-/** The amount typed against one invoice. A foreign-currency invoice is settled in full only, so it is a checkbox. */
+/** The amount typed against one invoice: any amount up to what is outstanding, in a foreign currency too. */
 function AllocationControl({
   row,
   id,
@@ -38,22 +41,6 @@ function AllocationControl({
   onChange: (text: string) => void
 }) {
   const full = minorToInputText(row.invoice.open_minor, minorUnits)
-  if (row.foreign) {
-    return (
-      <label className="inline-flex min-h-8 items-center gap-2 max-md:min-h-11">
-        <input
-          id={id}
-          type="checkbox"
-          className="size-4"
-          checked={row.text.trim() !== ''}
-          aria-describedby={describedBy}
-          aria-invalid={row.error ? true : undefined}
-          onChange={(event) => onChange(event.target.checked ? full : '')}
-        />
-        Settle in full ({row.invoice.currency_code} invoices are settled in full only)
-      </label>
-    )
-  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input
@@ -182,9 +169,20 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
     customerId === null ? Promise.resolve(null) : arApi.customer(customerId, signal),
   )
   const openInvoices = useMemo(() => (open.status === 'success' ? (open.data?.open_documents ?? []) : []), [open.status, open.data])
+  const [chosenBank, setChosenBank] = useState<number | null>(existing?.bank_account_id ?? null)
+  const bankCurrencies = useMemo(() => (currencyCode === '' ? [] : [currencyCode]), [currencyCode])
+  const banks = useResource(`settlement-banks:ar:${company.id}:${currencyCode}`, (signal) => apApi.settlementBankAccounts(company.id, 'ar_receipt', bankCurrencies, signal))
+  const allBanks = useMemo(() => banks.data?.items ?? [], [banks.data])
+  const allowedBanks = useMemo(() => allowedBankAccounts(allBanks, functional, bankCurrencies), [allBanks, functional, bankCurrencies])
+  const selection = useMemo(
+    () => effectiveBankAccount(allowedBanks, allBanks, chosenBank, functional, bankCurrencies, 'receipt'),
+    [allowedBanks, allBanks, chosenBank, functional, bankCurrencies],
+  )
+  const bank = banks.status === 'success' ? selection.account : null
+  const bankProblem = banks.status === 'success' && bank === null ? 'No active bank account can be used for this receipt.' : null
   const validation = useMemo(
-    () => validateReceipt(form, company.id, currencyCode, currency, functional, openInvoices),
-    [form, company.id, currencyCode, currency, functional, openInvoices],
+    () => validateReceipt(form, company.id, currencyCode, currency, functional, openInvoices, { id: bank?.id ?? null, problem: bankProblem }),
+    [form, company.id, currencyCode, currency, functional, openInvoices, bank, bankProblem],
   )
 
   const errors = { ...(submission.tried ? validation.errors : {}), ...(submission.problem?.fields ?? {}) }
@@ -195,6 +193,7 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
       { key: 'receipt_date', label: 'Receipt date', id: id('date') },
       { key: 'amount_minor', label: 'Amount', id: id('amount') },
       { key: 'payer_reference', label: 'Payer reference', id: id('reference') },
+      { key: 'bank_account_id', label: 'Bank account', id: id('bank') },
       { key: 'number', label: 'Receipt number', id: id('number') },
       { key: 'allocations', label: 'Allocation', id: id('allocations') },
       ...validation.rows.filter((row) => row.error).map((row) => ({ key: `allocation.${row.invoice.id}`, label: `Invoice ${row.invoice.number}`, id: `${base}-alloc-${row.invoice.id}` })),
@@ -219,7 +218,7 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
         announce(message)
         await navigate(link(`/ar/receipts/${saved.id}`), { state: { notice: message } })
       },
-      { codeToField: RECEIPT_CODE_FIELDS },
+      { codeToField: { ...RECEIPT_CODE_FIELDS, ...BANK_CODE_FIELDS } },
     )
   }
 
@@ -274,6 +273,7 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
         <ReadOnlyField label="Currency" hint="The customer's currency. A receipt is in the currency of the invoices it clears.">
           {currencyCode === '' ? <span className="meta">Choose a customer first.</span> : currencyCode}
         </ReadOnlyField>
+        <BankAccountSelect id={id('bank')} resource={banks} allowed={allowedBanks} value={bank?.id ?? null} onChange={setChosenBank} error={errors.bank_account_id} noun="receipt" functional={functional} reason={banks.status === 'success' ? selection.reason : null} />
         <FormField id={id('reference')} label="Payer reference" required error={errors.payer_reference} hint="The reference on the remittance or bank credit.">
           {(props) => <input {...props} className="field" value={form.payerReference} maxLength={50} onChange={(event) => set('payerReference', event.target.value)} />}
         </FormField>
@@ -301,8 +301,8 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
           Allocation to open invoices
         </h2>
         <p className="meta">
-          Allocate the receipt to this customer's open invoices. It must be allocated exactly in full: there is no cash on account on Day 3. A foreign-currency
-          invoice is settled in full only.
+          Allocate the receipt to this customer's open invoices. It must be allocated exactly in full: there is no cash on account on Day 3. You may allocate part of
+          an invoice, in a foreign currency too; the server works out the realised exchange difference on the part you settle.
         </p>
         <div id={id('allocations')} tabIndex={-1}>
           {errors.allocations ? (
@@ -345,6 +345,11 @@ function ReceiptForm({ company, data, initialCustomer }: { company: Company; dat
           <p className="mt-2 font-medium" data-testid="allocation-state">
             {allocationState}
           </p>
+          {bank && bank.currency_code !== functional ? (
+            <p className="meta mt-1" data-testid="bank-foreign-note">
+              {bank.code} is a {bank.currency_code} account: its bank line is posted in {bank.currency_code} at the synthetic rate of the receipt date.
+            </p>
+          ) : null}
           <p className="meta mt-1">Nothing is posted until the receipt is submitted and a second person approves it.</p>
         </section>
       </section>

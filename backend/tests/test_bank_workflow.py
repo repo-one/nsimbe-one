@@ -751,17 +751,123 @@ def test_money_in_on_a_fee_row_and_money_out_to_suspense_reverse_the_sides(recon
     assert figures.unreconciled_difference_minor == closing - figures.adjusted_ledger_minor
 
 
-def test_a_foreign_currency_bank_account_cannot_be_adjusted(recon):
-    account = bank_world.ensure_bank_account(
-        recon, code="BA-UK-EUR-01", gl_account_code="1020", currency_code="EUR"
+def _eur_account(bw):
+    return bank_world.ensure_bank_account(
+        bw, code="BA-UK-EUR-01", gl_account_code="1020", currency_code="EUR"
     )
-    rec = small_reconciliation(recon, account=account)
+
+
+def _rate_on(bw, day) -> str:
+    from app.models import ExchangeRate
+
+    return bw.session.scalars(
+        select(ExchangeRate.rate).where(
+            ExchangeRate.from_currency == "EUR",
+            ExchangeRate.to_currency == "GBP",
+            ExchangeRate.rate_date == day,
+        )
+    ).one()
+
+
+def test_fee_and_suspense_adjustments_on_a_foreign_currency_account_post_at_the_period_end_rate(
+    recon,
+):
+    """Day 5 (AC13): both lines in the account's currency at the exchange_rates rate of the GL
+    date (the period end), functional HALF_UP; Day 4 refused this."""
+    rec = small_reconciliation(recon, account=_eur_account(recon))
+    rate = _rate_on(recon, rec.period_end)
+    codes = {_gl_id(recon, c): c for c in ("1020", "6500", "2900")}
+    posted = {}
     for kind in ("bank_charges", "suspense"):
-        with refused("foreign_currency_adjustment_not_supported", 422):
-            adjustments.propose_adjustment(recon.session, recon.harriet, rec, kind)
-        with refused("foreign_currency_adjustment_not_supported"):
+        plan = adjustments.plan_adjustment(recon.session, rec, kind)
+        assert {line.currency_code for line in plan.lines} == {"EUR"}
+        assert {line.exchange_rate for line in plan.lines} == {rate}
+        adjustment = adjustments.propose_adjustment(recon.session, recon.harriet, rec, kind)
+        posted[kind] = adjustments.approve_adjustment(
+            recon.session, recon.richard, rec, adjustment.id
+        )
+    from decimal import ROUND_HALF_UP, Decimal
+
+    def half_up(amount):
+        return int((Decimal(amount) * Decimal(rate)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+    def lines(adjustment):
+        return [
+            (
+                codes[x.account_id],
+                x.side,
+                x.currency_code,
+                x.transaction_amount_minor,
+                x.exchange_rate,
+                x.functional_amount_minor,
+                x.bank_ref,
+            )
+            for x in recon.session.scalars(
+                select(JournalLine)
+                .where(JournalLine.journal_id == adjustment.journal_id)
+                .order_by(JournalLine.line_number)
+            )
+        ]
+
+    assert lines(posted["bank_charges"]) == [
+        ("1020", "Dr", "EUR", 1000, rate, half_up(1000), "BT-9001"),
+        ("6500", "Cr", "EUR", 1000, rate, half_up(1000), "BT-9001"),
+    ]
+    assert lines(posted["suspense"]) == [
+        ("2900", "Dr", "EUR", 2000, rate, half_up(2000), "BT-9002"),
+        ("1020", "Cr", "EUR", 2000, rate, half_up(2000), "BT-9002"),
+        ("1020", "Dr", "EUR", 500, rate, half_up(500), "BT-9003"),
+        ("2900", "Cr", "EUR", 500, rate, half_up(500), "BT-9003"),
+    ]
+    for adjustment in posted.values():
+        header = recon.session.get(JournalHeader, adjustment.journal_id)
+        assert header.status == "posted"
+        assert header.total_debit_minor == header.total_credit_minor
+    # The reconciliation figures stay in the account's currency.
+    figures = sessions.reconciliation_figures(recon.session, rec)
+    assert figures.currency_code == "EUR"
+    assert figures.adjustments_minor == 1000 - 2000 + 500
+
+
+def test_a_foreign_currency_adjustment_needs_a_rate_for_the_period_end(recon):
+    rec = small_reconciliation(recon, account=_eur_account(recon), period_end="2026-10-30")
+    assert rec.period_end.isoformat() == "2026-10-30"  # no EUR rate on this date
+    for kind in ("bank_charges", "suspense"):
+        with refused("rate_not_found", 422):
             adjustments.plan_adjustment(recon.session, rec, kind)
+        with refused("rate_not_found"):
+            adjustments.propose_adjustment(recon.session, recon.harriet, rec, kind)
     assert recon.session.scalars(select(ReconciliationAdjustment)).all() == []
+
+
+def test_a_foreign_currency_suspense_item_clears_at_the_clearing_date_rate(recon):
+    from app.engines.banking import suspense
+
+    rec = small_reconciliation(recon, account=_eur_account(recon))
+    adjustment = adjustments.propose_adjustment(recon.session, recon.harriet, rec, "suspense")
+    adjustments.approve_adjustment(recon.session, recon.richard, rec, adjustment.id)
+    from app.models import SuspenseItem
+
+    item = recon.session.scalars(
+        select(SuspenseItem).where(SuspenseItem.amount_minor == -2000)
+    ).one()
+    suspense.prepare_clearance(
+        recon.session,
+        recon.harriet,
+        item.id,
+        {"account_code": "6500", "gl_date": "2026-10-31", "reason": "Supplier payment cleared"},
+    )
+    suspense.approve_clearance(recon.session, recon.richard, item.id)
+    rate = _rate_on(recon, date(2026, 10, 31))
+    shape = [
+        (x.currency_code, x.transaction_amount_minor, x.exchange_rate, x.functional_amount_minor)
+        for x in recon.session.scalars(
+            select(JournalLine)
+            .where(JournalLine.journal_id == item.clearing_journal_id)
+            .order_by(JournalLine.line_number)
+        )
+    ]
+    assert shape == [("EUR", 2000, rate, 1745)] * 2  # 2000 x 0.8725 = 1745.0
 
 
 # --- submit, sign-off, rejection of the sign-off ---------------------------------------------

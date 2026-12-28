@@ -29,6 +29,16 @@ def percent_text(column: str, maximum: int = 20) -> str:
     )
 
 
+def decimal_text(column: str, places: int, maximum: int) -> str:
+    """A positive decimal text with exactly `places` decimals, at most `maximum` ('50.00')."""
+    digits = "[0-9]" * places
+    return (
+        f"{column} GLOB '[0-9]*' AND {column} NOT GLOB '*[^0-9.]*' "
+        f"AND {column} NOT GLOB '*.*.*' AND {column} GLOB '*[0-9].{digits}' "
+        f"AND CAST({column} AS REAL) > 0 AND CAST({column} AS REAL) <= {maximum}"
+    )
+
+
 def party_code(column: str, prefix: str) -> str:
     """`{prefix}-{CC}-{X}`: CC two letters, X 2-12 of A-Z0-9 (prefix + CC + dashes = 7 chars)."""
     return (

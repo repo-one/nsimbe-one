@@ -107,6 +107,10 @@ export function makeInvoice(id: number, extra: Partial<CustomerInvoice> = {}): C
     functional_retention_minor: 50000,
     functional_amount_due_minor: 950000,
     outstanding_functional_minor: 950000,
+    carrying_amount_minor: 950000,
+    revaluation_adjustment_minor: 0,
+    carrying_rate: '1.0000',
+    last_revaluation: null,
     lines: [
       {
         id: 1,
@@ -152,7 +156,11 @@ export function makeReceiptSummary(id: number, extra: Partial<CustomerReceiptSum
 export function makeReceipt(id: number, extra: Partial<CustomerReceipt> = {}): CustomerReceipt {
   return {
     ...makeReceiptSummary(id),
-    bank_account_code: '1010',
+    bank_account_id: 11,
+    bank_account_code: 'BA-UK-GBP-31',
+    bank_gl_account_code: '1010',
+    bank_account_name: 'Operating account',
+    bank_account_currency: 'GBP',
     receipt_rate: '1.0000',
     functional_amount_minor: 950000,
     carrying_amount_minor: 950000,

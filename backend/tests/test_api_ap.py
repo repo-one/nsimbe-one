@@ -1013,11 +1013,19 @@ def test_batch_validation_and_status_errors(api):
         "bank_account_code": "1010",
         "payments": [{"counterparty_code": "SUP-UK-KESTR", "invoice_ids": [invoice["id"]]}],
     }
+    # Day 5: a bank account is chosen, not a fixed GL code. GL 1020 is the EUR account: a GBP batch
+    # may not pay from it; a GL code with no bank account is unknown.
     assert (
         api.err(
             "sophie.hartley", "POST", "/payment-batches", {**body, "bank_account_code": "1020"}, 422
         )
-        == "invalid_bank_account"
+        == "bank_currency_mismatch"
+    )
+    assert (
+        api.err(
+            "sophie.hartley", "POST", "/payment-batches", {**body, "bank_account_code": "1099"}, 422
+        )
+        == "unknown_bank_account"
     )
     dup = {**body, "payments": body["payments"] * 2}
     assert (

@@ -8,7 +8,7 @@ from datetime import date
 
 import api_factories
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.models import ExchangeRate, Permission, Role, RolePermission
@@ -185,7 +185,15 @@ def test_opening_balance_refuses_income_accounts_and_missing_rates(ob_env):
     assert response.status_code == 422 and code_of(response) == "opening_balance_account_type"
 
     with ob_env.session() as db:
+        # Rates are insert-only from Day 5: the reset path drops the delete trigger and puts it back
+        db.execute(text("DROP TRIGGER trg_exchange_rates_no_delete"))
         db.query(ExchangeRate).delete()
+        db.execute(
+            text(
+                "CREATE TRIGGER trg_exchange_rates_no_delete BEFORE DELETE ON exchange_rates "
+                "BEGIN SELECT RAISE(ABORT, 'exchange rates are insert-only: delete refused'); END"
+            )
+        )
         db.commit()
     response = fc.post(f"{API}/journals", json=opening_body(ob_env))
     assert response.status_code == 422 and code_of(response) == "rate_not_found"

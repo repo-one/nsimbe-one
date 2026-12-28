@@ -1,7 +1,14 @@
 from datetime import date
 
 import pytest
-from api_factories import DAY3_ROUTES, DAY4_ROUTES, DEMO_DATE, login_as, populate
+from api_factories import (
+    DAY3_ROUTES,
+    DAY4_ROUTES,
+    DAY5_ROUTES,
+    DEMO_DATE,
+    login_as,
+    populate,
+)
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -90,8 +97,10 @@ def test_protected_route_list_covers_the_contract():
     }
     day3 = {(method, f"{API}{path}") for method, path in DAY3_ROUTES}
     day4 = {(method, f"{API}{path}") for method, path in DAY4_ROUTES}
+    day5 = {(method, f"{API}{path}") for method, path in DAY5_ROUTES}
     assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75 and len(day4) == 34
-    assert set(_protected_routes()) == day1 | day2 | day3 | day4
+    assert len(day5) == 28
+    assert set(_protected_routes()) == day1 | day2 | day3 | day4 | day5
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -111,7 +120,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0004_day4_banking_reconciliation",
+        "migration_revision": "0005_day5_fx_treasury",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",
@@ -200,7 +209,12 @@ def test_response_shapes_match_the_contract(client, world):
 
     currencies = client.get(f"{API}/currencies").json()
     assert [c["code"] for c in currencies] == ["AED", "EUR", "GBP", "USD"]
-    assert all(set(c) == CURRENCY_KEYS for c in currencies)
+    # Day 5 adds `functional_for`: the accessible companies that use the currency as functional.
+    assert all(set(c) == CURRENCY_KEYS | {"functional_for"} for c in currencies)
+    by_code = {c["code"]: c["functional_for"] for c in currencies}
+    assert [f["code"] for f in by_code["GBP"]] == ["MCUK"]
+    assert [f["code"] for f in by_code["EUR"]] == ["MIEG"]
+    assert [f["code"] for f in by_code["AED"]] == ["MPME"] and by_code["USD"] == []
 
     users = client.get(f"{API}/users").json()
     assert len(users) == 13

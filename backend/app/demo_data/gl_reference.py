@@ -3,7 +3,8 @@
 All data is fictional. The chart holds the 33 bar accounts (`BAR_CHART_OF_ACCOUNTS`; names are the
 text before any parenthetical in the bar table and the parenthetical, where useful, is the
 description) plus the 7 bank GL accounts Day 4 adds (`DAY4_BANK_ACCOUNTS`; CONVENTIONS s.8 allows
-new accounts but never a change to a bar code): 40 in all (`CHART_OF_ACCOUNTS`, sorted by code).
+new accounts but never a change to a bar code) and the 2 intercompany accounts Day 5 adds
+(`DAY5_INTERCOMPANY_ACCOUNTS`): 42 in all (`CHART_OF_ACCOUNTS`, sorted by code).
 """
 
 from sqlalchemy import select
@@ -81,8 +82,18 @@ DAY4_BANK_ACCOUNTS = (
     _account("1040", "Bank – USD account", "asset", "Dr"),
 )
 
+# Day 5 (docs/architecture/day-05-plan.md, "Chart (P5)"): intercompany funding balances. They are
+# not control accounts on Day 5.
+DAY5_INTERCOMPANY_ACCOUNTS = (
+    _account("1300", "Intercompany receivable", "asset", "Dr"),
+    _account("2300", "Intercompany payable", "liability", "Cr"),
+)
+
 CHART_OF_ACCOUNTS = tuple(
-    sorted((*BAR_CHART_OF_ACCOUNTS, *DAY4_BANK_ACCOUNTS), key=lambda row: row["code"])
+    sorted(
+        (*BAR_CHART_OF_ACCOUNTS, *DAY4_BANK_ACCOUNTS, *DAY5_INTERCOMPANY_ACCOUNTS),
+        key=lambda row: row["code"],
+    )
 )
 
 # (code, name, company code, location, project type, currency code or None for multi-currency)

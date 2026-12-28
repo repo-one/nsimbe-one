@@ -6,7 +6,9 @@ date, reason), then `approve_clearance` by a different user (posts a `suspense_c
 through `post_subledger_journal`; status `cleared`) or `reject_clearance` (back to `open`).
 
 Journal: the suspense account (the bank account's rule account, 2900) against the target, both
-lines in the bank account's currency at rate 1.0000 with `bank_ref` = the bank transaction ID.
+lines in the bank account's currency with `bank_ref` = the bank transaction ID (rate 1.0000 on a
+functional-currency account; on a foreign-currency one the `exchange_rates` rate of the clearing
+GL date, 422 `rate_not_found` otherwise).
 It reverses the original entry: a receipt (amount > 0, credited to suspense) clears with
 Dr suspense / Cr target; a payment (amount < 0, debited to suspense) with Dr target / Cr suspense.
 
@@ -32,16 +34,16 @@ from app.engines.banking.accounts import (
     load,
 )
 from app.engines.banking.manual import clean_reason
+from app.engines.fx_rates import rate_for
 from app.engines.ledger.service import _find_period
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
 from app.models import (
     BankAccount,
     BankTransaction,
     ChartOfAccount,
+    Company,
     SuspenseItem,
 )
-
-RATE = "1.0000"
 
 
 def _item(session: Session, item_id: int) -> SuspenseItem:
@@ -96,6 +98,9 @@ def _lines(
 ) -> list[SubledgerLine]:
     bank_txn_id = session.get(BankTransaction, item.bank_transaction_id).bank_txn_id
     amount = abs(item.amount_minor)
+    functional = session.get(Company, item.company_id).functional_currency_code
+    # Foreign-currency item (Day 5): both lines at the exchange_rates rate of the clearing GL date.
+    rate = rate_for(session, item.currency_code, functional, item.clearing_gl_date)
 
     def line(code: str, side: str, *, counterparty: bool) -> SubledgerLine:
         return SubledgerLine(
@@ -103,7 +108,7 @@ def _lines(
             side=side,
             currency_code=item.currency_code,
             transaction_amount_minor=amount,
-            exchange_rate=RATE,
+            exchange_rate=rate,
             counterparty_type=counterparty_type if counterparty else None,
             counterparty_code=counterparty_code if counterparty else None,
             bank_ref=bank_txn_id,

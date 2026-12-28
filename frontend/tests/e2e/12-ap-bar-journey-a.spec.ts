@@ -20,6 +20,7 @@ import {
   statusBadge,
   switchUser,
 } from './support/d3'
+import { settlementBank } from './support/d4'
 import { apiGet, evidenceShot, expectNoSeriousAxe, settled } from './support/helpers'
 import { journalOf, loadScenarioA } from './support/scenarios'
 
@@ -271,6 +272,14 @@ test('bar A: PO, approval, goods receipt, supplier invoice, payment batch and re
     await expect(preview).toContainText(fmt(figures.gbp_paid_at_0_8700_minor, functional))
     await expect(preview).toContainText(fmt(figures.invoice_gbp_at_0_8650_minor, functional))
     await expect(preview).toContainText(fxSentence(figures.realised_fx_minor, fmt, functional))
+    // Day 5: the bank account select. The operating account in the functional currency is preselected (from the settlement
+    // list); A goes through it (ledger 1010), and it is chosen explicitly here.
+    const bankSelect = field(page, 'Bank account')
+    const bankOption = bankSelect.locator('option', { hasText: `${settlementBank(paymentInput.from_account)} - ` })
+    await expect(bankOption).toHaveCount(1)
+    const bankValue = (await bankOption.getAttribute('value')) ?? ''
+    await expect(bankSelect, 'the default bank account is preselected').toHaveValue(bankValue)
+    await bankSelect.selectOption(bankValue)
     await field(page, 'Payment number', false).fill(paymentInput.id)
     await shot('11-batch-proposal')
     await expectNoSeriousAxe(page, testInfo, 'd3-a-batch-proposal')
@@ -311,9 +320,9 @@ test('bar A: PO, approval, goods receipt, supplier invoice, payment batch and re
   await test.step('harriet.lowe releases the batch; A-J2 is posted with the realised FX loss', async () => {
     await as(D3_USERS.treasury)
     await openFromApprovals(page, entity, batchNumber)
-    await decide(page, 'Release payments', `Release batch ${batchNumber}?`, `Release ${fmt(figures.gbp_paid_at_0_8700_minor, functional)} from ${paymentInput.from_account}`)
+    await decide(page, 'Release payments', `Release batch ${batchNumber}?`, `Release ${fmt(figures.gbp_paid_at_0_8700_minor, functional)} from ${settlementBank(paymentInput.from_account)}`)
     await expect(statusBadge(page)).toHaveText('Released')
-    await expectResult(page, `${fmt(figures.gbp_paid_at_0_8700_minor, functional)} paid from bank account ${paymentInput.from_account}`)
+    await expectResult(page, `${fmt(figures.gbp_paid_at_0_8700_minor, functional)} paid from bank account ${settlementBank(paymentInput.from_account)}`)
     await expect(detailValue(page, 'Total realised FX')).toHaveText(fxSentence(figures.realised_fx_minor, fmt, functional))
     await expect(detailValue(page, 'Released by')).toContainText('Harriet Lowe')
     const payment = page.getByTestId(`payment-${paymentInput.id}`)

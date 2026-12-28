@@ -10,6 +10,7 @@ import { formatDate, formatTimestamp } from '../../services/format'
 import { formatMoney } from '../../services/money'
 import type { CustomerInvoice, CustomerInvoiceAction, CustomerInvoiceSummary } from '../../types/ar'
 import { useCompany, useCurrencyFor, useDocLink, type ActionSpec, type DetailContext } from '../documents/documentCommon'
+import { CarryingSection } from '../ap/CarryingSection'
 import { DocumentList, type Column } from '../documents/DocumentList'
 import { ActionBar, Amount, BackLink, DetailList, DetailShell, Field, JournalLinkText, Note, ResultNotice, StatusBadge } from '../documents/DocumentUi'
 
@@ -256,6 +257,8 @@ function InvoiceView({ invoice, context }: { invoice: CustomerInvoice; context: 
           Retention is held back and falls due on the certificate. It is posted when the invoice is approved, so it shows as held in the ledger only from then.
         </p>
       </section>
+
+      {foreign ? <CarryingSection carrying={invoice} heading="Carrying amount of the outstanding balance and revaluation" /> : null}
 
       <section aria-labelledby="invoice-details" className="panel p-4 max-md:p-3">
         <h2 id="invoice-details">Details</h2>

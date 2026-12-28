@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.engines.ar.common import err
+from app.engines.carrying import LastRevaluation, carrying_rate, posted_revaluations
 from app.models import (
     Company,
     Customer,
@@ -74,22 +75,48 @@ class OutstandingBalance:
     outstanding_carrying_minor: int  # functional currency
     retention_held_minor: int  # transaction currency
     functional_retention_held_minor: int
+    # Day 5 (AC4). `outstanding_carrying_minor` is the carrying amount: original functional amount
+    # - carrying cleared by earlier receipts + adjustments of posted revaluations. These fields
+    # explain it and give the rate a partial receipt clears at.
+    revaluation_adjustment_minor: int = 0  # sum of posted revaluation adjustments, Dr +
+    carrying_rate: str = "1.0000"  # latest posted revaluation's closing rate, else the invoice rate
+    last_revaluation: LastRevaluation | None = None
+
+    @property
+    def carrying_amount_minor(self) -> int:
+        """The invoice's carrying amount (functional); same as `outstanding_carrying_minor`."""
+        return self.outstanding_carrying_minor
 
 
 def calculate_outstanding_balance(
-    session: Session, invoice_id: int, as_at: date | None = None
+    session: Session,
+    invoice_id: int,
+    as_at: date | None = None,
+    carrying_as_at: date | None = None,
 ) -> OutstandingBalance:
     """Amount due, received, outstanding (transaction and carrying) and retention held.
 
     Only an approved invoice dated on or before `as_at` has a balance; any other invoice shows its
     amount due with nothing received, outstanding or held.
+
+    Carrying amount (AC4) = functional amount due - carrying cleared by approved receipts + the
+    adjustments of POSTED revaluation lines linked to the invoice (Dr +; a receivable grows with a
+    positive one); `carrying_rate` and `last_revaluation` come from the latest posted revaluation
+    (dated on or before `as_at` when given), else the invoice's own rate. `carrying_as_at` limits
+    ONLY the revaluations counted (receipts are still filtered by `as_at`): a settlement passes its
+    own GL date so a revaluation dated after it is ignored.
     """
     invoice = session.get(CustomerInvoice, invoice_id)
     if invoice is None:
         raise err("not_found", "Customer invoice not found.", 404)
     live = invoice.status == "approved" and (as_at is None or invoice.invoice_date <= as_at)
     received, cleared = settled_by_invoice(session, [invoice.id], as_at).get(invoice.id, (0, 0))
-    if not live:
+    adjustments, last = 0, None
+    if live:
+        adjustments, last = posted_revaluations(
+            session, customer_invoice_id=invoice.id, as_at=carrying_as_at or as_at
+        )
+    else:
         received = cleared = 0
     return OutstandingBalance(
         invoice_id=invoice.id,
@@ -101,9 +128,14 @@ def calculate_outstanding_balance(
         received_minor=received,
         outstanding_minor=invoice.amount_due_minor - received if live else 0,
         functional_amount_due_minor=invoice.functional_amount_due_minor,
-        outstanding_carrying_minor=(invoice.functional_amount_due_minor - cleared if live else 0),
+        outstanding_carrying_minor=(
+            invoice.functional_amount_due_minor - cleared + adjustments if live else 0
+        ),
         retention_held_minor=invoice.retention_minor if live else 0,
         functional_retention_held_minor=invoice.functional_retention_minor if live else 0,
+        revaluation_adjustment_minor=adjustments,
+        carrying_rate=carrying_rate(last, invoice.exchange_rate),
+        last_revaluation=last,
     )
 
 
@@ -190,7 +222,8 @@ def calculate_debtor_ageing(session: Session, company_id: int, as_at: date) -> D
         outstanding = invoice.amount_due_minor - received
         if outstanding == 0:
             continue
-        functional = invoice.functional_amount_due_minor - cleared
+        revalued, _ = posted_revaluations(session, customer_invoice_id=invoice.id, as_at=as_at)
+        functional = invoice.functional_amount_due_minor - cleared + revalued  # carrying (AC4)
         days = (as_at - invoice.due_date).days
         bucket = ageing_bucket(days)
         entry.rows.append(

@@ -118,6 +118,35 @@ Bar: `scenario-D` and the bank part of `scenario-A` (`.md`/`.yaml`), `CONVENTION
   suspense register or a manual figure with explanation), preparer and different reviewer, review only at
   difference 0.
 
+## Rules in force from Day 5 (FX and treasury)
+Bar: `scenario-E`, `scenario-A` (FX), `scenario-day5-eur-2m-contract` (`.md`/`.yaml`), `CONVENTIONS.md` §3-§6.
+Engines: `backend/app/engines/fx/`, `engines/treasury/`, `engines/settlement.py`, `engines/carrying.py`. Plan:
+`docs/architecture/day-05-plan.md`.
+- **Rates.** Functional currency per 1 unit of transaction currency, 4 dp text, exact date only (no fallback, no
+  inverse or cross derivation). Every rate is synthetic: the 8 bar EURGBP rates, generated demo rates for the other
+  pairs (30 Sep – 30 Nov 2026), or rates entered by a Treasury Analyst / FC. Rates are insert-only.
+- **Conversion.** `HALF_UP` on the absolute value, sign re-applied (E3: £35,006.445 → £35,006.45).
+- **Settlement (realised FX, 7100).** Asset: functional received − carrying cleared; liability: carrying cleared −
+  functional paid; positive = gain. A foreign bank line is posted in the bank's currency at the GL-date rate (K-J2);
+  a functional bank line at the converted amount (A-J2). The bank account must be in the functional or document
+  currency. AR receipts may part-settle a foreign invoice; AP payments still settle in full.
+- **Carrying amount.** Original functional amount − carrying cleared + posted revaluation adjustments, measured as at
+  the settlement date. A part settlement clears `HALF_UP(amount × carrying rate)` (latest posted closing rate, else
+  the document rate); a full settlement clears the remainder exactly.
+- **Revaluation (unrealised FX, 7200).** At the end of an open period, for every foreign-currency monetary item
+  (bank accounts; 1100, 1110, 1150, 1300, 2100, 2150, 2160, 2300, 2900 per account, currency, counterparty and
+  reference): revalued = `HALF_UP(balance × closing rate)`; adjustment = revalued − carrying (Dr +). One pair of
+  lines per item, debit first, item line with transaction 0 at the closing rate. Prepared → **Proposed**; approved
+  and posted by a different user (re-computed; stale → refused); not reversed next period. Not revalued:
+  non-monetary items and unbilled contract value.
+- **Economic exposure.** Unbilled contract value is valued at the signing and as-at rates; the movement since
+  signing is reported, never posted (€2m contract: +£16,200.00).
+- **FX transactions.** Two bank accounts of one company; both legs at the trade-date rate; the difference is
+  realised FX; funds checked at preparation and approval; preparer ≠ approver.
+- **Intercompany funding.** Lender Dr 1300 / Cr bank, borrower Dr bank / Cr 2300, each in its own functional
+  currency, both posted in one transaction by a user with approval rights in both companies (≠ preparer).
+- **Bank reconciliation (Day 4 amended).** Fee and suspense adjustments on a foreign-currency account post in its
+  currency at the period-end rate; revaluation lines are not reconciliation items.
+
 ## Added by later stages
-FX (Day 5),
 project finance (Day 6), payroll (Day 7), reporting (Day 8), close (Day 9).

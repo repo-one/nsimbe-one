@@ -1,4 +1,4 @@
-# Demo data specification (Day 1 base, Day 2, Day 3 and Day 4 additions)
+# Demo data specification (Day 1 base, Day 2, Day 3, Day 4 and Day 5 additions)
 
 All data is **synthetic**: fictional companies, people, registration numbers and e-mail
 addresses (reserved domain `marrenby-construction.example`). Nothing is real, imported or
@@ -6,9 +6,9 @@ live. `system_settings` records `data.classification = synthetic`, and the data-
 report fails if that label, the synthetic e-mail domain or the `SYN-` registration-number
 prefix is missing.
 
-## What the seed creates (seed version `day04.1`)
+## What the seed creates (seed version `day05.1`)
 
-Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below).
+Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below).
 
 | Table | Rows | Source module | Notes |
 |---|---:|---|---|
@@ -17,15 +17,15 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | departments | 15 | `companies.py` | one reporting tree rooted at EXE |
 | cost_centres | 39 | `companies.py` | MCUK 17, MIEG 12, MPME 10; 22 have an owner, 17 have none |
 | roles | 13 | `access.py` | 12 PART 12 roles + SYS_ADMIN |
-| permissions | 43 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 (see below) |
-| role_permissions | 212 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 grants |
+| permissions | 53 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 (see below) |
+| role_permissions | 247 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 grants |
 | users | 37 | `people.py` | one role assignment each, `valid_from` 2025-01-01 |
 | user_roles | 37 | `people.py` | group scope (`company_id` NULL) only for GROUP_FD, AUDITOR, TREASURY_ANALYST, SYS_ADMIN |
 | financial_periods | 108 | `periods.py` | 3 companies x FY2025/26, FY2026/27, FY2027/28 x 12 months (`fiscal_year` = start year; period 01 = October) |
-| chart_of_accounts | 40 | `gl_reference.py` | Day 2: the 33 accounts of the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active. Day 4: plus 7 bank GL accounts (see "Day 4 bank accounts"); the bar accounts are unchanged |
+| chart_of_accounts | 42 | `gl_reference.py` | Day 2: the 33 accounts of the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active. Day 4: plus 7 bank GL accounts (see "Day 4 bank accounts"). Day 5: plus 1300 Intercompany receivable and 2300 Intercompany payable (see "Day 5 additions"); the bar accounts are unchanged |
 | projects | 12 | `gl_reference.py` | Day 2: the 12 projects of PART 3.5, each with its company and currency (CBE has no single currency; RIC is USD in MPME) |
 | journal_headers, journal_lines, ledger_entries, journal_sequences | 0 | | Day 2: the ledger **starts empty**. The seed creates no journals; they are made through the app |
-| exchange_rates | 8 | `exchange_rates.py` | Day 3: exactly the 8 synthetic EURGBP rates of CONVENTIONS section 4 (GBP per 1 EUR, 4 dp; `closing` for 2026-09-30 and 2026-10-31, else `daily`; source `synthetic_bar`) |
+| exchange_rates | 504 | `exchange_rates.py` | Day 3: exactly the 8 synthetic EURGBP rates of CONVENTIONS section 4 (GBP per 1 EUR, 4 dp; `closing` for 2026-09-30 and 2026-10-31, else `daily`; source `synthetic_bar`). Day 5: plus 496 **synthetic demo** rates (source `synthetic_demo`; see "Day 5 additions"). No other EURGBP row exists |
 | suppliers | 180 | `suppliers.py` | Day 3: see "Day 3 master data" below |
 | customers | 35 | `customers.py` | Day 3 |
 | contractors | 120 | `contractors.py` | Day 3 |
@@ -35,12 +35,13 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | reconciliation_rules | 15 | `banking.py` | Day 4: one per bank account, the bar values |
 | statement_import_mappings | 15 | `banking.py` | Day 4: one per bank account, "Standard CSV (Transaction ID, Date, Reference, Amount)" |
 | bank_statements, bank_transactions, reconciliation_sessions, reconciliation_matches, reconciliation_match_items, reconciliation_adjustments, reconciliation_exceptions, suspense_items, balance_sheet_reconciliations | 0 | | Day 4: **no banking transactions are seeded** (see below) |
-| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day04.1`, data.classification |
+| fx_revaluations, fx_revaluation_lines, contracts, contract_milestones, fx_transactions, intercompany_transactions | 0 | | Day 5: **no FX or treasury records are seeded** (see "Day 5 additions") |
+| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day05.1`, data.classification |
 | user_sessions, audit_logs | 0 | | written by the API at run time, never seeded |
 
-Nothing else is seeded on purpose (no journals, statements, invoices, timesheets): those arrive
+Nothing else is seeded on purpose (no journals, statements, invoices, timesheets, contracts, revaluations): those arrive
 with the days that need them. Insert order is fixed: currencies, companies, departments, Day 1
-access, Day 2 access, Day 3 access, Day 4 access, chart of accounts, projects, users, cost centres,
+access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, chart of accounts, projects, users, cost centres,
 periods, exchange rates, suppliers, customers, contractors and assignments, bank accounts (with
 their rules and mappings), settings.
 
@@ -141,6 +142,89 @@ and the statement itself are created through the app by the bar journeys, in the
 scenario D ledger side comes into being" in `docs/architecture/day-04-plan.md`; the seed holds only the
 accounts, rules and mappings those journeys need.
 
+### Day 5 additions (seed `day05.1`)
+
+Code: `day5_access.py` (permissions), `gl_reference.py` (chart), `exchange_rates.py` (rates).
+Contract: `docs/architecture/day-05-plan.md`.
+
+**Day 5 permissions.** Added by `day5_access.insert_day5_access` after the Day 4 access data: the 10
+permissions and 35 grants of the table "Permissions added on Day 5" in the plan (the tests parse that
+table at run time and compare it with the database). Judged per company by the API, as Days 2 to 4.
+SYS_ADMIN and EMPLOYEE hold none; AUDITOR is read-only (`fx.read`, `contracts.read`).
+`fx.rates.read` (Day 3) keeps reading rates.
+
+| Permission (module) | Granted to |
+|---|---|
+| `fx.read` (fx) | GROUP_FD, FD, FC, FM, TREASURY_ANALYST, AUDITOR |
+| `fx.rates.manage` (fx) | FC, TREASURY_ANALYST |
+| `fx.revaluations.prepare` (fx) | FC, FM, TREASURY_ANALYST |
+| `fx.revaluations.approve` (fx) | GROUP_FD, FD, FC |
+| `treasury.transactions.prepare` (treasury) | FM, TREASURY_ANALYST |
+| `treasury.transactions.approve` (treasury) | GROUP_FD, FD, FC |
+| `treasury.intercompany.prepare` (treasury) | FC, TREASURY_ANALYST |
+| `treasury.intercompany.approve` (treasury; needed in both companies) | GROUP_FD, FD |
+| `contracts.read` (contracts) | GROUP_FD, FD, FC, FM, TREASURY_ANALYST, AUDITOR, PROJECT_ACCOUNTANT, PROJECT_MANAGER, AR_OFFICER |
+| `contracts.manage` (contracts) | FC, FM, PROJECT_ACCOUNTANT |
+
+**Chart 40 -> 42.** Two intercompany accounts are added (CONVENTIONS section 8 allows new accounts,
+never a change to a bar code): `1300` Intercompany receivable (asset, normal side Dr) and `2300`
+Intercompany payable (liability, normal side Cr). They are not control accounts on Day 5.
+
+**Synthetic demo exchange rates (496 rows).** Source `synthetic_demo`, `created_by_user_id` NULL,
+`created_at` 2025-01-01. One rate per calendar day from 2026-09-30 to 2026-11-30 inclusive (62 days)
+for eight pairs: USD->GBP, AED->GBP, GBP->EUR, USD->EUR, AED->EUR, GBP->AED, EUR->AED, USD->AED. Type
+`closing` on 2026-09-30, 2026-10-31 and 2026-11-30, `daily` otherwise. Quoted like every rate: the
+second currency per 1 unit of the first, 4 dp text, exact-date lookup only (a pair or date with no
+row is still `rate_not_found`; nothing is derived by inversion or crossing).
+
+**These rates are synthetic. They are not market data**, were never taken from a feed, and mean
+nothing outside this demonstration; the application labels them "Synthetic (demo)".
+
+**No EURGBP row is added.** The 8 `synthetic_bar` EURGBP rates of CONVENTIONS section 4 stay the only
+EURGBP rows, unchanged: the bar and the Day 3 tests depend on it (the data-quality report fails if any
+other EURGBP row appears).
+
+*The generator* (`exchange_rates.demo_rates_on`) is a fixed formula with no randomness and no floating
+point (`Decimal`, precision 28), so every run and every `--reset` gives the same text. With `d` the
+number of days since 2026-09-30:
+
+```text
+wave(d, period, phase) = 2 * smoothstep(triangle(((d + phase) mod period) / period)) - 1
+    triangle(x) = 1 - |2x - 1|          smoothstep(t) = t * t * (3 - 2t)     -> between -1 and +1
+
+gbp_per_usd(d) = 0.79 * (1 + 0.012 * wave(d, 44, 11))    starts at 0.79, within +-1.2%
+gbp_per_eur(d) = 0.87 * (1 + 0.010 * wave(d, 36,  9))    starts at 0.87, within +-1.0%   (internal only)
+usd_aed        = 3.6725                                  the fixed peg, every day
+
+USD->GBP = gbp_per_usd                 AED->GBP = gbp_per_usd / 3.6725
+GBP->EUR = 1 / gbp_per_eur             USD->EUR = gbp_per_usd / gbp_per_eur
+AED->EUR = gbp_per_usd / 3.6725 / gbp_per_eur
+GBP->AED = 3.6725 / gbp_per_usd        EUR->AED = 3.6725 * gbp_per_eur / gbp_per_usd
+USD->AED = 3.6725
+each rounded HALF_UP to 4 dp
+```
+
+Because all eight rates derive from the same three quantities, they are cross-consistent on every day
+(within the rounding of 4 dp), around EURGBP 0.87, USDGBP 0.79 and USDAED 3.6725. `gbp_per_eur` is an
+internal quantity: it is never stored (EURGBP has only the bar rows). Examples: 2026-09-30 USD->GBP
+0.7900, AED->GBP 0.2151, GBP->EUR 1.1494; 2026-10-31 USD->GBP 0.7810, GBP->AED 4.7025; 2026-11-30
+EUR->AED 3.9764 (the tests pin these so a change of formula is deliberate).
+
+**Insert-only rates and `--reset`.** Migration 0005 makes `exchange_rates` insert-only (triggers
+`trg_exchange_rates_no_update` / `_no_delete`), so a manually entered rate (source `manual`, added in
+the app by `fx.rates.manage`) can never be edited or deleted, and `--reset` could not clear it with a
+plain `DELETE`. The reset therefore uses the documented trigger bypass it already used for the posted
+journals (see "Running the seed"): inside its one transaction it reads every trigger from
+`sqlite_master`, drops them all, deletes every row, recreates every trigger from the saved text and
+re-seeds. Nothing else may bypass the rate triggers; a failure rolls the data and the triggers back
+together. `--reset` twice gives identical tables (verified by sha256 in the tests, also after a
+manual rate was added).
+
+**No Day 5 transactions.** The seed stores no contracts or milestones, no revaluations, no FX
+transactions, no intercompany records, no journals. The ledger stays empty (Day 2 trial balance,
+scenario H). The bar's E, A and EUR 2m-contract ledger state is posted through the app by the bar
+journeys (see "How E's ledger state comes into being" in the plan).
+
 ### Day 3 master data
 
 Everything is fictional and deterministic (fixed pools, `random.Random` seeded with fixed strings,
@@ -235,7 +319,8 @@ Behaviour:
 - `--reset` deletes every row of every table (children before parents, including sessions,
   audit logs, journals and ledger entries) and re-inserts, all in one transaction. Migration
   0002 and 0003's SQLite triggers refuse to change or delete posted or rejected journals and ledger
-  entries, so inside that transaction the reset reads every trigger definition from
+  entries (and 0005's make exchange rates insert-only and freeze posted revaluations, FX transactions
+  and intercompany records), so inside that transaction the reset reads every trigger definition from
   `sqlite_master`, drops the triggers, deletes the rows, and recreates the triggers from the
   saved definitions. It works on a development database where journals were posted through
   the app. A failure rolls back the data and the triggers together (verified by tests); the
@@ -263,23 +348,23 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Cost-centre owner rules | owner's home company equals the cost centre's company; owner role is not AUDITOR or EMPLOYEE |
 | Financial period consistency | every company's `fiscal_year_start_month` is 10 (fixed by the bar, not read from the database); per company and fiscal year exactly 12 contiguous monthly periods starting in October; each period's name matches its month; statuses follow the D rule; closed periods have `closed_at`; an open period contains D |
 | Department hierarchy | no cycles, every parent exists, single root EXE |
-| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 43 permissions, 212 role permissions, 37 users, 37 role assignments, 108 periods, 40 accounts, 12 projects, 180 suppliers, 35 customers, 120 contractors, 120 assignments, 8 exchange rates, 15 bank accounts, 15 rules rows, 15 mappings, and 0 of every ledger, Day 3 transaction and Day 4 banking transaction table |
+| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 53 permissions, 247 role permissions, 37 users, 37 role assignments, 108 periods, 42 accounts, 12 projects, 180 suppliers, 35 customers, 120 contractors, 120 assignments, 504 exchange rates (8 bar + 496 demo), 15 bank accounts, 15 rules rows, 15 mappings, and 0 of every ledger, Day 3 transaction, Day 4 banking transaction and Day 5 FX/treasury table |
 | System settings and synthetic labelling | required settings present, seed version current, synthetic e-mail domain and registration prefix |
-| Chart of accounts | the 40 rows (33 bar accounts and the 7 bank GL accounts) equal `CHART_OF_ACCOUNTS` exactly: no missing or extra account; code, name, type, normal side, contra flag, control type, description and active flag all as defined |
+| Chart of accounts | the 42 rows (33 bar accounts, the 7 bank GL accounts and 1300, 2300) equal `CHART_OF_ACCOUNTS` exactly: no missing or extra account; code, name, type, normal side, contra flag, control type, description and active flag all as defined |
 | Projects | the 12 rows equal `PROJECTS`: name, company, location, type, currency, status active |
-| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1 to 4 definitions (a moved grant is caught even when the counts still match) |
+| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1 to 5 definitions (a moved grant is caught even when the counts still match) |
 | One role per user | every user holds exactly one role assignment |
 | General ledger starts empty | no journal headers, lines, ledger entries or journal sequences exist after the seed |
 | Party codes valid and unique | Day 3: every supplier, customer and contractor code passes `validate_party_code` for its type; no code is used twice across the three tables |
 | Party company and currency | Day 3: each party's company exists, its currency exists and suits the company (MCUK GBP or EUR, MIEG EUR, MPME AED or USD); suppliers and customers carry a 2-letter country |
 | Bar parties and assignment | Day 3: the 11 bar counterparties exist with the bar's company, name, currency and terms, and ASG-UK-2026-031 matches scenario B |
 | Contractor assignments | Day 3: every contractor has an assignment; contractor, project and approver belong to the assignment's company; the approver holds `timesheets.approve` there; the number is `ASG-{prefix}-{start year}-{NNN}` |
-| Exchange rates equal the bar | Day 3: exactly the 8 EURGBP rows of CONVENTIONS section 4 (rate, type, source) |
+| Exchange rates equal the bar | Day 3: the EURGBP rows and the `synthetic_bar` rows are exactly the 8 rows of CONVENTIONS section 4 (rate, type, source); the Day 5 demo and manual rates on other pairs are checked by the two Day 5 rate checks below |
 | Payment allocation | Day 3 sub-ledger: a supplier payment equals its lines (invoices less credit notes cleared), amount and carrying; a receipt equals its allocations; no supplier invoice, credit note or customer invoice is settled for more than its value; no clearing of another counterparty's or customer's document |
-| AP sub-ledger to control account 2100 | Day 3: per company and counterparty, approved invoices less approved credit notes less released payments' invoice lines plus their credit-note lines equal the ledger 2100 balance, in functional and transaction currency |
-| AR sub-ledger to control account 1100 | Day 3: open amount due per customer (approved invoices less approved receipts' allocations) equals the ledger 1100 balance |
-| Retention held to control account 1110 | Day 3: retention held per customer equals the ledger 1110 balance |
-| Document and journal traceability | Day 3: every approved document (released payment) has a posted journal of the right `source` whose `source_reference` is the document number; unapproved documents have no journal; every sub-ledger journal is claimed by exactly one document |
+| AP sub-ledger to control account 2100 | Day 3: per company and counterparty, approved invoices less approved credit notes less released payments' invoice lines plus their credit-note lines (and, from Day 5, the functional adjustments of posted FX revaluations) equal the ledger 2100 balance, in functional and transaction currency |
+| AR sub-ledger to control account 1100 | Day 3: open amount due per customer (approved invoices less approved receipts' allocations, plus from Day 5 the functional adjustments of posted FX revaluations) equals the ledger 1100 balance |
+| Retention held to control account 1110 | Day 3: retention held per customer (plus the adjustments of posted revaluations of 1110) equals the ledger 1110 balance |
+| Document and journal traceability | Day 3: every approved document (released payment) has a posted journal of the right `source` whose `source_reference` is the document number; unapproved documents have no journal; every sub-ledger journal is claimed by exactly one document (opening-balance, bank-source and, from Day 5, revaluation, FX conversion and intercompany journals are traced by their own checks) |
 | Timesheet hours identity | Day 3: lines sum to the submitted hours; approved + disputed = submitted; status, dispute reason, named approver (not the recorder) and assignment dates agree; a self-bill equals approved hours x rate |
 | Journal balancing | non-draft journals balance in functional currency, header totals equal their lines, every posted line has a ledger entry |
 | Bank accounts equal the plan | Day 4: each of the 15 planned accounts exists with its company, currency and GL account; every account carries its company's prefix and its currency in its code, a masked `SYN-****NNNN` number and a "(demo)" bank name |
@@ -290,6 +375,13 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Bank journal traceability | Day 4: every posted `bank_charges`, `bank_suspense` and `suspense_clearance` journal is in the BK series and traces to a posted adjustment, suspense item or clearance of the same company, and vice versa; a cleared suspense item has a clearing journal. NOT APPLICABLE until one exists |
 | Reconciliation match integrity | Day 4: every active match item names an existing bank transaction or ledger entry of its session's company and bank account (ledger entries on the account's GL account); no ledger entry or bank row is in two active matches; an active match has both sides, a reversed one none. NOT APPLICABLE until a match exists |
 | Opening balance journals | Day 4: at most one live (not rejected) opening-balance journal per company, in the company's OB series. NOT APPLICABLE until one exists |
+| Exchange rate rules | Day 5: every rate is between two different existing currencies, positive with exactly 4 dp, of a known type (daily/closing) and source (synthetic_bar/synthetic_demo/manual); the 8 bar EURGBP rates exist with source `synthetic_bar`, the rate and type of CONVENTIONS section 4, and no other EURGBP row (any date, any source) exists |
+| Synthetic demo rates equal the generator | Day 5: the `synthetic_demo` rows equal `exchange_rates.demo_rows()` exactly (496 rows: every pair, every day 2026-09-30 to 2026-11-30, rate, type), nothing missing and nothing extra |
+| FX revaluation integrity | Day 5: a revaluation sits on a period of its company and is dated at the period end; its journal (source `fx_revaluation`, same company, GL date = revaluation date, status posted/pending_approval/rejected for posted/proposed/rejected) holds exactly the item line and the 7200 line of each stored item (account, side, currency, transaction 0 on the item line, closing rate, functional amount, counterparty, reference) and nothing else, with debit = credit = the items' adjustments; gain, loss, net and item count agree with the items; at most one live (not rejected) revaluation per company and period; an item that names a document names one of that counterparty, company and currency. NOT APPLICABLE until one exists |
+| Contract and milestone integrity | Day 5: a contract carries its company's number prefix, a customer and project of its company and (foreign currency) the signing-date rate of `exchange_rates` (1.0000 in the functional currency); milestone amounts add to the contract value and shares to 100.00; a linked invoice is approved, of the same company, customer and currency, with gross = the milestone amount. NOT APPLICABLE until one exists |
+| FX transaction integrity | Day 5: bank accounts belong to the company and currencies of the record; posted <=> its journal posted (source `fx_conversion`, same company; a pending record's journal is pending, a rejected one's rejected); a posted journal credits the sell account and debits the buy account in their currencies and amounts and carries a 7100 line of the stated realised FX (none when it is 0); every posted `fx_conversion` journal belongs to a record. NOT APPLICABLE until one exists |
+| Intercompany journals and 1300 / 2300 agreement | Day 5: bank accounts belong to the two companies in the record's currency; posted <=> both journals posted (source `intercompany`, one per company); per record the sending company's 1300 debit agrees with the receiving company's 2300 credit in the record's currency and amount, each beside its bank line; every posted `intercompany` journal belongs to a record. NOT APPLICABLE until one exists |
+| Settlement bank accounts | Day 5: a payment batch or customer receipt settles through a bank account of its own company, and its `bank_account_code` is the GL code of that bank account. NOT APPLICABLE until one exists |
 | Scenario completeness, Project allocation integrity | NOT APPLICABLE with the reason "no (records) exist ...". Never reported as PASS (the former "Bank transaction integrity" placeholder is now the real Day 4 checks above) |
 
 The seven sub-ledger checks (Payment allocation to Journal balancing) are real functions that return
@@ -298,8 +390,8 @@ APPLICABLE, never PASS. The Day 3 checks live in `validation_day3.py` and are ex
 journeys written directly into a test database. The four Day 4 integrity checks (statements, bank
 journals, matches, opening balances) are real functions in `validation_day4.py` that behave the same
 way, and are exercised against a hand-built reconciliation world (statement, adjustments, suspense
-clearance, match). A healthy `day04.1` seed reports **24 PASS, 0 FAIL, 13 NOT APPLICABLE**.
+clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). A healthy `day05.1` seed reports **26 PASS, 0 FAIL, 18 NOT APPLICABLE**.
 
 Verified by `backend/tests/test_seed.py`, `test_seed_day3.py`, `test_seed_day4.py`,
-`test_data_quality.py`, `test_data_quality_day3.py` and `test_data_quality_day4.py` (each check is
-shown to FAIL on deliberately corrupted data).
+`test_data_quality.py`, `test_data_quality_day3.py`, `test_data_quality_day4.py`, `test_seed_day5.py`
+and `test_data_quality_day5.py` (each check is shown to FAIL on deliberately corrupted data).

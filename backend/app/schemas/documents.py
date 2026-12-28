@@ -49,6 +49,9 @@ __all__ = [
     "DocRef",
     "JournalLink",
     "UserRef",
+    "BankAccountFields",
+    "CarryingFields",
+    "LastRevaluation",
     "centi_text",
 ]
 
@@ -109,6 +112,35 @@ class CounterpartyRef(BaseModel):
     id: int
     code: str
     name: str
+
+
+class LastRevaluation(BaseModel):
+    """The latest posted revaluation of a foreign-currency document (Day 5, AC4)."""
+
+    revaluation_id: int
+    revaluation_number: str
+    revaluation_date: date
+    closing_rate: str
+    adjustment_minor: int  # signed, Dr + (functional currency)
+
+
+class CarryingFields(BaseModel):
+    """The carrying amount of an open foreign-currency document (functional currency)."""
+
+    carrying_amount_minor: int
+    revaluation_adjustment_minor: int  # sum of the posted revaluation adjustments, Dr +
+    carrying_rate: str  # closing rate of the latest posted revaluation, else the document rate
+    last_revaluation: LastRevaluation | None
+
+
+class BankAccountFields(BaseModel):
+    """The bank account a payment batch pays from or a receipt pays into (Day 5, AC3)."""
+
+    bank_account_id: int
+    bank_account_code: str  # the bank account code, BA-{UK|EU|ME}-{CCY}-{NN}
+    bank_gl_account_code: str  # its GL account code (what `bank_account_code` was on Day 3)
+    bank_account_name: str
+    bank_account_currency: str
 
 
 def centi_text(value: int | None) -> str | None:

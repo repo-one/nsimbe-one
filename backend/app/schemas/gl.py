@@ -29,6 +29,11 @@ JournalSource = Literal[
     "bank_charges",
     "bank_suspense",
     "suspense_clearance",
+    # Day 5: posted by their own workflows (revaluation, FX transaction, intercompany); the GL
+    # approve / reject / post / reverse endpoints refuse them (409 `subledger_journal`).
+    "fx_revaluation",
+    "fx_conversion",
+    "intercompany",
 ]
 InputJournalSource = Literal["manual", "opening_balance"]
 

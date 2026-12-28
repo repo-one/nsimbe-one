@@ -14,7 +14,9 @@ from app.schemas.documents import (
     T50,
     T200,
     T500,
+    BankAccountFields,
     Body,
+    CarryingFields,
     CounterpartyRef,
     DimensionRef,
     DocRef,
@@ -102,7 +104,7 @@ class InvoicePayment(BaseModel):
     journal: JournalLink | None
 
 
-class InvoiceBalance(BaseModel):
+class InvoiceBalance(CarryingFields):
     currency_code: str
     total_minor: int
     credited_minor: int
@@ -256,6 +258,7 @@ class PaymentDocument(BaseModel):
     document_date: date
     due_date: date | None
     exchange_rate: str
+    carrying_rate: str  # the rate the carrying amount clears at (Day 5)
     amount_minor: int
     carrying_minor: int
 
@@ -300,12 +303,11 @@ class BatchPayment(BaseModel):
     documents: list[PaymentDocument]
 
 
-class PaymentBatchSummary(BaseModel):
+class PaymentBatchSummary(BankAccountFields):
     id: int
     company_id: int
     batch_number: str
     payment_date: date
-    bank_account_code: str
     currency_code: str
     status: BatchStatus
     payment_count: int
@@ -344,6 +346,9 @@ class PaymentInput(Body):
 class PaymentBatchCreate(Body):
     company_id: ID
     payment_date: DAY
-    bank_account_code: BANK_CODE
+    # Omitted: the company's operating account in its functional currency. `bank_account_code` (a
+    # GL code such as 1010) is the Day 3 way to name an account and is still accepted; the id wins.
+    bank_account_id: ID | None = None
+    bank_account_code: BANK_CODE | None = None
     number: T50 | None = None
     payments: Annotated[list[PaymentInput], Field(min_length=1, max_length=200)]

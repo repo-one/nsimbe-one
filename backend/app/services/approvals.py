@@ -3,22 +3,27 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.engines.contractors.timesheets import value_of_hours
+from app.engines.fx.revaluation import MONTH_NAMES
 from app.models import (
     BalanceSheetReconciliation,
     BankAccount,
     BankStatement,
     BankTransaction,
     ChartOfAccount,
+    Company,
     Contractor,
     ContractorAssignment,
     Customer,
     CustomerInvoice,
     CustomerReceipt,
     FinancialPeriod,
+    FxRevaluation,
+    FxTransaction,
+    IntercompanyTransaction,
     JournalHeader,
     PaymentBatch,
     PurchaseOrder,
@@ -158,6 +163,77 @@ def _banking_items(db: Session, held, me: int, company_id: int, add) -> None:
                 record.prepared_at,
                 "review",
                 record.period_id,
+            )
+
+
+def _treasury_items(db: Session, access: AccessContext, company_id: int, add) -> None:
+    """Day 5: proposed FX revaluations, pending FX transactions and intercompany records awaiting
+    the caller (never their own). An intercompany record needs `treasury.intercompany.approve` in
+    BOTH companies."""
+    held = access.permissions_for(company_id)
+    me = access.user.id
+    if codes.FX_REVALUATIONS_APPROVE in held:
+        company = db.get(Company, company_id)
+        for revaluation in db.scalars(
+            select(FxRevaluation).where(
+                FxRevaluation.company_id == company_id,
+                FxRevaluation.status == "proposed",
+                FxRevaluation.prepared_by_user_id != me,
+            )
+        ):
+            journal = db.get(JournalHeader, revaluation.journal_id)
+            on = revaluation.revaluation_date
+            add(
+                "fx_revaluation",
+                revaluation,
+                revaluation.revaluation_number,
+                f"{company.code} {MONTH_NAMES[on.month - 1]} {on.year}",
+                journal.total_debit_minor,
+                company.functional_currency_code,
+                revaluation.prepared_at,
+            )
+    if codes.TREASURY_TRANSACTIONS_APPROVE in held:
+        for deal in db.scalars(
+            select(FxTransaction).where(
+                FxTransaction.company_id == company_id,
+                FxTransaction.status == "pending_approval",
+                FxTransaction.prepared_by_user_id != me,
+            )
+        ):
+            add(
+                "fx_transaction",
+                deal,
+                deal.transaction_number,
+                f"{deal.sell_currency} to {deal.buy_currency}",
+                deal.sell_amount_minor,
+                deal.sell_currency,
+                deal.prepared_at,
+            )
+    if codes.TREASURY_INTERCOMPANY_APPROVE in held:
+        companies = {c.id: c.code for c in db.scalars(select(Company))}
+        for record in db.scalars(
+            select(IntercompanyTransaction).where(
+                IntercompanyTransaction.status == "pending_approval",
+                IntercompanyTransaction.prepared_by_user_id != me,
+                or_(
+                    IntercompanyTransaction.from_company_id == company_id,
+                    IntercompanyTransaction.to_company_id == company_id,
+                ),
+            )
+        ):
+            if not all(
+                codes.TREASURY_INTERCOMPANY_APPROVE in access.permissions_for(c)
+                for c in (record.from_company_id, record.to_company_id)
+            ):
+                continue
+            add(
+                "intercompany_transaction",
+                record,
+                record.ic_number,
+                f"{companies[record.from_company_id]} to {companies[record.to_company_id]}",
+                record.amount_minor,
+                record.currency_code,
+                record.prepared_at,
             )
 
 
@@ -327,5 +403,6 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
                 receipt.submitted_at,
             )
     _banking_items(db, held, me, company_id, add)
+    _treasury_items(db, access, company_id, add)
     items.sort(key=lambda item: (item.submitted_at or datetime.max, item.type, item.id))
     return schemas.ApprovalQueue(company_id=company_id, items=items, total=len(items))

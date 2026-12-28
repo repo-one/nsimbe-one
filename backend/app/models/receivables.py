@@ -13,6 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, utc_now
+from app.models.banking import default_settlement_bank_account_id
 from app.models.checks import line_value, percent_text, rate_text, values_in
 
 CUSTOMER_INVOICE_STATUSES = ("draft", "pending_approval", "approved", "rejected", "cancelled")
@@ -126,7 +127,6 @@ class CustomerReceipt(Base):
     __tablename__ = "customer_receipts"
     __table_args__ = (
         CheckConstraint(values_in("status", RECEIPT_STATUSES), name="status_values"),
-        CheckConstraint("bank_account_code IN ('1010')", name="bank_account"),
         CheckConstraint(rate_text("receipt_rate"), name="receipt_rate_format"),
         CheckConstraint("amount_minor > 0", name="amount_positive"),
         CheckConstraint("functional_amount_minor > 0", name="functional_amount_positive"),
@@ -142,6 +142,7 @@ class CustomerReceipt(Base):
         Index("ix_customer_receipts_company_id_status", "company_id", "status"),
         Index("ix_customer_receipts_company_id_receipt_date", "company_id", "receipt_date"),
         Index("ix_customer_receipts_customer_id", "customer_id"),
+        Index("ix_customer_receipts_bank_account_id", "bank_account_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -150,6 +151,9 @@ class CustomerReceipt(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
     receipt_date: Mapped[date]
     bank_account_code: Mapped[str] = mapped_column(String(4), default="1010", server_default="1010")
+    bank_account_id: Mapped[int] = mapped_column(
+        ForeignKey("bank_accounts.id"), default=default_settlement_bank_account_id
+    )
     currency_code: Mapped[str] = mapped_column(CHAR(3), ForeignKey("currencies.code"))
     amount_minor: Mapped[int]
     payer_reference: Mapped[str] = mapped_column(String(50))

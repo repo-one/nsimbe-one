@@ -108,7 +108,7 @@ def aw(world):
                 to_currency="GBP",
                 rate_date=rate_date,
                 rate=rate,
-                source="test",
+                source="synthetic_bar",
             )
         )
     session.commit()

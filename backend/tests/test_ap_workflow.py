@@ -846,7 +846,7 @@ def test_batch_validation_rules(ap):
         )
 
     one = {"counterparty_code": "SUP-DE-RHEIN", "invoice_ids": [invoice.id]}
-    with refused("invalid_bank_account"):
+    with refused("unknown_bank_account"):
         create([one], bank="1020")
     with refused("invalid_payment"):
         create([])

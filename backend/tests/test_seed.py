@@ -44,22 +44,22 @@ EXPECTED_ROW_COUNTS = {
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 43,  # 6 Day 1 + 7 Day 2 + 21 Day 3 + 9 Day 4
-    "role_permissions": 212,  # 62 Day 1 + 45 Day 2 + 80 Day 3 + 25 Day 4 grants
+    "permissions": 53,  # 6 Day 1 + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5
+    "role_permissions": 247,  # 62 Day 1 + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 grants
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
     "system_settings": 5,
     "user_sessions": 0,
     "audit_logs": 0,
-    "chart_of_accounts": 40,  # 33 bar accounts + 7 bank GL accounts (Day 4)
+    "chart_of_accounts": 42,  # 33 bar accounts + 7 bank GL accounts (Day 4) + 1300, 2300 (Day 5)
     "projects": 12,
     "journal_sequences": 0,
     "journal_headers": 0,
     "journal_lines": 0,
     "ledger_entries": 0,
     # Day 3 (seed day03.1): master data only, no transactions
-    "exchange_rates": 8,
+    "exchange_rates": 504,  # 8 synthetic_bar EURGBP + 496 synthetic_demo (Day 5)
     "suppliers": 180,
     "customers": 35,
     "contractors": 120,
@@ -94,6 +94,13 @@ EXPECTED_ROW_COUNTS = {
     "reconciliation_exceptions": 0,
     "suspense_items": 0,
     "balance_sheet_reconciliations": 0,
+    # Day 5 (migration 0005): the seed adds no contracts, revaluations, FX or intercompany records
+    "fx_revaluations": 0,
+    "fx_revaluation_lines": 0,
+    "contracts": 0,
+    "contract_milestones": 0,
+    "fx_transactions": 0,
+    "intercompany_transactions": 0,
 }
 
 
@@ -357,7 +364,7 @@ def test_system_settings_rows(seeded):
         "group.name": "Marrenby Construction Group",
         "group.reporting_currency": "GBP",
         "demo.date": "2026-11-16",
-        "seed.version": "day04.1",
+        "seed.version": "day05.1",
         "data.classification": "synthetic",
     }
     assert all(row.updated_at == SEED_TIMESTAMP for row in seeded.scalars(select(SystemSetting)))
@@ -474,7 +481,7 @@ def test_cli_seeds_writes_report_and_never_prints_password(cli_env, capsys, db_s
     assert seed_module.main([]) == 0
     output = capsys.readouterr()
     assert DEMO_PASSWORD not in output.out + output.err
-    assert "24 PASS, 0 FAIL, 13 NOT APPLICABLE" in output.out
+    assert "26 PASS, 0 FAIL, 18 NOT APPLICABLE" in output.out
     report = (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert "NOT APPLICABLE" in report
     assert "no journal records exist at seed time" in report
@@ -596,7 +603,7 @@ def post_journals_directly(session: Session) -> None:
 
 def test_seeded_chart_of_accounts_equals_the_reference_exactly(seeded):
     rows = seeded.scalars(select(ChartOfAccount).order_by(ChartOfAccount.id)).all()
-    assert len(rows) == 40  # the 33 bar accounts and the 7 Day 4 bank GL accounts
+    assert len(rows) == 42  # 33 bar accounts, 7 Day 4 bank GL accounts, 1300 and 2300
     assert len(BAR_CHART_OF_ACCOUNTS) == 33
     assert [
         {
@@ -665,7 +672,7 @@ def test_day2_permissions_and_grants_match_the_plan(seeded):
             assert not role_codes & {"SYS_ADMIN", "EMPLOYEE"}, code
     write = {"gl.journals.prepare", "gl.journals.approve", "gl.journals.post"}
     assert not any("AUDITOR" in holders[code] for code in write)
-    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 212
+    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 247
 
 
 def test_the_general_ledger_starts_empty_after_seed(seeded):
@@ -677,8 +684,8 @@ def test_reset_works_on_a_database_with_posted_and_rejected_journals(engine, db_
     run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
     triggers_before = trigger_definitions(db_session)
     assert (
-        len(triggers_before) == 103
-    )  # 0002: seven, 0003: four ledger + 74 sub-ledger, 0004: +18 (banking tables)
+        len(triggers_before) == 132
+    )  # 0002: seven, 0003: four ledger + 74 sub-ledger, 0004: +18 (banking), 0005: +29 (Day 5)
     post_journals_directly(db_session)
     assert row_counts(db_session)["ledger_entries"] == 2
     with pytest.raises(Exception, match="immutable"):  # the triggers really are active

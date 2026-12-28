@@ -15,7 +15,7 @@ from app.models.banking import (
     SuspenseItem,
 )
 from app.models.contractors import Contractor, ContractorAssignment, Timesheet, TimesheetLine
-from app.models.fx import ExchangeRate
+from app.models.fx import ExchangeRate, FxRevaluation, FxRevaluationLine
 from app.models.ledger import (
     ChartOfAccount,
     JournalHeader,
@@ -42,6 +42,12 @@ from app.models.receivables import (
     ReceiptAllocation,
 )
 from app.models.reference import Currency, SystemSetting
+from app.models.treasury import (
+    Contract,
+    ContractMilestone,
+    FxTransaction,
+    IntercompanyTransaction,
+)
 
 __all__ = [
     "AuditLog",
@@ -51,6 +57,8 @@ __all__ = [
     "BankTransaction",
     "ChartOfAccount",
     "Company",
+    "Contract",
+    "ContractMilestone",
     "Contractor",
     "ContractorAssignment",
     "CostCentre",
@@ -62,8 +70,12 @@ __all__ = [
     "Department",
     "ExchangeRate",
     "FinancialPeriod",
+    "FxRevaluation",
+    "FxRevaluationLine",
+    "FxTransaction",
     "GoodsReceipt",
     "GoodsReceiptLine",
+    "IntercompanyTransaction",
     "JournalHeader",
     "JournalLine",
     "JournalSequence",

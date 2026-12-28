@@ -1,4 +1,4 @@
-"""Tests for the Day 3 seed data (written for day03.1, now day04.1): deterministic, bar-exact.
+"""Tests for the Day 3 seed data (written for day03.1, now day05.1): deterministic, bar-exact.
 
 The bar's rates, party codes and attributes are read from `docs/financial-rules/bar/` at run time,
 and the Day 3 permission grants from `docs/architecture/day-03-plan.md`, so a change to either
@@ -123,11 +123,11 @@ def bar_yaml(name: str) -> dict:
 # --- counts, split, codes -------------------------------------------------------------------------
 
 
-def test_seed_version_is_day04_1_the_day3_data_is_unchanged(seeded):
-    assert SEED_VERSION == "day04.1"
+def test_seed_version_is_day05_1_the_day3_data_is_unchanged(seeded):
+    assert SEED_VERSION == "day05.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day04.1"
+        == "day05.1"
     )
 
 
@@ -147,7 +147,7 @@ def test_party_and_assignment_counts_meet_part_4_1(seeded):
         "customers": 35,
         "contractors": 120,
         "contractor_assignments": 120,
-        "exchange_rates": 8,
+        "exchange_rates": 8 + 496,  # the 8 bar EURGBP rates + the Day 5 synthetic demo rates
     }
 
 
@@ -371,7 +371,11 @@ def test_exchange_rates_equal_conventions_section_4_parsed_at_run_time(seeded):
     section = markdown.split("## 4. Exchange rates")[1].split("\n## ")[0]
     parsed = re.findall(r"^\| (\d{4}-\d{2}-\d{2}) \| (\d\.\d{4}) \|", section, flags=re.MULTILINE)
     assert len(parsed) == 8
-    rows = seeded.scalars(select(ExchangeRate).order_by(ExchangeRate.rate_date)).all()
+    rows = seeded.scalars(
+        select(ExchangeRate)
+        .where(ExchangeRate.from_currency == "EUR", ExchangeRate.to_currency == "GBP")
+        .order_by(ExchangeRate.rate_date)
+    ).all()
     assert [(row.rate_date.isoformat(), row.rate) for row in rows] == sorted(parsed)
     for row in rows:
         assert (row.from_currency, row.to_currency, row.source) == ("EUR", "GBP", "synthetic_bar")
@@ -415,7 +419,7 @@ def test_day3_permissions_and_grants_equal_the_plan_table(seeded):
         holders.setdefault(permission_code, set()).add(role_code)
     for code, roles in plan.items():
         assert holders.get(code) == roles, code
-    assert seeded.scalar(select(func.count()).select_from(Permission)) == 13 + 21 + 9
+    assert seeded.scalar(select(func.count()).select_from(Permission)) == 13 + 21 + 9 + 10
     day3_codes = set(plan)
     day3_grant_count = sum(len(roles) for roles in plan.values())
     assert day3_grant_count == 80

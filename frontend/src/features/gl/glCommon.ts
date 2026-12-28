@@ -22,6 +22,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   bank_charges: 'Bank charges',
   bank_suspense: 'Bank suspense',
   suspense_clearance: 'Suspense clearance',
+  fx_revaluation: 'FX revaluation',
+  fx_conversion: 'FX transaction',
+  intercompany: 'Intercompany',
 }
 
 export const TYPE_LABEL: Record<string, string> = {

@@ -36,7 +36,7 @@ export interface AllocationRow {
   text: string
   /** The parsed amount, or null when blank or not valid. */
   minor: number | null
-  /** A foreign-currency invoice can only be settled in full. */
+  /** The invoice is in a foreign currency; it may be part-settled like any other (Day 5). */
   foreign: boolean
   error: string | null
 }
@@ -55,8 +55,8 @@ export interface ReceiptValidation {
 
 /**
  * Validates a receipt the way the server does (engines/ar/receipts.py): the amount is allocated exactly in full to open
- * invoices of the customer, never above what is outstanding on an invoice, and a foreign-currency invoice is settled in
- * full only. `openInvoices` are the customer's open invoices (outstanding = amount due less received).
+ * invoices of the customer, never above what is outstanding on an invoice (a foreign-currency invoice may be part-settled).
+ * `openInvoices` are the customer's open invoices (outstanding = amount due less received).
  */
 export function validateReceipt(
   form: ReceiptFormState,
@@ -65,8 +65,11 @@ export function validateReceipt(
   currency: CurrencyFormat,
   functionalCode: string,
   openInvoices: readonly OpenDocument[],
+  /** The bank account in force: its id (omitted from the request when null, so the server default applies) and a problem that blocks the receipt. */
+  bank: { id: number | null; problem?: string | null } = { id: null },
 ): ReceiptValidation {
   const errors: FieldErrors = {}
+  if (bank.problem) errors.bank_account_id = bank.problem
   if (form.customerCode === '') errors.customer_code = 'Choose the customer.'
   if (form.receiptDate === '') errors.receipt_date = 'Enter the receipt date.'
   else if (!isIsoDate(form.receiptDate)) errors.receipt_date = 'Enter a valid date.'
@@ -93,9 +96,7 @@ export function validateReceipt(
     if (!parsed.ok) error = parsed.error
     else if (parsed.minor === 0) error = 'Enter an amount above zero, or leave this invoice blank.'
     else if (parsed.minor > invoice.open_minor) error = `More than the ${formatMoney(invoice.open_minor, currency)} outstanding on this invoice.`
-    else if (foreign && parsed.minor !== invoice.open_minor) {
-      error = `A foreign-currency invoice is settled in full: ${formatMoney(invoice.open_minor, currency)}.`
-    } else if (form.receiptDate !== '' && isIsoDate(form.receiptDate) && form.receiptDate < invoice.document_date) {
+    else if (form.receiptDate !== '' && isIsoDate(form.receiptDate) && form.receiptDate < invoice.document_date) {
       error = 'The receipt date is before the invoice date.'
     } else minor = parsed.minor
     if (minor !== null) {
@@ -130,6 +131,7 @@ export function validateReceipt(
       amount_minor: amountMinor,
       currency_code: currencyCode,
       payer_reference: reference,
+      ...(bank.id !== null ? { bank_account_id: bank.id } : {}),
       ...(form.number.trim() !== '' ? { number: form.number.trim() } : {}),
       allocations,
     },
@@ -151,7 +153,8 @@ export const RECEIPT_CODE_FIELDS: Record<string, string> = {
   currency_mismatch: 'allocations',
   receipt_before_invoice: 'allocations',
   over_allocated: 'allocations',
-  partial_foreign_settlement: 'allocations',
+  bank_currency_mismatch: 'bank_account_id',
+  unknown_bank_account: 'bank_account_id',
   allocation_mismatch: 'allocations',
   allocation_stale: 'allocations',
 }

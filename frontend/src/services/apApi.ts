@@ -15,6 +15,8 @@ import type {
   PaymentBatchSummary,
   PaymentProposal,
   PoInput,
+  SettlementBankAccount,
+  SettlementBankKind,
   PurchaseOrder,
   PurchaseOrderSummary,
   Supplier,
@@ -113,6 +115,12 @@ export const apApi = {
   rejectCreditNote: (id: number, reason: string) => post<SupplierCreditNote>(`/supplier-credit-notes/${id}/reject`, { reason }),
 
   // Payment batches
+  /** Bank accounts usable for a payment batch or receipt; `currencies` are the document currencies (omit for all). Needs only the AP/AR permission, not `bank.read`. */
+  settlementBankAccounts: (companyId: number, kind: SettlementBankKind, currencies: readonly string[], signal?: AbortSignal) => {
+    const search = new URLSearchParams({ company_id: String(companyId), kind })
+    for (const currency of currencies) search.append('currency', currency)
+    return request<{ items: SettlementBankAccount[] }>(`/settlement-bank-accounts?${search.toString()}`, { signal })
+  },
   proposal: (companyId: number, paymentDate: string, dueBy: string, signal?: AbortSignal) =>
     request<PaymentProposal>(`/payment-batches/proposal${query({ company_id: companyId, payment_date: paymentDate, due_by: dueBy })}`, { signal }),
   batches: (params: ListParams, signal?: AbortSignal) =>

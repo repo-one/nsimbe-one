@@ -70,6 +70,8 @@ APPLICABLE_CHECKS = (
     "Bank account GL links and currency",
     "Reconciliation rules",
     "Statement import mappings",
+    "Exchange rate rules",
+    "Synthetic demo rates equal the generator",
 )
 # Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
 DAY4_INTEGRITY_CHECKS = (
@@ -77,6 +79,14 @@ DAY4_INTEGRITY_CHECKS = (
     "Bank journal traceability",
     "Reconciliation match integrity",
     "Opening balance journals",
+)
+# Day 5 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no FX or treasury records)
+DAY5_INTEGRITY_CHECKS = (
+    "FX revaluation integrity",
+    "Contract and milestone integrity",
+    "FX transaction integrity",
+    "Intercompany journals and 1300 / 2300 agreement",
+    "Settlement bank accounts",
 )
 # Day 3 sub-ledger integrity checks: real functions, NOT APPLICABLE on a fresh seed (no documents)
 SUBLEDGER_CHECKS = (
@@ -159,7 +169,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
+    assert report.summary == "26 PASS, 0 FAIL, 18 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -170,13 +180,15 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
         "Project allocation integrity",
         *SUBLEDGER_CHECKS,
         *DAY4_INTEGRITY_CHECKS,
+        *DAY5_INTEGRITY_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
         assert reason.startswith("no ")
         assert not_applicable[name].checked == 0
     assert all(
-        not_applicable[name].checked == 0 for name in (*SUBLEDGER_CHECKS, *DAY4_INTEGRITY_CHECKS)
+        not_applicable[name].checked == 0
+        for name in (*SUBLEDGER_CHECKS, *DAY4_INTEGRITY_CHECKS, *DAY5_INTEGRITY_CHECKS)
     )
     text_report = report.to_text()
     assert "NOT APPLICABLE" in text_report

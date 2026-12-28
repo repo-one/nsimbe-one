@@ -22,6 +22,13 @@ ApprovalType = Literal[
     "suspense_clearance",
     "opening_balance_journal",
     "bsr_review",
+    # Day 5: `fx_revaluation` id = revaluation id (number FXR-..., currency = the functional
+    # currency, amount = the journal total); `fx_transaction` id = FX transaction id (sell
+    # currency and amount); `intercompany_transaction` id = record id (transaction currency and
+    # amount).
+    "fx_revaluation",
+    "fx_transaction",
+    "intercompany_transaction",
 ]
 ApprovalAction = Literal["approve", "release", "sign_off", "review"]
 

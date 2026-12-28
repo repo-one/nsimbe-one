@@ -549,7 +549,7 @@ def test_subledger_checks_are_not_applicable_on_a_fresh_seed(tmp_path):
     finally:
         engine.dispose()
     by_name = {r.name: r for r in report.results}
-    assert report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
+    assert report.summary == "26 PASS, 0 FAIL, 18 NOT APPLICABLE"
     for name in SUBLEDGER_CHECKS:
         assert by_name[name].status == NOT_APPLICABLE and by_name[name].checked == 0
 
@@ -711,7 +711,7 @@ def test_assignments_fail_for_a_bad_number_or_a_contractor_of_another_company(se
         ),
         (
             "INSERT INTO exchange_rates (from_currency, to_currency, rate_date, rate, rate_type, "
-            "source, created_at) VALUES ('USD', 'GBP', '2026-10-05', '0.7700', 'daily', "
+            "source, created_at) VALUES ('USD', 'GBP', '2026-12-05', '0.7700', 'daily', "
             "'synthetic_bar', '2025-01-01')",
             "is not a bar rate",
         ),
@@ -1000,7 +1000,7 @@ def test_reset_wipes_the_day3_documents_and_journals_and_keeps_the_triggers(
             assert session.scalar(text("SELECT count(*) FROM journal_headers")) > 0
             assert session.scalar(text("SELECT count(*) FROM supplier_invoices")) > 0
         report = run_seed(engine, DEMO_DATE, DEMO_PASSWORD, reset=True)
-        assert report.ok and report.summary == "24 PASS, 0 FAIL, 13 NOT APPLICABLE"
+        assert report.ok and report.summary == "26 PASS, 0 FAIL, 18 NOT APPLICABLE"
         with SessionLocal(bind=engine) as session:
             for table in (
                 "journal_headers",

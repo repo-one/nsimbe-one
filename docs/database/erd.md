@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1, Day 2, Day 3 and Day 4)
+# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4 and Day 5)
 
-Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors` and `0004_day4_banking_reconciliation`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation` and `0005_day5_fx_treasury`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -728,7 +728,221 @@ Notes on the Day 4 relationships:
 - **Balance sheet reconciliations are standalone.** `balance_sheet_reconciliations` has no foreign key to the session or the sub-ledgers it draws on; its support figure is copied into the row at preparation.
 - **Users.** The three user columns on `reconciliation_sessions` (preparer, submitter, signer) plus the rejecter, and the preparer, approver and rejecter columns elsewhere, are shown as separate lines to `users`; CHECKs (listed in `data-dictionary.md`) keep approver and preparer apart.
 - **Triggers are not drawn.** The 18 Day 4 banking triggers are in `data-dictionary.md`.
-- **Not built:** a table of bank statement lines per ledger entry, rate and revaluation tables for foreign-currency bank accounts (Day 5), a rules-edit history, and any link from the AP or AR documents to a bank account (they still post to 1010).
+- **Not built:** a table of bank statement lines per ledger entry, a rules-edit history. (Written when Day 4 was built: Day 5 adds the revaluation tables and the link from AP payment batches and AR receipts to a bank account, Diagrams 6 to 8.)
+
+## Day 5 entities (revision 0005)
+
+6 new tables with 40 foreign keys, plus 3 new foreign keys on `exchange_rates`, `payment_batches` and `customer_receipts`: 43 in all, all drawn below (the count is checked against `PRAGMA foreign_key_list` by the script that generated these diagrams). Notation is as for Day 4: `||--o|` marks a NOT NULL foreign key that is also UNIQUE and `|o--o|` a nullable one. Tables that belong to another diagram, to Day 1 to Day 4, appear as stubs showing only their primary key. Diagram 8 draws only the three new foreign keys of the rebuilt tables, not their other columns.
+
+### Diagram 6: revaluations and their items
+
+```mermaid
+erDiagram
+    fx_revaluations {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER period_id FK
+        INTEGER journal_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    fx_revaluation_lines {
+        INTEGER id PK
+        INTEGER revaluation_id FK
+        INTEGER account_id FK
+        CHAR currency_code FK
+        INTEGER bank_account_id FK
+        INTEGER customer_invoice_id FK
+        INTEGER supplier_invoice_id FK
+        INTEGER supplier_credit_note_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    customer_invoices {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    supplier_credit_notes {
+        INTEGER id PK
+    }
+    supplier_invoices {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ fx_revaluations : "company_id (NOT NULL)"
+    financial_periods ||--o{ fx_revaluations : "period_id (NOT NULL)"
+    journal_headers ||--o| fx_revaluations : "journal_id (NOT NULL, UNIQUE)"
+    users ||--o{ fx_revaluations : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ fx_revaluations : "approved_by_user_id (nullable)"
+    users |o--o{ fx_revaluations : "rejected_by_user_id (nullable)"
+    fx_revaluations ||--o{ fx_revaluation_lines : "revaluation_id (NOT NULL)"
+    chart_of_accounts ||--o{ fx_revaluation_lines : "account_id (NOT NULL)"
+    currencies ||--o{ fx_revaluation_lines : "currency_code (NOT NULL)"
+    bank_accounts |o--o{ fx_revaluation_lines : "bank_account_id (nullable)"
+    customer_invoices |o--o{ fx_revaluation_lines : "customer_invoice_id (nullable)"
+    supplier_invoices |o--o{ fx_revaluation_lines : "supplier_invoice_id (nullable)"
+    supplier_credit_notes |o--o{ fx_revaluation_lines : "supplier_credit_note_id (nullable)"
+```
+
+13 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, chart_of_accounts, companies, currencies, customer_invoices, financial_periods, journal_headers, supplier_credit_notes, supplier_invoices, users.
+
+### Diagram 7: contracts, FX transactions and intercompany records
+
+```mermaid
+erDiagram
+    contracts {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER customer_id FK
+        INTEGER project_id FK
+        CHAR currency_code FK
+        INTEGER created_by_user_id FK
+    }
+    contract_milestones {
+        INTEGER id PK
+        INTEGER contract_id FK
+        INTEGER customer_invoice_id FK
+        INTEGER linked_by_user_id FK
+    }
+    fx_transactions {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER sell_bank_account_id FK
+        CHAR sell_currency FK
+        INTEGER buy_bank_account_id FK
+        CHAR buy_currency FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    intercompany_transactions {
+        INTEGER id PK
+        INTEGER from_company_id FK
+        INTEGER to_company_id FK
+        CHAR currency_code FK
+        INTEGER from_bank_account_id FK
+        INTEGER to_bank_account_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER from_journal_id FK
+        INTEGER to_journal_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    currencies {
+        CHAR code PK
+    }
+    customer_invoices {
+        INTEGER id PK
+    }
+    customers {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    companies ||--o{ contracts : "company_id (NOT NULL)"
+    customers ||--o{ contracts : "customer_id (NOT NULL)"
+    projects ||--o{ contracts : "project_id (NOT NULL)"
+    currencies ||--o{ contracts : "currency_code (NOT NULL)"
+    users ||--o{ contracts : "created_by_user_id (NOT NULL)"
+    contracts ||--o{ contract_milestones : "contract_id (NOT NULL)"
+    customer_invoices |o--o| contract_milestones : "customer_invoice_id (nullable, UNIQUE)"
+    users |o--o{ contract_milestones : "linked_by_user_id (nullable)"
+    companies ||--o{ fx_transactions : "company_id (NOT NULL)"
+    bank_accounts ||--o{ fx_transactions : "sell_bank_account_id (NOT NULL)"
+    currencies ||--o{ fx_transactions : "sell_currency (NOT NULL)"
+    bank_accounts ||--o{ fx_transactions : "buy_bank_account_id (NOT NULL)"
+    currencies ||--o{ fx_transactions : "buy_currency (NOT NULL)"
+    users ||--o{ fx_transactions : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ fx_transactions : "approved_by_user_id (nullable)"
+    users |o--o{ fx_transactions : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| fx_transactions : "journal_id (nullable, UNIQUE)"
+    companies ||--o{ intercompany_transactions : "from_company_id (NOT NULL)"
+    companies ||--o{ intercompany_transactions : "to_company_id (NOT NULL)"
+    currencies ||--o{ intercompany_transactions : "currency_code (NOT NULL)"
+    bank_accounts ||--o{ intercompany_transactions : "from_bank_account_id (NOT NULL)"
+    bank_accounts ||--o{ intercompany_transactions : "to_bank_account_id (NOT NULL)"
+    users ||--o{ intercompany_transactions : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ intercompany_transactions : "approved_by_user_id (nullable)"
+    users |o--o{ intercompany_transactions : "rejected_by_user_id (nullable)"
+    journal_headers |o--o| intercompany_transactions : "from_journal_id (nullable, UNIQUE)"
+    journal_headers |o--o| intercompany_transactions : "to_journal_id (nullable, UNIQUE)"
+```
+
+27 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, companies, currencies, customer_invoices, customers, journal_headers, projects, users.
+
+### Diagram 8: rate authorship and the settlement bank account
+
+```mermaid
+erDiagram
+    exchange_rates {
+        INTEGER id PK
+        INTEGER created_by_user_id FK
+    }
+    payment_batches {
+        INTEGER id PK
+        INTEGER bank_account_id FK
+    }
+    customer_receipts {
+        INTEGER id PK
+        INTEGER bank_account_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    users |o--o{ exchange_rates : "created_by_user_id (nullable)"
+    bank_accounts ||--o{ payment_batches : "bank_account_id (NOT NULL)"
+    bank_accounts ||--o{ customer_receipts : "bank_account_id (NOT NULL)"
+```
+
+3 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, users.
+
+Notes on the Day 5 relationships:
+
+- **A revaluation owns exactly one journal.** `fx_revaluations.journal_id` is NOT NULL and UNIQUE: the revaluation and its `fx_revaluation` journal are created together, and the journal is traceable to the revaluation by its `source` and `source_reference` (the revaluation number). `fx_revaluation_lines` has no foreign key to `journal_lines`: it stores the journal line numbers (`item_journal_line_number`, `fx_journal_line_number`) as plain columns, because the journal lines belong to the journal, not to the revaluation.
+- **An item is a ledger position, not a document.** A revalued item is a bank account (`bank_account_id`), or an (account, currency, counterparty, reference) combination in the ledger; the three nullable document foreign keys (`customer_invoice_id`, `supplier_invoice_id`, `supplier_credit_note_id`, at most one set by CHECK) are set only when the reference is an open sub-ledger document of that counterparty. The counterparty is held as type and code text, as on journal lines, not as a foreign key.
+- **A contract has milestones; a milestone has at most one invoice.** `contract_milestones.customer_invoice_id` is nullable and UNIQUE, set once by trigger. `contracts` refers to the customer and project of its company; the company match is a trigger, not a foreign-key chain.
+- **Two bank accounts per conversion, one per company per transfer.** `fx_transactions` refers to `bank_accounts` twice (sell and buy; CHECK: different) and to its posted journal (nullable, UNIQUE). `intercompany_transactions` refers to `companies` twice (CHECK: different), to one bank account in each company, and to two journals (the sending and the receiving company's), each nullable and UNIQUE.
+- **Approver, preparer and rejecter** are separate foreign keys to `users` on the three workflow tables; CHECKs keep the approver and the rejecter apart from the preparer.
+- **Settlement bank accounts.** `payment_batches.bank_account_id` and `customer_receipts.bank_account_id` are NOT NULL; the upgrade backfills them with each company's bank account on GL 1010. A trigger ties the bank account to the document's company and `bank_account_code` to its GL code. `exchange_rates.created_by_user_id` is nullable: seeded rates have no author.
+- **Not drawn:** the 29 Day 5 triggers (listed in `data-dictionary.md`), and the references by value from journal lines and ledger entries to a revaluation, FX transaction or intercompany record (`reference` carries the record number; there is no foreign key).
 
 ## Seed dependency order
 
@@ -773,5 +987,12 @@ Day 4 additions (migration 0004). The seed (version `day04.1`) inserts `bank_acc
 26. `reconciliation_exceptions`, `reconciliation_match_items`
 
 `seed --reset` deletes in reverse: the Day 4 tables are emptied before the Day 3 and Day 2 tables because they point at `journal_headers` and `ledger_entries`.
+
+Day 5 additions (migration 0005). The seed (version `day05.1`) inserts no row into the six new tables; it adds the 10 Day 5 permissions and role grants, accounts 1300 and 2300 to the chart (40 to 42 accounts), and 496 `synthetic_demo` rows to `exchange_rates`; everything else is written at runtime. Load order derived from the foreign keys (each also needs the Day 1 to Day 4 tables it names):
+
+27. `contracts`, `fx_revaluations`, `fx_transactions`, `intercompany_transactions`
+28. `contract_milestones`, `fx_revaluation_lines`
+
+`seed --reset` deletes in reverse: the Day 5 tables are emptied before the Day 4, Day 3 and Day 2 tables because they point at `journal_headers`, `bank_accounts` and the AR and AP documents. The reset drops every trigger inside its own transaction, deletes, and recreates them all, which is how it passes the insert-only triggers on `exchange_rates` (see `DATABASE_DESIGN.md` section 11).
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

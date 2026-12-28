@@ -43,6 +43,15 @@ import { FinanceHome } from '../features/home/FinanceHome'
 import { ProcurementLayout } from '../features/procurement/ProcurementLayout'
 import { PurchaseOrderEditPage, PurchaseOrderNewPage } from '../features/procurement/PurchaseOrderFormPage'
 import { PurchaseOrderDetailPage, PurchaseOrdersPage } from '../features/procurement/PurchaseOrdersPages'
+import { CashPositionPage } from '../features/treasury/CashPositionPage'
+import { ContractDetailPage, ContractNewPage, ContractsPage } from '../features/treasury/ContractsPages'
+import { ExposurePage } from '../features/treasury/ExposurePage'
+import { FxTransactionDetailPage, FxTransactionNewPage, FxTransactionsPage } from '../features/treasury/FxTransactionsPages'
+import { IntercompanyDetailPage, IntercompanyNewPage, IntercompanyPage } from '../features/treasury/IntercompanyPages'
+import { LiquidityPage } from '../features/treasury/LiquidityPage'
+import { RatesPage } from '../features/treasury/RatesPage'
+import { RevaluationDetailPage, RevaluationNewPage, RevaluationsPage } from '../features/treasury/RevaluationPages'
+import { TreasuryLayout } from '../features/treasury/TreasuryLayout'
 import { AppShell } from '../layouts/AppShell'
 import { adminLandingPath } from './navigation'
 import { RequireAuth } from './RequireAuth'
@@ -78,6 +87,11 @@ function ArIndex() {
 function BankIndex() {
   const { search } = useLocation()
   return <Navigate to={`/bank/accounts${search}`} replace />
+}
+
+function TreasuryIndex() {
+  const { search } = useLocation()
+  return <Navigate to={`/treasury/cash${search}`} replace />
 }
 
 function NotFound() {
@@ -178,6 +192,25 @@ export function App() {
               <Route path="reconciliations/:id" element={<ReconciliationPage />} />
               <Route path="suspense" element={<SuspensePage />} />
               <Route path="balance-sheet" element={<BalanceSheetPage />} />
+            </Route>
+            <Route path="treasury" element={<TreasuryLayout />}>
+              <Route index element={<TreasuryIndex />} />
+              <Route path="cash" element={<CashPositionPage />} />
+              <Route path="rates" element={<RatesPage />} />
+              <Route path="revaluations" element={<RevaluationsPage />} />
+              <Route path="revaluations/new" element={<RevaluationNewPage />} />
+              <Route path="revaluations/:id" element={<RevaluationDetailPage />} />
+              <Route path="exposure" element={<ExposurePage />} />
+              <Route path="contracts" element={<ContractsPage />} />
+              <Route path="contracts/new" element={<ContractNewPage />} />
+              <Route path="contracts/:id" element={<ContractDetailPage />} />
+              <Route path="transactions" element={<FxTransactionsPage />} />
+              <Route path="transactions/new" element={<FxTransactionNewPage />} />
+              <Route path="transactions/:id" element={<FxTransactionDetailPage />} />
+              <Route path="liquidity" element={<LiquidityPage />} />
+              <Route path="intercompany" element={<IntercompanyPage />} />
+              <Route path="intercompany/new" element={<IntercompanyNewPage />} />
+              <Route path="intercompany/:id" element={<IntercompanyDetailPage />} />
             </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />

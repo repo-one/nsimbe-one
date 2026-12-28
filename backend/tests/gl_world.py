@@ -23,6 +23,8 @@ from app.demo_data import periods as period_data
 from app.demo_data.seed import ALEMBIC_INI
 from app.engines.ledger.service import JournalInput, LineInput
 from app.models import (
+    BankAccount,
+    ChartOfAccount,
     Company,
     Contractor,
     CostCentre,
@@ -119,6 +121,33 @@ def insert_parties(session: Session, company_ids: dict[str, int]) -> None:
     session.flush()
 
 
+def insert_settlement_bank_accounts(session: Session, company_ids: dict[str, int]) -> None:
+    """Day 5: payment batches and receipts need a bank account (NOT NULL `bank_account_id`, default
+    the company's account on GL 1010). One GBP operating account on 1010 per company, as the seed.
+    Plain rows (no rules, no audit entries): the ledger tests count audit rows."""
+    gl_account_id = session.scalars(
+        select(ChartOfAccount.id).where(ChartOfAccount.code == "1010")
+    ).one()
+    for company_code, code in (
+        ("MCUK", "BA-UK-GBP-01"),
+        ("MIEG", "BA-EU-GBP-01"),
+        ("MPME", "BA-ME-GBP-01"),
+    ):
+        session.add(
+            BankAccount(
+                company_id=company_ids[company_code],
+                code=code,
+                name=f"Bank account {code}",
+                bank_name="Synthetic Bank plc (demo)",
+                masked_account_number="SYN-****0001",
+                currency_code="GBP",
+                purpose="operating",
+                gl_account_id=gl_account_id,
+            )
+        )
+    session.flush()
+
+
 @pytest.fixture(scope="module")
 def world_template(tmp_path_factory) -> Path:
     path = tmp_path_factory.mktemp("gl_world") / "template.sqlite3"
@@ -158,6 +187,8 @@ def world_template(tmp_path_factory) -> Path:
                 )
             )
         insert_parties(session, company_ids)
+        session.flush()
+        insert_settlement_bank_accounts(session, company_ids)
         session.commit()
     engine.dispose()
     return path
