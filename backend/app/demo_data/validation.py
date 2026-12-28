@@ -19,6 +19,13 @@ Day 5 adds exchange-rate checks (rules, the bar EURGBP rows, the synthetic demo 
 generator) and integrity checks for revaluations, customer contracts, FX transactions and
 intercompany records (journals, 1300 against 2300) and settlement bank accounts, in
 validation_day5.py, with the same convention.
+
+Day 6 adds project master-data integrity (dates, client customer and project manager of the
+project's company; the seeded values equal project_master.py), project allocation integrity (a
+ledger entry's project belongs to the entry's company) and integrity checks for budgets, take-ons,
+retention releases, WIP valuations and the segregation of duties of every Day 6 workflow record, in
+validation_day6.py. The seed creates no Day 6 workflow records, so all but the master-data check
+are NOT APPLICABLE on a fresh seed.
 """
 
 import re
@@ -36,6 +43,7 @@ from app.demo_data.companies import OWNER_EXCLUDED_ROLES
 from app.demo_data.day3_access import DAY3_PERMISSIONS, DAY3_ROLE_PERMISSIONS
 from app.demo_data.day4_access import DAY4_PERMISSIONS, DAY4_ROLE_PERMISSIONS
 from app.demo_data.day5_access import DAY5_PERMISSIONS, DAY5_ROLE_PERMISSIONS
+from app.demo_data.day6_access import DAY6_PERMISSIONS, DAY6_ROLE_PERMISSIONS
 from app.demo_data.exchange_rates import DEMO_RATE_COUNT, EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
@@ -119,18 +127,39 @@ DAY5_TRANSACTION_TABLES = (
     "intercompany_transactions",
 )
 
-# Record counts promised by docs/architecture/day-01-plan.md to day-05-plan.md.
+# Day 6 seeds permissions and project master data (dates, client, manager, description) only: no
+# budgets, take-ons, variations, forecasts, WIP or retention releases (the bar journeys create
+# them through the app).
+DAY6_TRANSACTION_TABLES = (
+    "project_budgets",
+    "project_budget_lines",
+    "project_take_ons",
+    "project_costs",
+    "project_revenue",
+    "project_variations",
+    "project_forecasts",
+    "project_forecast_lines",
+    "work_in_progress",
+    "project_retention",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md to day-06-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 13 + len(DAY3_PERMISSIONS) + len(DAY4_PERMISSIONS) + len(DAY5_PERMISSIONS),
+    "permissions": 13
+    + len(DAY3_PERMISSIONS)
+    + len(DAY4_PERMISSIONS)
+    + len(DAY5_PERMISSIONS)
+    + len(DAY6_PERMISSIONS),
     "role_permissions": 107
     + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY4_ROLE_PERMISSIONS.values())
-    + sum(len(codes) for codes in DAY5_ROLE_PERMISSIONS.values()),
+    + sum(len(codes) for codes in DAY5_ROLE_PERMISSIONS.values())
+    + sum(len(codes) for codes in DAY6_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
@@ -149,6 +178,7 @@ EXPECTED_COUNTS = {
     "statement_import_mappings": BANK_ACCOUNT_COUNT,
     **{table: 0 for table in DAY4_TRANSACTION_TABLES},
     **{table: 0 for table in DAY5_TRANSACTION_TABLES},
+    **{table: 0 for table in DAY6_TRANSACTION_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -166,7 +196,6 @@ NOT_APPLICABLE_CHECKS = (
         "Scenario completeness",
         "no scenario records are seeded; the bar journeys are created in the app",
     ),
-    ("Project allocation integrity", "no project cost records exist before Day 6"),
 )
 
 
@@ -599,7 +628,7 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1 to 5 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1 to 6 data."""
     failures: list[str] = []
     expected_permissions = {
         p["code"]: p["module"]
@@ -609,6 +638,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             *DAY3_PERMISSIONS,
             *DAY4_PERMISSIONS,
             *DAY5_PERMISSIONS,
+            *DAY6_PERMISSIONS,
         )
     }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
@@ -655,6 +685,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             | set(DAY3_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY4_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY5_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY6_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -718,8 +749,12 @@ def run_data_quality(session: Session) -> DataQualityReport:
     from app.demo_data.validation_day3 import DAY3_CHECKS
     from app.demo_data.validation_day4 import DAY4_CHECKS
     from app.demo_data.validation_day5 import DAY5_CHECKS
+    from app.demo_data.validation_day6 import DAY6_CHECKS
 
-    results = [check(session) for check in (*CHECKS, *DAY3_CHECKS, *DAY4_CHECKS, *DAY5_CHECKS)]
+    results = [
+        check(session)
+        for check in (*CHECKS, *DAY3_CHECKS, *DAY4_CHECKS, *DAY5_CHECKS, *DAY6_CHECKS)
+    ]
     results += [
         CheckResult(name, NOT_APPLICABLE, 0, note=reason) for name, reason in NOT_APPLICABLE_CHECKS
     ]

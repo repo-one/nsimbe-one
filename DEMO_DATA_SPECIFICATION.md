@@ -1,4 +1,4 @@
-# Demo data specification (Day 1 base, Day 2, Day 3, Day 4 and Day 5 additions)
+# Demo data specification (Day 1 base, Day 2, Day 3, Day 4, Day 5 and Day 6 additions)
 
 All data is **synthetic**: fictional companies, people, registration numbers and e-mail
 addresses (reserved domain `marrenby-construction.example`). Nothing is real, imported or
@@ -6,9 +6,9 @@ live. `system_settings` records `data.classification = synthetic`, and the data-
 report fails if that label, the synthetic e-mail domain or the `SYN-` registration-number
 prefix is missing.
 
-## What the seed creates (seed version `day05.1`)
+## What the seed creates (seed version `day06.1`)
 
-Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below).
+Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below) and `docs/architecture/day-06-plan.md` (Day 6 additions, marked below).
 
 | Table | Rows | Source module | Notes |
 |---|---:|---|---|
@@ -17,13 +17,13 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | departments | 15 | `companies.py` | one reporting tree rooted at EXE |
 | cost_centres | 39 | `companies.py` | MCUK 17, MIEG 12, MPME 10; 22 have an owner, 17 have none |
 | roles | 13 | `access.py` | 12 PART 12 roles + SYS_ADMIN |
-| permissions | 53 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 (see below) |
-| role_permissions | 247 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 grants |
+| permissions | 61 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 + 8 Day 6 (see below) |
+| role_permissions | 269 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 + 22 Day 6 grants |
 | users | 37 | `people.py` | one role assignment each, `valid_from` 2025-01-01 |
 | user_roles | 37 | `people.py` | group scope (`company_id` NULL) only for GROUP_FD, AUDITOR, TREASURY_ANALYST, SYS_ADMIN |
 | financial_periods | 108 | `periods.py` | 3 companies x FY2025/26, FY2026/27, FY2027/28 x 12 months (`fiscal_year` = start year; period 01 = October) |
 | chart_of_accounts | 42 | `gl_reference.py` | Day 2: the 33 accounts of the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active. Day 4: plus 7 bank GL accounts (see "Day 4 bank accounts"). Day 5: plus 1300 Intercompany receivable and 2300 Intercompany payable (see "Day 5 additions"); the bar accounts are unchanged |
-| projects | 12 | `gl_reference.py` | Day 2: the 12 projects of PART 3.5, each with its company and currency (CBE has no single currency; RIC is USD in MPME) |
+| projects | 12 | `gl_reference.py`, `project_master.py` | Day 2: the 12 projects of PART 3.5, each with its company and currency (CBE has no single currency; RIC is USD in MPME). Day 6: plus start date, planned completion date, client customer, project manager and description for all 12 (demo master data, see "Day 6 additions") |
 | journal_headers, journal_lines, ledger_entries, journal_sequences | 0 | | Day 2: the ledger **starts empty**. The seed creates no journals; they are made through the app |
 | exchange_rates | 504 | `exchange_rates.py` | Day 3: exactly the 8 synthetic EURGBP rates of CONVENTIONS section 4 (GBP per 1 EUR, 4 dp; `closing` for 2026-09-30 and 2026-10-31, else `daily`; source `synthetic_bar`). Day 5: plus 496 **synthetic demo** rates (source `synthetic_demo`; see "Day 5 additions"). No other EURGBP row exists |
 | suppliers | 180 | `suppliers.py` | Day 3: see "Day 3 master data" below |
@@ -36,14 +36,15 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | statement_import_mappings | 15 | `banking.py` | Day 4: one per bank account, "Standard CSV (Transaction ID, Date, Reference, Amount)" |
 | bank_statements, bank_transactions, reconciliation_sessions, reconciliation_matches, reconciliation_match_items, reconciliation_adjustments, reconciliation_exceptions, suspense_items, balance_sheet_reconciliations | 0 | | Day 4: **no banking transactions are seeded** (see below) |
 | fx_revaluations, fx_revaluation_lines, contracts, contract_milestones, fx_transactions, intercompany_transactions | 0 | | Day 5: **no FX or treasury records are seeded** (see "Day 5 additions") |
-| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day05.1`, data.classification |
+| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day06.1`, data.classification |
+| project_budgets, project_budget_lines, project_take_ons, project_costs, project_revenue, project_variations, project_forecasts, project_forecast_lines, work_in_progress, project_retention | 0 | | Day 6: **no project-finance workflow records are seeded** (see "Day 6 additions") |
 | user_sessions, audit_logs | 0 | | written by the API at run time, never seeded |
 
 Nothing else is seeded on purpose (no journals, statements, invoices, timesheets, contracts, revaluations): those arrive
 with the days that need them. Insert order is fixed: currencies, companies, departments, Day 1
-access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, chart of accounts, projects, users, cost centres,
-periods, exchange rates, suppliers, customers, contractors and assignments, bank accounts (with
-their rules and mappings), settings.
+access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, Day 6 access, chart of accounts, projects, users, cost centres,
+periods, exchange rates, suppliers, customers, project master data (needs customers and users),
+contractors and assignments, bank accounts (with their rules and mappings), settings.
 
 Why: these are the reference and access records every later day builds on; they give the
 login, company selector, Finance Home and Administration screens real persisted data.
@@ -225,6 +226,63 @@ transactions, no intercompany records, no journals. The ledger stays empty (Day 
 scenario H). The bar's E, A and EUR 2m-contract ledger state is posted through the app by the bar
 journeys (see "How E's ledger state comes into being" in the plan).
 
+### Day 6 additions (seed `day06.1`)
+
+Code: `day6_access.py` (permissions), `project_master.py` (project master data). Contract:
+`docs/architecture/day-06-plan.md`.
+
+**Day 6 permissions.** Added by `day6_access.insert_day6_access` after the Day 5 access data: the 8
+permissions (module `projects`) and 22 grants of the table "Permissions added on Day 6" in the plan (the
+tests parse that table at run time and compare it with the database). Judged per company by the API.
+SYS_ADMIN, EMPLOYEE and the AP officer hold none; the AR officer holds only `projects.retention.prepare`;
+AUDITOR is read-only (`projects.finance.read`). `projects.read`, `contracts.read` and `contracts.manage`
+are unchanged.
+
+| Permission | Granted to |
+|---|---|
+| `projects.finance.read` | GROUP_FD, FD, FC, FM, PROJECT_ACCOUNTANT, PROJECT_MANAGER, AUDITOR |
+| `projects.budgets.prepare` | FC, PROJECT_ACCOUNTANT |
+| `projects.take_on.prepare` | FC, PROJECT_ACCOUNTANT |
+| `projects.forecasts.prepare` | PROJECT_ACCOUNTANT, PROJECT_MANAGER |
+| `projects.variations.prepare` | PROJECT_ACCOUNTANT, PROJECT_MANAGER |
+| `projects.wip.prepare` | PROJECT_ACCOUNTANT |
+| `projects.retention.prepare` | PROJECT_ACCOUNTANT, AR_OFFICER |
+| `projects.finance.approve` | GROUP_FD, FD, FC, FM |
+
+**Project master data (AC1), demo values.** All 12 projects gain a start date, a planned completion
+date, a client customer (a seeded customer of the project's company), a project manager (a
+PROJECT_MANAGER user of that company) and a one-sentence description, written by
+`project_master.insert_project_master` after customers and users exist. **These are deterministic demo
+master data, not bar figures and not real projects**; the dates, clients and descriptions are invented.
+Where the bar names a customer the seed uses it: TIU `CUS-UK-THAMES` (scenario C), BTH `CUS-UK-WMTP`
+(scenario F), CBE `CUS-NL-NOORD` (the Day 5 EUR 2m contract). BTH starts 2024-07-01 (contract
+`CT-UK-2024-011`, signed 2024-06-14) and TIU 2025-04-01 (contract `CT-UK-2025-004`, signed 2025-03-03,
+planned completion 2026-11-20 = the contract's expected practical completion). Status stays `active`.
+
+| Project | Start | Planned completion | Client | Project manager |
+|---|---|---|---|---|
+| LCT | 2025-04-07 | 2028-03-31 | CUS-UK-BEACON2 | michael.brennan |
+| TIU | 2025-04-01 | 2026-11-20 | CUS-UK-THAMES | rachel.stanton |
+| BTH | 2024-07-01 | 2027-03-31 | CUS-UK-WMTP | rachel.stanton |
+| MRD | 2025-09-01 | 2027-12-17 | CUS-UK-JUBILE | michael.brennan |
+| CBE | 2026-09-15 | 2028-06-30 | CUS-NL-NOORD | rachel.stanton |
+| FLC | 2025-06-02 | 2027-05-28 | CUS-DE-RHEING | tobias.fischer |
+| BEF | 2026-02-02 | 2028-01-28 | CUS-DE-FRANKE2 | tobias.fischer |
+| MRE | 2025-10-01 | 2027-09-30 | CUS-NL-DELTA | melanie.braun |
+| RPD | 2026-03-02 | 2028-03-31 | CUS-NL-HAVENP2 | melanie.braun |
+| DWD | 2025-05-05 | 2027-06-30 | CUS-AE-ALREEM | yousef.khoury |
+| ADA | 2025-11-03 | 2028-02-29 | CUS-AE-ALFALA | yousef.khoury |
+| RIC | 2026-01-12 | 2027-12-17 | CUS-SA-NAJRAN | yousef.khoury |
+
+**The seed stays empty of transactions and of Day 6 workflow records.** No budgets, take-ons,
+variations, forecasts, WIP valuations, retention releases or contracts, no journals and no ledger
+entries: the 10 new Day 6 tables (`project_budgets`, `project_budget_lines`, `project_take_ons`,
+`project_costs`, `project_revenue`, `project_variations`, `project_forecasts`,
+`project_forecast_lines`, `work_in_progress`, `project_retention`) hold 0 rows, and `contracts` stays at
+0 as on Day 5. The bar journeys (F and C) create all of them through the app, so the seed cannot
+disturb scenario H or the Day 4 opening balances. The data-quality report lists these tables as the
+Day 6 transaction tables, like Day 5's.
+
 ### Day 3 master data
 
 Everything is fictional and deterministic (fixed pools, `random.Random` seeded with fixed strings,
@@ -382,7 +440,14 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | FX transaction integrity | Day 5: bank accounts belong to the company and currencies of the record; posted <=> its journal posted (source `fx_conversion`, same company; a pending record's journal is pending, a rejected one's rejected); a posted journal credits the sell account and debits the buy account in their currencies and amounts and carries a 7100 line of the stated realised FX (none when it is 0); every posted `fx_conversion` journal belongs to a record. NOT APPLICABLE until one exists |
 | Intercompany journals and 1300 / 2300 agreement | Day 5: bank accounts belong to the two companies in the record's currency; posted <=> both journals posted (source `intercompany`, one per company); per record the sending company's 1300 debit agrees with the receiving company's 2300 credit in the record's currency and amount, each beside its bank line; every posted `intercompany` journal belongs to a record. NOT APPLICABLE until one exists |
 | Settlement bank accounts | Day 5: a payment batch or customer receipt settles through a bank account of its own company, and its `bank_account_code` is the GL code of that bank account. NOT APPLICABLE until one exists |
-| Scenario completeness, Project allocation integrity | NOT APPLICABLE with the reason "no (records) exist ...". Never reported as PASS (the former "Bank transaction integrity" placeholder is now the real Day 4 checks above) |
+| Project master data | Day 6: every project's planned completion is not before its start; its client customer belongs to the project's company and its project manager holds PROJECT_MANAGER in that company; the 12 seeded projects carry exactly the demo master data of `project_master.py`. Runs on the seed (PASS, 12 checked) |
+| Project allocation integrity | Day 6 (was a static "no project cost records exist before Day 6" placeholder): every ledger entry that carries a project belongs to a project of the same company. NOT APPLICABLE until a ledger entry carries a project |
+| Project budget integrity | Day 6: an approved budget's total equals the sum of its lines (non-negative, one per category); at most one live budget per project and type. NOT APPLICABLE until one exists |
+| Project take-on integrity | Day 6: an approved take-on is dated in a closed period of the project's company; its cost and billed rows belong to the project and are not negative; one live take-on per project. NOT APPLICABLE until one exists |
+| Retention release integrity | Day 6: a posted release is tied to an approved `retention_release` invoice (same company, customer, project, number, amount and certificate date, no retention withheld) whose posted `ar_invoice` journal credits 1110 (with the project) and debits 1100 by the release amount; a release never exceeds the retention held. NOT APPLICABLE until one exists |
+| WIP valuation integrity | Day 6: a WIP row has no journal (Day 6 posts none), its position is earned revenue less billed, and its period is a period of the project's company containing the valuation date. NOT APPLICABLE until one exists |
+| Project finance segregation of duties | Day 6: on every budget, take-on, variation, forecast, WIP valuation and retention release the approver and the rejector differ from the preparer and an approved or posted record names its approver. NOT APPLICABLE until one exists |
+| Scenario completeness | NOT APPLICABLE with the reason "no scenario records are seeded ...". Never reported as PASS (the former "Bank transaction integrity" placeholder is now the real Day 4 checks above) |
 
 The seven sub-ledger checks (Payment allocation to Journal balancing) are real functions that return
 NOT APPLICABLE when there is nothing to check, so a fresh seed (no transactions) reports them NOT
@@ -390,8 +455,8 @@ APPLICABLE, never PASS. The Day 3 checks live in `validation_day3.py` and are ex
 journeys written directly into a test database. The four Day 4 integrity checks (statements, bank
 journals, matches, opening balances) are real functions in `validation_day4.py` that behave the same
 way, and are exercised against a hand-built reconciliation world (statement, adjustments, suspense
-clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). A healthy `day05.1` seed reports **26 PASS, 0 FAIL, 18 NOT APPLICABLE**.
+clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). The six Day 6 integrity checks (allocation, budgets, take-ons, retention releases, WIP, segregation of duties) are real functions in `validation_day6.py` that behave the same way and are exercised against a hand-built Day 6 world (a standard invoice withholding retention and a release on it, a budget, take-on, variation, forecast and WIP valuation); they stay correct when the bar journeys add Day 6 records to the e2e database, and the Day 3 retention reconciliation (1110) subtracts approved release invoices. A healthy `day06.1` seed reports **27 PASS, 0 FAIL, 23 NOT APPLICABLE**.
 
 Verified by `backend/tests/test_seed.py`, `test_seed_day3.py`, `test_seed_day4.py`,
 `test_data_quality.py`, `test_data_quality_day3.py`, `test_data_quality_day4.py`, `test_seed_day5.py`
-and `test_data_quality_day5.py` (each check is shown to FAIL on deliberately corrupted data).
+`test_data_quality_day5.py`, `test_seed_day6.py` and `test_data_quality_day6.py` (each check is shown to FAIL on deliberately corrupted data).

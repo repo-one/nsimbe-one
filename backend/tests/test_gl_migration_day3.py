@@ -58,7 +58,23 @@ def _seed_day2_database(database_url):
         companies.insert_departments(session)
         period_data.insert_periods(session, DEMO_DATE)
         gl_reference.insert_chart_of_accounts(session)
-        gl_reference.insert_projects(session)
+        # raw SQL: the Project model has the Day 6 columns, the 0002 table does not
+        company_ids = dict(session.execute(select(Company.code, Company.id)).all())
+        for code, name, company_code, location, project_type, currency in gl_reference.PROJECTS:
+            session.execute(
+                text(
+                    "INSERT INTO projects (code, name, company_id, location, project_type, "
+                    "currency_code, status) VALUES (:c, :n, :co, :l, :t, :cur, 'active')"
+                ),
+                {
+                    "c": code,
+                    "n": name,
+                    "co": company_ids[company_code],
+                    "l": location,
+                    "t": project_type,
+                    "cur": currency,
+                },
+            )
         company_id = session.scalar(select(Company.id).where(Company.code == "MCUK"))
         department_id = session.scalar(select(Department.id))
         for username in USERNAMES:

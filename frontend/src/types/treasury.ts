@@ -333,6 +333,9 @@ export interface RealisedFxRegister {
 
 export type ContractAction = 'link_invoice'
 
+/** Day 6 (AC2): `milestones` = invoiced on the milestones below; `applications` = interim applications (milestones are optional). */
+export type BillingBasis = 'milestones' | 'applications'
+
 export interface ContractMilestone {
   id: number
   code: string
@@ -344,6 +347,8 @@ export interface ContractMilestone {
   customer_invoice: { id: number; invoice_number: string; gross_minor: number; status: string } | null
   linked_by: UserRef | null
   linked_at: string | null
+  /** Day 6: the date the milestone is planned for, or null. */
+  planned_on: string | null
 }
 
 export interface ContractSummary {
@@ -364,6 +369,16 @@ export interface ContractSummary {
   milestones_linked_count: number
   created_by: UserRef
   created_at: string
+  /** Day 6 (AC2). Day 5 contracts read as `milestones` with retention "0.00". */
+  billing_basis: BillingBasis
+  /** 2 dp text, 0.00 to 20.00. */
+  retention_rate: string
+  /** 2 dp text, above 0 and below 100: the share of the retention released on practical completion. */
+  retention_release_1_share: string
+  /** 0 to 60. */
+  defects_period_months: number
+  /** Expected practical completion, or null. */
+  expected_completion_on: string | null
 }
 
 export interface Contract extends ContractSummary {
@@ -377,9 +392,11 @@ export interface ContractMilestoneInput {
   /** 2 dp text. */
   share_percent: string
   amount_minor: number
+  /** Day 6, optional. */
+  planned_on?: string
 }
 
-/** `POST /contracts` (201 -> Contract). Amounts add to the value, shares to 100.00 (else 422). The signing rate is looked up server-side (`rate_not_found` when absent). */
+/** `POST /contracts` (201 -> Contract). Amounts add to the value, shares to 100.00 (else 422). The signing rate is looked up server-side (`rate_not_found` when absent). Day 6: the billing basis `applications` allows an empty milestone list; retention terms are always sent (422 `invalid_billing_basis`, `invalid_retention_rate`, `invalid_release_share`, `invalid_defects_period`). */
 export interface ContractInput {
   company_id: number
   contract_number: string
@@ -389,6 +406,11 @@ export interface ContractInput {
   currency_code: string
   contract_value_minor: number
   signed_on: string
+  billing_basis: BillingBasis
+  retention_rate: string
+  retention_release_1_share: string
+  defects_period_months: number
+  expected_completion_on?: string
   milestones: ContractMilestoneInput[]
 }
 

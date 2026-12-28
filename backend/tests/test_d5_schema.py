@@ -35,7 +35,8 @@ recon_template = bank_world.recon_template
 recon = bank_world.recon
 
 DAY4_HEAD = "0004_day4_banking_reconciliation"
-HEAD = "0005_day5_fx_treasury"
+HEAD = "0005_day5_fx_treasury"  # the migration these tests exercise (0006 sits on top of it)
+DAY6_HEAD = "0006_day6_project_finance"
 NOW = "2026-10-31 09:00:00"
 MIGRATION = (
     Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0005_day5_fx_treasury.py"
@@ -180,7 +181,7 @@ def test_a_populated_day4_database_upgrades_keeping_every_row_index_and_trigger(
     assert rows_before["journal_headers"] and rows_before["exchange_rates"]
     assert not NEW_TABLES & day4_tables
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     after = snapshot(url)
 
     assert version(url) == HEAD
@@ -214,12 +215,14 @@ def test_a_populated_day4_database_upgrades_keeping_every_row_index_and_trigger(
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
+    command.upgrade(config, "head")
+    assert version(url) == DAY6_HEAD
     command.check(config)  # the models and the migrated schema agree
 
 
 def test_the_upgrade_backfills_each_settlement_with_its_companys_1010_bank_account(day4_database):
     url, config = day4_database
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     connection = sqlite3.connect(db_path(url))
     for table in ("payment_batches", "customer_receipts"):
         rows = connection.execute(
@@ -242,15 +245,16 @@ def test_the_downgrade_restores_the_0004_schema_and_rows_exactly_and_can_go_up_a
         t: table_rows(url, t) for t, (kind, *_r) in schema_before.items() if kind == "table"
     }
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     command.downgrade(config, DAY4_HEAD)
 
     assert version(url) == DAY4_HEAD
     assert snapshot(url) == schema_before  # tables, indexes and triggers, statement by statement
     for table, rows in rows_before.items():
         assert table_rows(url, table) == rows, table
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     assert version(url) == HEAD
+    command.upgrade(config, "head")
     command.check(config)
 
 
@@ -259,7 +263,7 @@ def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
     schema_0004 = snapshot(database_url)
     command.upgrade(alembic_config, "head")
     command.check(alembic_config)
-    assert set(snapshot(database_url)) - set(schema_0004) >= NEW_TABLES
+    assert set(snapshot(database_url)) - set(schema_0004) >= NEW_TABLES  # 0005 and 0006 both on
     command.downgrade(alembic_config, DAY4_HEAD)
     assert snapshot(database_url) == schema_0004
     command.downgrade(alembic_config, "base")  # and further, as before Day 5
@@ -268,7 +272,7 @@ def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
 def test_the_trigger_set_grows_by_exactly_the_day5_triggers(database_url, alembic_config):
     command.upgrade(alembic_config, DAY4_HEAD)
     day4 = {n for n, (kind, *_r) in snapshot(database_url).items() if kind == "trigger"}
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     head = {n for n, (kind, *_r) in snapshot(database_url).items() if kind == "trigger"}
     module = migration()
     added = (
@@ -293,11 +297,12 @@ def test_the_upgrade_refuses_a_settlement_without_a_1010_bank_account_and_change
     connection.close()
     before = snapshot(url)
     with pytest.raises(RuntimeError, match="without a bank account on GL 1010"):
-        command.upgrade(config, "head")
+        command.upgrade(config, HEAD)
     assert version(url) == DAY4_HEAD and snapshot(url) == before
 
 
 def _downgrade_refused(url, config, fragment):
+    command.downgrade(config, HEAD)  # step back over 0006 (no Day 6 rows) to the 0005 schema
     before = snapshot(url)
     with pytest.raises(RuntimeError) as raised:
         command.downgrade(config, DAY4_HEAD)

@@ -27,6 +27,7 @@ from app.schemas.fx import (
 # --- contracts ------------------------------------------------------------------------------
 
 ContractAction = Literal["link_invoice"]
+BillingBasis = Literal["milestones", "applications"]
 SHARE_TEXT = Annotated[str, Field(pattern=r"^[0-9]{1,3}(\.[0-9]{1,2})?$", max_length=6)]
 
 
@@ -43,6 +44,7 @@ class ContractMilestone(BaseModel):
     description: str
     share_percent: str
     amount_minor: int
+    planned_on: date | None
     customer_invoice: LinkedInvoice | None
     linked_by: UserRef | None
     linked_at: datetime | None
@@ -60,6 +62,11 @@ class ContractSummary(BaseModel):
     signed_on: date
     signing_rate: str
     status: Literal["active"]
+    billing_basis: BillingBasis
+    retention_rate: str
+    retention_release_1_share: str
+    defects_period_months: int
+    expected_completion_on: date | None
     milestones_count: int
     milestones_linked_count: int
     created_by: UserRef
@@ -81,6 +88,7 @@ class MilestoneInput(Body):
     description: Annotated[T200, Field(min_length=1)]
     share_percent: SHARE_TEXT
     amount_minor: AMOUNT
+    planned_on: DAY | None = None
 
 
 class ContractInput(Body):
@@ -92,7 +100,14 @@ class ContractInput(Body):
     currency_code: CURRENCY
     contract_value_minor: AMOUNT
     signed_on: DAY
-    milestones: Annotated[list[MilestoneInput], Field(min_length=1, max_length=50)]
+    # Day 6: a contract billed on `milestones` (the default) needs at least one milestone, one
+    # billed on interim `applications` may have none (the engine answers 422 otherwise).
+    billing_basis: BillingBasis | None = None
+    retention_rate: SHARE_TEXT | None = None
+    retention_release_1_share: SHARE_TEXT | None = None
+    defects_period_months: Annotated[int, Field(strict=True, ge=0, le=60)] | None = None
+    expected_completion_on: DAY | None = None
+    milestones: Annotated[list[MilestoneInput], Field(max_length=50)] = []
 
 
 class LinkInvoiceInput(Body):

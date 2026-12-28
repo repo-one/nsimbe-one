@@ -39,6 +39,17 @@ def decimal_text(column: str, places: int, maximum: int) -> str:
     )
 
 
+def percent_2dp(column: str, *, low: int, high: int, low_open: bool, high_open: bool) -> str:
+    """A percentage text with exactly 2 decimals ('5.00') within low..high (ends open or closed)."""
+    lower = ">" if low_open else ">="
+    upper = "<" if high_open else "<="
+    return (
+        f"{column} GLOB '[0-9]*' AND {column} NOT GLOB '*[^0-9.]*' "
+        f"AND {column} NOT GLOB '*.*.*' AND {column} GLOB '*[0-9].[0-9][0-9]' "
+        f"AND CAST({column} AS REAL) {lower} {low} AND CAST({column} AS REAL) {upper} {high}"
+    )
+
+
 def party_code(column: str, prefix: str) -> str:
     """`{prefix}-{CC}-{X}`: CC two letters, X 2-12 of A-Z0-9 (prefix + CC + dashes = 7 chars)."""
     return (

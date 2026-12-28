@@ -155,6 +155,10 @@ describe('contracts', () => {
       currency_code: 'USD',
       contract_value_minor: 1_000_000,
       signed_on: '2025-06-02',
+      billing_basis: 'milestones',
+      retention_rate: '0.00',
+      retention_release_1_share: '50.00',
+      defects_period_months: 12,
       milestones: [
         { code: 'A1', description: 'First stage', share_percent: '40.00', amount_minor: 400_000 },
         { code: 'A2', description: 'Second stage', share_percent: '60.00', amount_minor: 600_000 },

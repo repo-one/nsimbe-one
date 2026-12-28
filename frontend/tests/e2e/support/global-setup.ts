@@ -42,19 +42,23 @@ export default async function globalSetup(_config: FullConfig) {
     // Day 5: E (FX revaluation) and the EUR 2m contract (K-J1, K-J2, the 17 contract figures); A (above) and H (BF-J1) are read again.
     ['scenario-E.yaml', 'bar-E.json'],
     ['scenario-day5-eur-2m-contract.yaml', 'bar-K.json'],
+    // Day 6: F (project overrun) is the bar under test; C (above) also carries the retention releases (C-J3 to C-J6).
+    ['scenario-F.yaml', 'bar-F.json'],
   ]
-  for (const [yamlName, jsonName] of conversions) {
+  const convert = (source: string, jsonName: string) =>
     execFileSync(
       python,
       [
         '-c',
         'import json, sys, yaml; data = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(data, default=str))',
-        path.join(barDir, yamlName),
+        source,
         path.join(dir, jsonName),
       ],
       { cwd: backend, env, encoding: 'utf8' },
     )
-  }
+  for (const [yamlName, jsonName] of conversions) convert(path.join(barDir, yamlName), jsonName)
+  // Day 6: the non-bar demo inputs (BTH contract, take-on, budget split, forecast split, POs, TIU terms) shared with the backend tests.
+  convert(path.join(backend, 'tests', 'fixtures', 'day6_demo.yaml'), 'demo-d6.json')
 
   // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
   const browser = await chromium.launch({ channel: 'msedge' })

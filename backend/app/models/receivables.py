@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.base import Base, utc_now
 from app.models.banking import default_settlement_bank_account_id
 from app.models.checks import line_value, percent_text, rate_text, values_in
+from app.models.project_finance import INVOICE_KINDS
 
 CUSTOMER_INVOICE_STATUSES = ("draft", "pending_approval", "approved", "rejected", "cancelled")
 RECEIPT_STATUSES = ("draft", "pending_approval", "approved", "rejected")
@@ -26,6 +27,7 @@ class CustomerInvoice(Base):
         CheckConstraint(values_in("status", CUSTOMER_INVOICE_STATUSES), name="status_values"),
         CheckConstraint(rate_text("exchange_rate"), name="exchange_rate_format"),
         CheckConstraint(percent_text("retention_rate"), name="retention_rate_format"),
+        CheckConstraint(values_in("invoice_kind", INVOICE_KINDS), name="invoice_kind_values"),
         CheckConstraint("gross_minor > 0", name="gross_positive"),
         CheckConstraint("retention_minor >= 0", name="retention_non_negative"),
         CheckConstraint("amount_due_minor >= 0", name="amount_due_non_negative"),
@@ -88,6 +90,9 @@ class CustomerInvoice(Base):
     journal_id: Mapped[int | None] = mapped_column(ForeignKey("journal_headers.id"), unique=True)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
+    invoice_kind: Mapped[str] = mapped_column(
+        String(20), default="standard", server_default="standard"
+    )
 
 
 class CustomerInvoiceLine(Base):

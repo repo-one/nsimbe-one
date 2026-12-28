@@ -34,6 +34,18 @@ from app.models.payables import (
     SupplierPayment,
 )
 from app.models.procurement import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
+from app.models.project_finance import (
+    ProjectBudget,
+    ProjectBudgetLine,
+    ProjectCost,
+    ProjectForecast,
+    ProjectForecastLine,
+    ProjectRetention,
+    ProjectRevenue,
+    ProjectTakeOn,
+    ProjectVariation,
+    WorkInProgress,
+)
 from app.models.projects import Project
 from app.models.receivables import (
     CustomerInvoice,
@@ -84,6 +96,15 @@ __all__ = [
     "PaymentBatchLine",
     "Permission",
     "Project",
+    "ProjectBudget",
+    "ProjectBudgetLine",
+    "ProjectCost",
+    "ProjectForecast",
+    "ProjectForecastLine",
+    "ProjectRetention",
+    "ProjectRevenue",
+    "ProjectTakeOn",
+    "ProjectVariation",
     "PurchaseOrder",
     "PurchaseOrderLine",
     "ReceiptAllocation",
@@ -108,4 +129,5 @@ __all__ = [
     "User",
     "UserRole",
     "UserSession",
+    "WorkInProgress",
 ]

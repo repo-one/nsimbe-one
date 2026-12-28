@@ -1,6 +1,6 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation and 0005_day5_fx_treasury)
+# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury and 0006_day6_project_finance)
 
-Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. All rates and all amounts in the database are synthetic.
+Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. All rates and all amounts in the database are synthetic.
 
 Conventions used below:
 
@@ -8,7 +8,7 @@ Conventions used below:
 - Primary key and UNIQUE constraints are backed by SQLite auto-indexes named `sqlite_autoindex_<table>_<n>`. They are listed here under their constraint names.
 - `NULL` in the Default column means no default is declared.
 
-Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury), then `alembic_version`. 59 tables in all: 58 application tables and `alembic_version`; 132 triggers.
+Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance), then `alembic_version`. 69 tables in all: 68 application tables and `alembic_version`; 182 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`).
 
 The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
@@ -320,7 +320,7 @@ Constraints and indexes:
 
 ## projects
 
-Minimal project master data (the 12 projects of the Day 2 plan) so that journal lines and ledger entries carry a real project dimension. Day 6 extends it.
+Minimal project master data (the 12 projects of the Day 2 plan) so that journal lines and ledger entries carry a real project dimension. Day 6 adds the start and planned completion dates, the client customer, the project manager and a description (demonstration master data written by the seed for all 12 projects), and the project-finance tables refer to it.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -332,6 +332,11 @@ Minimal project master data (the 12 projects of the Day 2 plan) so that journal 
 | project_type | VARCHAR(50) | NO | NULL |  | Free-text project type, for example Infrastructure. |
 | currency_code | CHAR(3) | YES | NULL | FK to currencies.code | Project currency. NULL for a multi-currency project (CBE). |
 | status | VARCHAR(20) | NO | 'active' | CHECK ck_projects_status_values | Project status: active, completed or on_hold. |
+| start_on | DATE | YES | NULL | CHECK ck_projects_completion_after_start | Project start date (Day 6 master data; NULL when not set). |
+| planned_completion_on | DATE | YES | NULL | CHECK ck_projects_completion_after_start | Planned completion date; not before the start date when both are set (CHECK). |
+| client_customer_id | INTEGER | YES | NULL | FK to customers.id | The project's client; must be a customer of the project's company (triggers). |
+| project_manager_user_id | INTEGER | YES | NULL | FK to users.id | The project manager (a user). |
+| description | VARCHAR(500) | YES | NULL |  | One-sentence description of the project (demonstration master data). |
 
 Constraints and indexes:
 
@@ -342,6 +347,10 @@ Constraints and indexes:
 - UNIQUE `uq_projects_name` (name)
 - CHECK `ck_projects_status_values`: `status IN ('active', 'completed', 'on_hold')`
 - INDEX `ix_projects_company_id` (company_id), non-unique
+- FK `fk_projects_client_customer_id_customers`: client_customer_id references `customers (id)`
+- FK `fk_projects_project_manager_user_id_users`: project_manager_user_id references `users (id)`
+- CHECK `ck_projects_completion_after_start`: `planned_completion_on IS NULL OR start_on IS NULL OR planned_completion_on >= start_on`
+- Triggers: `trg_projects_client_insert`, `trg_projects_client_update` (see the Day 6 trigger list below)
 
 ---
 
@@ -1172,7 +1181,7 @@ Constraints and indexes:
 
 ## customer_invoices
 
-Customer invoices with retention. Approval by a second user posts Dr 1100 (amount due), Dr 1110 (retention), Cr 4000. Amount due = gross less retention, where retention = HALF_UP(gross x rate / 100). Approved invoices are frozen.
+Customer invoices with retention. Approval by a second user posts Dr 1100 (amount due), Dr 1110 (retention), Cr 4000. Amount due = gross less retention, where retention = HALF_UP(gross x rate / 100). Approved invoices are frozen. Day 6 adds `invoice_kind`: a `retention_release` invoice (created and posted only by the retention-release workflow, Dr 1100 / Cr 1110) has no retention, a project and one line on 1110, and is not billing.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -1207,6 +1216,7 @@ Customer invoices with retention. Approval by a second user posts Dr 1100 (amoun
 | journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_customer_invoices_approved_has_approver_and_journal | Journal posted when the customer invoice was approved; NULL until then. UNIQUE, so one journal belongs to at most one document; the journal's source_reference holds the document number (traceable both ways). |
 | created_at | DATETIME | NO | NULL |  | Creation time, UTC. No database default. |
 | updated_at | DATETIME | NO | NULL |  | Last update time, UTC. No database default. |
+| invoice_kind | VARCHAR(20) | NO | 'standard' | CHECK ck_customer_invoices_invoice_kind_values | `standard` (default) or `retention_release` (CHECK). Never changes (trigger). A `retention_release` invoice is created only by the retention workflow, has no retention and a project, and one line on account 1110 (triggers); the generic AR draft API refuses it. It is not billing. |
 
 Constraints and indexes:
 
@@ -1239,13 +1249,14 @@ Constraints and indexes:
 - INDEX `ix_customer_invoices_company_id_status` (company_id, status)
 - INDEX `ix_customer_invoices_customer_id` (customer_id)
 - INDEX `ix_customer_invoices_project_id` (project_id)
-- Triggers: `trg_customer_invoices_approved_frozen`, `trg_customer_invoices_draft_only_delete`, `trg_customer_invoices_insert_draft_only`, `trg_customer_invoices_party_insert`, `trg_customer_invoices_party_update`, `trg_customer_invoices_total_matches_lines` (see the Day 3 trigger list below)
+- CHECK `ck_customer_invoices_invoice_kind_values`: `invoice_kind IN ('standard', 'retention_release')`
+- Triggers: `trg_customer_invoices_approved_frozen`, `trg_customer_invoices_draft_only_delete`, `trg_customer_invoices_insert_draft_only`, `trg_customer_invoices_kind_fixed`, `trg_customer_invoices_party_insert`, `trg_customer_invoices_party_update`, `trg_customer_invoices_release_shape`, `trg_customer_invoices_total_matches_lines` (see the Day 3 trigger list below and the Day 6 trigger list)
 
 ---
 
 ## customer_invoice_lines
 
-Lines of a customer invoice, each credited to 4000 contract revenue with a project. Editable only while the invoice is a draft.
+Lines of a customer invoice, each credited to 4000 contract revenue with a project (a Day 6 `retention_release` invoice has one line, on 1110, with its project). Editable only while the invoice is a draft.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -1274,7 +1285,7 @@ Constraints and indexes:
 - CHECK `ck_customer_invoice_lines_unit_price_positive`: `unit_price_minor IS NULL OR unit_price_minor > 0`
 - CHECK `ck_customer_invoice_lines_amount_matches`: `quantity_centi IS NULL OR amount_minor = (quantity_centi * unit_price_minor + 50) / 100`
 - INDEX `ix_customer_invoice_lines_project_id` (project_id)
-- Triggers: `trg_customer_invoice_lines_draft_only_delete`, `trg_customer_invoice_lines_draft_only_insert`, `trg_customer_invoice_lines_draft_only_update` (see the Day 3 trigger list below)
+- Triggers: `trg_customer_invoice_lines_draft_only_delete`, `trg_customer_invoice_lines_draft_only_insert`, `trg_customer_invoice_lines_draft_only_update`, `trg_customer_invoice_lines_release_insert`, `trg_customer_invoice_lines_release_update` (see the Day 3 trigger list below and the Day 6 trigger list)
 
 ---
 
@@ -2038,7 +2049,7 @@ Constraints and indexes:
 
 ## contracts
 
-Customer contracts, the Day 5 minimal register (Day 6 extends it without renaming it). A contract belongs to one company, customer and project, is in one currency and has a value; the signing rate is looked up in `exchange_rates` for the signed date and stored, never typed (1.0000 for a functional-currency contract). The number is `CT-{UK|EU|ME}-{YYYY}-{NNN}`. The customer and the project must belong to the contract's company (trigger). Status is `active` on Day 5. Rows are never edited by the Day 5 application.
+Customer contracts, the Day 5 minimal register (Day 6 extends it without renaming it: the billing basis, `milestones` or `applications`, and the retention terms, rate, release-1 share, defects period and expected completion date; a Day 5 contract reads as `milestones` with retention 0.00). A contract belongs to one company, customer and project, is in one currency and has a value; the signing rate is looked up in `exchange_rates` for the signed date and stored, never typed (1.0000 for a functional-currency contract). The number is `CT-{UK|EU|ME}-{YYYY}-{NNN}`. The customer and the project must belong to the contract's company (trigger). Status is `active` on Day 5. Rows are never edited by the Day 5 application.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -2055,6 +2066,11 @@ Customer contracts, the Day 5 minimal register (Day 6 extends it without renamin
 | status | VARCHAR(15) | NO | 'active' | CHECK ck_contracts_status_values; indexed | active (the only status the Day 5 application writes), completed or cancelled. |
 | created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who registered the contract (needs `contracts.manage`). |
 | created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| billing_basis | VARCHAR(12) | NO | 'milestones' | CHECK ck_contracts_billing_basis_values | `milestones` (Day 5 rule: at least one milestone, shares add to 100.00, amounts add to the value) or `applications` (interim applications, milestones optional). CHECK. |
+| retention_rate | VARCHAR(6) | NO | '0.00' | CHECK ck_contracts_retention_rate_format | Retention rate on invoices, percentage as text with two decimals, 0.00 to 20.00 (CHECK); `0.00` for a Day 5 contract. A recorded contract term: Day 6 does not apply it to invoices (each Day 3 customer invoice carries its own retention rate); the company retention schedule lists a contract with a rate above 0 even before it holds retention. |
+| retention_release_1_share | VARCHAR(6) | NO | '50.00' | CHECK ck_contracts_retention_release_1_share_format | Share of retention released on the practical completion certificate, text with two decimals, above 0 and below 100 (CHECK); default `50.00`. |
+| defects_period_months | INTEGER | NO | '12' | CHECK ck_contracts_defects_period_range | Defects period in whole months, 0 to 60 (CHECK); default 12; the second tranche is expected this long after practical completion. |
+| expected_completion_on | DATE | YES | NULL |  | Expected practical completion date, NULL when unknown; the first tranche's expected date while the certificate is not issued. |
 
 Constraints and indexes:
 
@@ -2072,13 +2088,17 @@ Constraints and indexes:
 - CHECK `ck_contracts_title_not_blank`: `length(trim(title)) > 0`
 - INDEX `ix_contracts_company_id_status` (company_id, status)
 - INDEX `ix_contracts_customer_id` (customer_id)
-- Triggers: `trg_contracts_party_insert` (see the Day 5 trigger list below)
+- CHECK `ck_contracts_billing_basis_values`: `billing_basis IN ('milestones', 'applications')`
+- CHECK `ck_contracts_retention_rate_format`: `retention_rate GLOB '[0-9]*' AND retention_rate NOT GLOB '*[^0-9.]*' AND retention_rate NOT GLOB '*.*.*' AND retention_rate GLOB '*[0-9].[0-9][0-9]' AND CAST(retention_rate AS REAL) >= 0 AND CAST(retention_rate AS REAL) <= 20`
+- CHECK `ck_contracts_retention_release_1_share_format`: `retention_release_1_share GLOB '[0-9]*' AND retention_release_1_share NOT GLOB '*[^0-9.]*' AND retention_release_1_share NOT GLOB '*.*.*' AND retention_release_1_share GLOB '*[0-9].[0-9][0-9]' AND CAST(retention_release_1_share AS REAL) > 0 AND CAST(retention_release_1_share AS REAL) < 100`
+- CHECK `ck_contracts_defects_period_range`: `defects_period_months BETWEEN 0 AND 60`
+- Triggers: `trg_contracts_party_insert` (see the Day 5 trigger list below and the Day 6 trigger list)
 
 ---
 
 ## contract_milestones
 
-The milestones of a contract (Day 5): code, description, share of the contract value (two decimals, as text) and amount. The amounts add up to the contract value and the shares to 100.00 (engine). A milestone is linked once to one approved customer invoice of the same company, customer and currency whose gross amount equals the milestone amount (triggers); the link cannot be changed or removed and a linked milestone cannot be deleted. One invoice links at most one milestone (UNIQUE).
+The milestones of a contract (Day 5): code, description, share of the contract value (two decimals, as text) and amount. The amounts add up to the contract value and the shares to 100.00 (engine). Day 6 adds an optional planned date. A milestone is linked once to one approved customer invoice of the same company, customer and currency whose gross amount equals the milestone amount (triggers); the link cannot be changed or removed and a linked milestone cannot be deleted. One invoice links at most one milestone (UNIQUE).
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -2091,6 +2111,7 @@ The milestones of a contract (Day 5): code, description, share of the contract v
 | customer_invoice_id | INTEGER | YES | NULL | FK to customer_invoices.id; UNIQUE; CHECK ck_contract_milestones_link_complete | The approved customer invoice that bills this milestone; NULL until linked. UNIQUE: an invoice bills one milestone. Set once (trigger). |
 | linked_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_contract_milestones_link_complete | User who linked the invoice; set and cleared together with the link (CHECK). |
 | linked_at | DATETIME | YES | NULL | CHECK ck_contract_milestones_link_complete | Time of linking, UTC. |
+| planned_on | DATE | YES | NULL |  | Optional planned date of the milestone (Day 6). |
 
 Constraints and indexes:
 
@@ -2104,7 +2125,7 @@ Constraints and indexes:
 - CHECK `ck_contract_milestones_amount_positive`: `amount_minor > 0`
 - CHECK `ck_contract_milestones_code_not_blank`: `length(trim(code)) > 0`
 - CHECK `ck_contract_milestones_link_complete`: `(customer_invoice_id IS NULL) = (linked_by_user_id IS NULL) AND (customer_invoice_id IS NULL) = (linked_at IS NULL)`
-- Triggers: `trg_contract_milestones_link_insert`, `trg_contract_milestones_link_set_once`, `trg_contract_milestones_link_update`, `trg_contract_milestones_linked_no_delete` (see the Day 5 trigger list below)
+- Triggers: `trg_contract_milestones_link_insert`, `trg_contract_milestones_link_set_once`, `trg_contract_milestones_link_update`, `trg_contract_milestones_linked_no_delete` (see the Day 5 trigger list below and the Day 6 trigger list)
 
 ---
 
@@ -2226,6 +2247,389 @@ Constraints and indexes:
 - INDEX `ix_intercompany_transactions_from_company_id_status` (from_company_id, status)
 - INDEX `ix_intercompany_transactions_to_company_id_status` (to_company_id, status)
 - Triggers: `trg_intercompany_bank_accounts_insert`, `trg_intercompany_final_no_update`, `trg_intercompany_insert_pending`, `trg_intercompany_no_delete`, `trg_intercompany_posted_needs_posted_journals` (see the Day 5 trigger list below)
+
+---
+
+## project_budgets
+
+The original cost budget of a project (Day 6). One live (pending or approved) original budget per project (partial unique index). Prepared by a user with `projects.budgets.prepare` and approved by a different user with `projects.finance.approve`; inserted `pending_approval` (trigger), and an approved or rejected budget is frozen and never deleted. Its lines are in `project_budget_lines` and can change only while the budget is pending; approval requires the total to equal the sum of the lines (trigger). Only the `original` budget is stored: the current budget (original plus approved variations' cost change) is computed on read.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; partial unique index; indexed | The project the budget is for. |
+| budget_type | VARCHAR(10) | NO | NULL | CHECK ck_project_budgets_budget_type_values; partial unique index | `original` (the only value on Day 6, CHECK). Variations do not create budget rows. |
+| total_minor | INTEGER | NO | NULL | CHECK ck_project_budgets_total_positive | Budget total in the company's functional currency minor units, greater than zero (CHECK); equals the sum of the lines when approved (trigger). |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_project_budgets_status_values, ck_project_budgets_approved_has_approver, ck_project_budgets_approver_only_when_approved, ck_project_budgets_rejected_has_who_and_why, ck_project_budgets_rejector_only_when_rejected; indexed | pending_approval, approved or rejected. Inserted only as pending_approval (trigger); approved needs an approver and a time; rejected needs who, when and why (CHECKs). An approved or rejected row is frozen and never deleted (triggers). |
+| notes | VARCHAR(500) | YES | NULL |  | Optional preparer's note. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_project_budgets_approver_not_preparer, ck_project_budgets_rejector_not_preparer | User who prepared the budget (needs `projects.budgets.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_budgets_approver_not_preparer, ck_project_budgets_approved_has_approver, ck_project_budgets_approver_only_when_approved | User who approved it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `approved_has_approver` and `approver_only_when_approved`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_project_budgets_approved_has_approver, ck_project_budgets_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_budgets_rejector_not_preparer, ck_project_budgets_rejected_has_who_and_why, ck_project_budgets_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_project_budgets_rejected_has_who_and_why, ck_project_budgets_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_project_budgets_rejected_has_who_and_why, ck_project_budgets_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_project_budgets` (id)
+- FK `fk_project_budgets_project_id_projects`: project_id references `projects (id)`
+- FK `fk_project_budgets_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_project_budgets_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_project_budgets_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- CHECK `ck_project_budgets_budget_type_values`: `budget_type IN ('original')`
+- CHECK `ck_project_budgets_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_project_budgets_total_positive`: `total_minor > 0`
+- CHECK `ck_project_budgets_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_budgets_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_budgets_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_project_budgets_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_project_budgets_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_project_budgets_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- UNIQUE partial INDEX `uq_project_budgets_project_id_budget_type_live` (project_id, budget_type) WHERE `status <> 'rejected'`
+- INDEX `ix_project_budgets_project_id_status` (project_id, status)
+- Triggers: `trg_project_budgets_decided_no_delete`, `trg_project_budgets_decided_no_update`, `trg_project_budgets_insert_pending`, `trg_project_budgets_total_matches_lines` (see the Day 6 trigger list below)
+
+---
+
+## project_budget_lines
+
+One budget line per cost category of a project budget (Day 6). Categories are fixed by `engines/projects/categories.py`: materials, subcontract, labour, plant_and_preliminaries, other and contingency (contingency exists in budgets and forecasts only). One line per category (UNIQUE). Lines can be added, changed or deleted only while the parent budget is `pending_approval` (three triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| budget_id | INTEGER | NO | NULL | FK to project_budgets.id; in UNIQUE uq_project_budget_lines_budget_id_category | Parent budget; UNIQUE with the category. |
+| category | VARCHAR(25) | NO | NULL | in UNIQUE uq_project_budget_lines_budget_id_category; CHECK ck_project_budget_lines_category_values | Cost category (CHECK list), unique within the budget. |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_project_budget_lines_amount_non_negative | Budgeted amount for the category in functional-currency minor units, not negative (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_project_budget_lines` (id)
+- FK `fk_project_budget_lines_budget_id_project_budgets`: budget_id references `project_budgets (id)`
+- UNIQUE `uq_project_budget_lines_budget_id_category` (budget_id, category)
+- CHECK `ck_project_budget_lines_category_values`: `category IN ('materials', 'subcontract', 'labour', 'plant_and_preliminaries', 'other', 'contingency')`
+- CHECK `ck_project_budget_lines_amount_non_negative`: `amount_minor >= 0`
+- Triggers: `trg_project_budget_lines_delete_while_pending`, `trg_project_budget_lines_insert_while_pending`, `trg_project_budget_lines_update_while_pending` (see the Day 6 trigger list below)
+
+---
+
+## project_take_ons
+
+A project take-on (Day 6, lead decision D1): the job-cost history of a project brought forward at go-live, cost to date by category and billed to date, dated in a closed period of the project's company (trigger). It is a sub-ledger record, not a journal: nothing is posted to the ledger, and every screen says "Brought forward at go-live (30 Sep 2026) - not posted to this ledger" (the server's label, `LABEL` in `engines/projects/take_on.py`, which the UI renders as it receives it). One live take-on per project (partial unique index). Prepared with `projects.take_on.prepare` and approved by a different user; the cost lines are `project_costs` and the billed line `project_revenue`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; partial unique index; indexed | The project taken on; one live take-on per project (partial unique index). |
+| take_on_date | DATE | NO | NULL |  | Date of the take-on; must fall in a closed financial period of the project's company (triggers on insert and on a change of date or project). |
+| reference | VARCHAR(50) | NO | NULL | CHECK ck_project_take_ons_reference_not_blank | Free-text reference of the take-on, not blank (CHECK), up to 50 characters. |
+| notes | VARCHAR(500) | YES | NULL |  | Optional preparer's note. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_project_take_ons_status_values, ck_project_take_ons_approved_has_approver, ck_project_take_ons_approver_only_when_approved, ck_project_take_ons_rejected_has_who_and_why, ck_project_take_ons_rejector_only_when_rejected; indexed | pending_approval, approved or rejected. Inserted only as pending_approval (trigger); approved needs an approver and a time; rejected needs who, when and why (CHECKs). An approved or rejected row is frozen and never deleted (triggers). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_project_take_ons_approver_not_preparer, ck_project_take_ons_rejector_not_preparer | User who prepared the take-on (needs `projects.take_on.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_take_ons_approver_not_preparer, ck_project_take_ons_approved_has_approver, ck_project_take_ons_approver_only_when_approved | User who approved it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `approved_has_approver` and `approver_only_when_approved`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_project_take_ons_approved_has_approver, ck_project_take_ons_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_take_ons_rejector_not_preparer, ck_project_take_ons_rejected_has_who_and_why, ck_project_take_ons_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_project_take_ons_rejected_has_who_and_why, ck_project_take_ons_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_project_take_ons_rejected_has_who_and_why, ck_project_take_ons_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_project_take_ons` (id)
+- FK `fk_project_take_ons_project_id_projects`: project_id references `projects (id)`
+- FK `fk_project_take_ons_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_project_take_ons_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_project_take_ons_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- CHECK `ck_project_take_ons_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_project_take_ons_reference_not_blank`: `length(trim(reference)) > 0`
+- CHECK `ck_project_take_ons_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_take_ons_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_take_ons_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_project_take_ons_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_project_take_ons_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_project_take_ons_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- UNIQUE partial INDEX `uq_project_take_ons_project_id_live` (project_id) WHERE `status <> 'rejected'`
+- INDEX `ix_project_take_ons_project_id_status` (project_id, status)
+- Triggers: `trg_project_take_ons_closed_period_insert`, `trg_project_take_ons_closed_period_update`, `trg_project_take_ons_decided_no_delete`, `trg_project_take_ons_decided_no_update`, `trg_project_take_ons_insert_pending` (see the Day 6 trigger list below)
+
+---
+
+## project_costs
+
+Brought-forward cost of a take-on, one row per cost category (Day 6). A take-on cost is part of a project's actual cost to date while its take-on is approved and dated on or before the as-at date; it is not in the ledger. Contingency is not a take-on category (CHECK). Rows can change only while the take-on is pending, and carry the take-on's project (triggers). The engine writes one row per category given, including zero amounts.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| take_on_id | INTEGER | NO | NULL | FK to project_take_ons.id; indexed | Parent take-on. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; indexed | The project; must equal the take-on's project (triggers). |
+| category | VARCHAR(25) | NO | NULL | CHECK ck_project_costs_category_values | Cost category: materials, subcontract, labour, plant_and_preliminaries or other (CHECK; no contingency). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_project_costs_amount_non_negative | Cost to date for the category in functional-currency minor units, not negative (CHECK). |
+| description | VARCHAR(200) | YES | NULL |  | Text written by the engine, "Brought forward: {category}". |
+
+Constraints and indexes:
+
+- PK `pk_project_costs` (id)
+- FK `fk_project_costs_take_on_id_project_take_ons`: take_on_id references `project_take_ons (id)`
+- FK `fk_project_costs_project_id_projects`: project_id references `projects (id)`
+- CHECK `ck_project_costs_category_values`: `category IN ('materials', 'subcontract', 'labour', 'plant_and_preliminaries', 'other')`
+- CHECK `ck_project_costs_amount_non_negative`: `amount_minor >= 0`
+- INDEX `ix_project_costs_take_on_id` (take_on_id)
+- INDEX `ix_project_costs_project_id` (project_id)
+- Triggers: `trg_project_costs_delete_while_pending`, `trg_project_costs_insert_while_pending`, `trg_project_costs_project_insert`, `trg_project_costs_project_update`, `trg_project_costs_update_while_pending` (see the Day 6 trigger list below)
+
+---
+
+## project_revenue
+
+Brought-forward billing of a take-on (Day 6): the gross billed to date before go-live. It counts toward a project's billed to date while the take-on is approved. Only the kind `billed` exists. Rows change only while the take-on is pending and carry the take-on's project (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| take_on_id | INTEGER | NO | NULL | FK to project_take_ons.id; indexed | Parent take-on. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; indexed | The project; must equal the take-on's project (triggers). |
+| kind | VARCHAR(10) | NO | NULL | CHECK ck_project_revenue_kind_values | `billed` (the only value, CHECK). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_project_revenue_amount_non_negative | Billed to date in functional-currency minor units, not negative (CHECK); the engine writes a row only when the amount is above zero. |
+
+Constraints and indexes:
+
+- PK `pk_project_revenue` (id)
+- FK `fk_project_revenue_take_on_id_project_take_ons`: take_on_id references `project_take_ons (id)`
+- FK `fk_project_revenue_project_id_projects`: project_id references `projects (id)`
+- CHECK `ck_project_revenue_kind_values`: `kind IN ('billed')`
+- CHECK `ck_project_revenue_amount_non_negative`: `amount_minor >= 0`
+- INDEX `ix_project_revenue_take_on_id` (take_on_id)
+- INDEX `ix_project_revenue_project_id` (project_id)
+- Triggers: `trg_project_revenue_delete_while_pending`, `trg_project_revenue_insert_while_pending`, `trg_project_revenue_project_insert`, `trg_project_revenue_project_update`, `trg_project_revenue_update_while_pending` (see the Day 6 trigger list below)
+
+---
+
+## project_variations
+
+A project variation (Day 6): a change to the contract's revenue and to the project's cost, effective from a date. Numbered `VO-{project code}-{NNN}` per project (CHECK and triggers). At least one of the two changes is not zero (CHECK). Prepared with `projects.variations.prepare` and approved by a different user; only an approved variation whose effective date is on or before the as-at date changes the revised contract value and the current budget. A pending variation changes no figure.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; indexed | The project the variation is for. |
+| contract_id | INTEGER | YES | NULL | FK to contracts.id | The contract varied, if any; must belong to the same project (triggers). The engine defaults to the project's only active contract. |
+| variation_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_project_variations_number_format | `VO-{project code}-{NNN}`, unique; the engine numbers it per project and the triggers check the project code. |
+| description | VARCHAR(300) | NO | NULL | CHECK ck_project_variations_description_not_blank | What the variation is, not blank (CHECK). |
+| revenue_change_minor | INTEGER | NO | NULL | CHECK ck_project_variations_not_both_zero | Change to the contract value in functional-currency minor units, signed; with the cost change not both zero (CHECK). |
+| cost_change_minor | INTEGER | NO | NULL | CHECK ck_project_variations_not_both_zero | Change to the project cost budget in functional-currency minor units, signed; with the revenue change not both zero (CHECK). Not split by category. |
+| effective_on | DATE | NO | NULL |  | Date from which an approved variation changes the figures. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_project_variations_status_values, ck_project_variations_approved_has_approver, ck_project_variations_approver_only_when_approved, ck_project_variations_rejected_has_who_and_why, ck_project_variations_rejector_only_when_rejected; indexed | pending_approval, approved or rejected. Inserted only as pending_approval (trigger); approved needs an approver and a time; rejected needs who, when and why (CHECKs). An approved or rejected row is frozen and never deleted (triggers). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_project_variations_approver_not_preparer, ck_project_variations_rejector_not_preparer | User who prepared the variation (needs `projects.variations.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_variations_approver_not_preparer, ck_project_variations_approved_has_approver, ck_project_variations_approver_only_when_approved | User who approved it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `approved_has_approver` and `approver_only_when_approved`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_project_variations_approved_has_approver, ck_project_variations_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_variations_rejector_not_preparer, ck_project_variations_rejected_has_who_and_why, ck_project_variations_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_project_variations_rejected_has_who_and_why, ck_project_variations_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_project_variations_rejected_has_who_and_why, ck_project_variations_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_project_variations` (id)
+- FK `fk_project_variations_project_id_projects`: project_id references `projects (id)`
+- FK `fk_project_variations_contract_id_contracts`: contract_id references `contracts (id)`
+- FK `fk_project_variations_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_project_variations_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_project_variations_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_project_variations_variation_number` (variation_number)
+- CHECK `ck_project_variations_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_project_variations_number_format`: `variation_number GLOB 'VO-*-[0-9][0-9][0-9]'`
+- CHECK `ck_project_variations_description_not_blank`: `length(trim(description)) > 0`
+- CHECK `ck_project_variations_not_both_zero`: `revenue_change_minor <> 0 OR cost_change_minor <> 0`
+- CHECK `ck_project_variations_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_variations_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_variations_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_project_variations_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_project_variations_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_project_variations_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- INDEX `ix_project_variations_project_id_status` (project_id, status)
+- Triggers: `trg_project_variations_contract_matches_project_insert`, `trg_project_variations_contract_matches_project_update`, `trg_project_variations_decided_no_delete`, `trg_project_variations_decided_no_update`, `trg_project_variations_insert_pending`, `trg_project_variations_number_matches_project_insert`, `trg_project_variations_number_matches_project_update` (see the Day 6 trigger list below)
+
+---
+
+## project_forecasts
+
+A project cost-to-complete forecast (Day 6): the uncommitted estimate to complete by category at a forecast date. Prepared with `projects.forecasts.prepare` and approved by a different user. On approval the computed figures at the forecast date (actual, committed, uncommitted, estimate at completion, revised margin) are stored in the five snapshot columns, which is the forecast history; they are NULL while pending or rejected and an approved forecast must have all five (CHECK). The latest approved forecast dated on or before the as-at date supplies a project's uncommitted estimate (none gives 0, stated on screen).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; indexed | The project forecast. |
+| forecast_date | DATE | NO | NULL | indexed | Date of the forecast; an approved forecast counts for as-at dates on or after it. |
+| commentary | VARCHAR(1000) | YES | NULL |  | Optional commentary, up to 1000 characters. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_project_forecasts_status_values, ck_project_forecasts_approved_has_snapshot, ck_project_forecasts_approved_has_approver, ck_project_forecasts_approver_only_when_approved, ck_project_forecasts_rejected_has_who_and_why, ck_project_forecasts_rejector_only_when_rejected; indexed | pending_approval, approved or rejected. Inserted only as pending_approval (trigger); approved needs an approver and a time; rejected needs who, when and why (CHECKs). An approved or rejected row is frozen and never deleted (triggers). |
+| actual_minor | INTEGER | YES | NULL | CHECK ck_project_forecasts_approved_has_snapshot | Snapshot on approval: actual cost to date at the forecast date; NULL until approved. Functional-currency minor units. |
+| committed_minor | INTEGER | YES | NULL | CHECK ck_project_forecasts_approved_has_snapshot, ck_project_forecasts_snapshot_non_negative | Snapshot on approval: open commitments at the forecast date, not negative (CHECK); NULL until approved. |
+| uncommitted_minor | INTEGER | YES | NULL | CHECK ck_project_forecasts_approved_has_snapshot, ck_project_forecasts_snapshot_non_negative | Snapshot on approval: the uncommitted estimate (the sum of this forecast's lines), not negative (CHECK); NULL until approved. |
+| eac_minor | INTEGER | YES | NULL | CHECK ck_project_forecasts_approved_has_snapshot | Snapshot on approval: the estimate at completion (actual plus committed plus uncommitted); NULL until approved. |
+| revised_margin_minor | INTEGER | YES | NULL | CHECK ck_project_forecasts_approved_has_snapshot | Snapshot on approval: revised contract value less the estimate at completion, signed; NULL until approved. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_project_forecasts_approver_not_preparer, ck_project_forecasts_rejector_not_preparer | User who prepared the forecast (needs `projects.forecasts.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_forecasts_approver_not_preparer, ck_project_forecasts_approved_has_approver, ck_project_forecasts_approver_only_when_approved | User who approved it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `approved_has_approver` and `approver_only_when_approved`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_project_forecasts_approved_has_approver, ck_project_forecasts_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_forecasts_rejector_not_preparer, ck_project_forecasts_rejected_has_who_and_why, ck_project_forecasts_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_project_forecasts_rejected_has_who_and_why, ck_project_forecasts_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_project_forecasts_rejected_has_who_and_why, ck_project_forecasts_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_project_forecasts` (id)
+- FK `fk_project_forecasts_project_id_projects`: project_id references `projects (id)`
+- FK `fk_project_forecasts_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_project_forecasts_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_project_forecasts_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- CHECK `ck_project_forecasts_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_project_forecasts_approved_has_snapshot`: `status <> 'approved' OR (actual_minor IS NOT NULL AND committed_minor IS NOT NULL AND uncommitted_minor IS NOT NULL AND eac_minor IS NOT NULL AND revised_margin_minor IS NOT NULL)`
+- CHECK `ck_project_forecasts_snapshot_non_negative`: `(committed_minor IS NULL OR committed_minor >= 0) AND (uncommitted_minor IS NULL OR uncommitted_minor >= 0)`
+- CHECK `ck_project_forecasts_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_forecasts_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_forecasts_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_project_forecasts_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_project_forecasts_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_project_forecasts_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- INDEX `ix_project_forecasts_project_id_status` (project_id, status)
+- INDEX `ix_project_forecasts_project_id_forecast_date` (project_id, forecast_date)
+- Triggers: `trg_project_forecasts_decided_no_delete`, `trg_project_forecasts_decided_no_update`, `trg_project_forecasts_insert_pending` (see the Day 6 trigger list below)
+
+---
+
+## project_forecast_lines
+
+One uncommitted estimate-to-complete line per cost category of a forecast (Day 6); contingency is allowed. One line per category (UNIQUE). Lines can be added, changed or deleted only while the parent forecast is `pending_approval` (three triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| forecast_id | INTEGER | NO | NULL | FK to project_forecasts.id; in UNIQUE uq_project_forecast_lines_forecast_id_category | Parent forecast; UNIQUE with the category. |
+| category | VARCHAR(25) | NO | NULL | in UNIQUE uq_project_forecast_lines_forecast_id_category; CHECK ck_project_forecast_lines_category_values | Cost category (CHECK list, contingency included), unique within the forecast. |
+| uncommitted_minor | INTEGER | NO | NULL | CHECK ck_project_forecast_lines_uncommitted_non_negative | Estimated cost not yet ordered for the category, functional-currency minor units, not negative (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_project_forecast_lines` (id)
+- FK `fk_project_forecast_lines_forecast_id_project_forecasts`: forecast_id references `project_forecasts (id)`
+- UNIQUE `uq_project_forecast_lines_forecast_id_category` (forecast_id, category)
+- CHECK `ck_project_forecast_lines_category_values`: `category IN ('materials', 'subcontract', 'labour', 'plant_and_preliminaries', 'other', 'contingency')`
+- CHECK `ck_project_forecast_lines_uncommitted_non_negative`: `uncommitted_minor >= 0`
+- Triggers: `trg_project_forecast_lines_delete_while_pending`, `trg_project_forecast_lines_insert_while_pending`, `trg_project_forecast_lines_update_while_pending` (see the Day 6 trigger list below)
+
+---
+
+## work_in_progress
+
+A work-in-progress valuation (Day 6): a stored snapshot of a project's revenue figures at a period end, illustrative cost-to-cost percentage of completion (not a full IFRS 15 implementation). Prepared with `projects.wip.prepare` for an open or closed period of the project's company and approved by a different user; one live valuation per project and period (partial unique index). The period must belong to the project's company and contain the valuation date (trigger). `journal_id` is always NULL on Day 6: no WIP journal is posted. An approved valuation is frozen.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; partial unique index; indexed | The project valued; one live valuation per project and period. |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; partial unique index; indexed | The financial period valued (open or closed, engine rule); must belong to the project's company and contain the valuation date (trigger). |
+| valuation_date | DATE | NO | NULL |  | The period end date at which the figures were computed. |
+| contract_value_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative | Revised contract value at the valuation date, functional-currency minor units, not negative (CHECK). |
+| actual_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative | Actual cost to date at the valuation date, not negative (CHECK). |
+| eac_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative | Estimate at completion at the valuation date, not negative (CHECK); a zero estimate is refused by the engine (`wip_not_computable`). |
+| percent_complete | VARCHAR(6) | YES | NULL | CHECK ck_work_in_progress_percent_complete_format | Cost-to-cost percentage actual / estimate at completion, capped at 100, as text with two decimals (`HALF_UP` from the exact fraction); format CHECK. |
+| earned_revenue_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative, ck_work_in_progress_position_equals_earned_less_billed | Earned revenue = `HALF_UP(contract value x actual / estimate at completion)`, not negative (CHECK). |
+| billed_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative, ck_work_in_progress_position_equals_earned_less_billed | Billed to date at the valuation date, not negative (CHECK). |
+| contract_position_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_position_equals_earned_less_billed | Earned less billed, signed: above zero is a contract asset (under-billed), below zero a contract liability (over-billed). CHECK equals earned less billed. |
+| onerous_provision_minor | INTEGER | NO | NULL | CHECK ck_work_in_progress_amounts_non_negative | Display figure max(0, estimate at completion less contract value), not negative (CHECK). Not posted. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_work_in_progress_status_values, ck_work_in_progress_approved_has_approver, ck_work_in_progress_approver_only_when_approved, ck_work_in_progress_rejected_has_who_and_why, ck_work_in_progress_rejector_only_when_rejected; indexed | pending_approval, approved or rejected. Inserted only as pending_approval (trigger); approved needs an approver and a time; rejected needs who, when and why (CHECKs). An approved or rejected row is frozen and never deleted (triggers). |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id | Always NULL on Day 6: a valuation posts no journal. The column exists for a later day. |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_work_in_progress_approver_not_preparer, ck_work_in_progress_rejector_not_preparer | User who prepared the valuation (needs `projects.wip.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_work_in_progress_approver_not_preparer, ck_work_in_progress_approved_has_approver, ck_work_in_progress_approver_only_when_approved | User who approved it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `approved_has_approver` and `approver_only_when_approved`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_work_in_progress_approved_has_approver, ck_work_in_progress_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_work_in_progress_rejector_not_preparer, ck_work_in_progress_rejected_has_who_and_why, ck_work_in_progress_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_work_in_progress_rejected_has_who_and_why, ck_work_in_progress_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_work_in_progress_rejected_has_who_and_why, ck_work_in_progress_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_work_in_progress` (id)
+- FK `fk_work_in_progress_project_id_projects`: project_id references `projects (id)`
+- FK `fk_work_in_progress_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_work_in_progress_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_work_in_progress_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_work_in_progress_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_work_in_progress_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- CHECK `ck_work_in_progress_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_work_in_progress_amounts_non_negative`: `contract_value_minor >= 0 AND actual_minor >= 0 AND eac_minor >= 0 AND earned_revenue_minor >= 0 AND billed_minor >= 0 AND onerous_provision_minor >= 0`
+- CHECK `ck_work_in_progress_percent_complete_format`: `percent_complete IS NULL OR (percent_complete GLOB '[0-9]*' AND percent_complete NOT GLOB '*[^0-9.]*' AND percent_complete NOT GLOB '*.*.*' AND percent_complete GLOB '*[0-9].[0-9][0-9]' AND CAST(percent_complete AS REAL) >= 0 AND CAST(percent_complete AS REAL) <= 100)`
+- CHECK `ck_work_in_progress_position_equals_earned_less_billed`: `contract_position_minor = earned_revenue_minor - billed_minor`
+- CHECK `ck_work_in_progress_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_work_in_progress_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_work_in_progress_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_work_in_progress_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_work_in_progress_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_work_in_progress_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- UNIQUE partial INDEX `uq_work_in_progress_project_id_period_id_live` (project_id, period_id) WHERE `status <> 'rejected'`
+- INDEX `ix_work_in_progress_project_id_status` (project_id, status)
+- INDEX `ix_work_in_progress_period_id` (period_id)
+- Triggers: `trg_work_in_progress_decided_no_delete`, `trg_work_in_progress_decided_no_update`, `trg_work_in_progress_insert_pending`, `trg_work_in_progress_period_matches_project` (see the Day 6 trigger list below)
+
+---
+
+## project_retention
+
+A release of customer retention on a certificate (Day 6): practical completion (tranche 1, `HALF_UP(held x release-1 share)`) or making good defects (the whole remainder). Prepared with `projects.retention.prepare` and approved by a different user with `projects.finance.approve`. Approval creates and posts a customer invoice of kind `retention_release` (source `ar_invoice`; Dr 1100 / Cr 1110) and sets the release `posted` with that invoice; a trigger posts it only against its approved release invoice (same number, date, customer, project, company and gross). One live release per contract and certificate type (partial unique index). A posted or rejected release is frozen.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| contract_id | INTEGER | NO | NULL | FK to contracts.id; partial unique index | The contract; one live release per certificate type. |
+| project_id | INTEGER | NO | NULL | FK to projects.id; indexed | The contract's project (checked against the contract by trigger). |
+| customer_id | INTEGER | NO | NULL | FK to customers.id; indexed | The contract's customer (checked against the contract by trigger). |
+| certificate_type | VARCHAR(25) | NO | NULL | CHECK ck_project_retention_certificate_type; partial unique index | `practical_completion` or `making_good_defects` (CHECK). |
+| certificate_number | VARCHAR(50) | NO | NULL | CHECK ck_project_retention_certificate_not_blank | The certificate number, not blank (CHECK). |
+| certificate_date | DATE | NO | NULL |  | Certificate date; equals the release invoice date and the GL date of its journal. |
+| held_before_minor | INTEGER | NO | NULL | CHECK ck_project_retention_release_within_held | Retention held at the certificate date when prepared, functional-currency minor units; approval recomputes it and refuses a change (`retention_stale`). Not less than the release (CHECK). |
+| release_minor | INTEGER | NO | NULL | CHECK ck_project_retention_release_positive, ck_project_retention_release_within_held | Amount released, greater than zero (CHECK) and not above the held amount. |
+| release_invoice_number | VARCHAR(30) | NO | NULL | CHECK ck_project_retention_invoice_not_blank; partial unique index | Manual number of the release invoice (Day 3 `INV` rules), not blank (CHECK); unique among live releases (partial unique index). |
+| customer_invoice_id | INTEGER | YES | NULL | FK to customer_invoices.id; UNIQUE; CHECK ck_project_retention_posted_has_invoice | The posted `retention_release` customer invoice; NULL until approved; UNIQUE; required when posted (CHECK). |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_project_retention_status_values, ck_project_retention_posted_has_invoice, ck_project_retention_posted_has_approver, ck_project_retention_approver_only_when_posted, ck_project_retention_rejected_has_who_and_why, ck_project_retention_rejector_only_when_rejected; indexed | pending_approval, posted or rejected. Inserted only as pending_approval (trigger); posted needs an approver and the release invoice (CHECKs and trigger); rejected needs who, when and why. A posted or rejected row is frozen and never deleted (triggers). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_project_retention_approver_not_preparer, ck_project_retention_rejector_not_preparer | User who prepared the retention release (needs `projects.retention.prepare` in the project's company). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_retention_approver_not_preparer, ck_project_retention_posted_has_approver, ck_project_retention_approver_only_when_posted | User who approved and posted it (needs `projects.finance.approve` in the project's company). CHECK: not the preparer; passes while NULL, so paired with `posted_has_approver` and `approver_only_when_posted`. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_project_retention_posted_has_approver, ck_project_retention_approver_only_when_posted | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_project_retention_rejector_not_preparer, ck_project_retention_rejected_has_who_and_why, ck_project_retention_rejector_only_when_rejected | User who rejected it. CHECK: not the preparer. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_project_retention_rejected_has_who_and_why, ck_project_retention_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_project_retention_rejected_has_who_and_why, ck_project_retention_rejector_only_when_rejected | Reason given on rejection (the engine requires 5 to 500 characters); a CHECK requires it when the status is rejected. |
+
+Constraints and indexes:
+
+- PK `pk_project_retention` (id)
+- FK `fk_project_retention_contract_id_contracts`: contract_id references `contracts (id)`
+- FK `fk_project_retention_project_id_projects`: project_id references `projects (id)`
+- FK `fk_project_retention_customer_id_customers`: customer_id references `customers (id)`
+- FK `fk_project_retention_customer_invoice_id_customer_invoices`: customer_invoice_id references `customer_invoices (id)`
+- FK `fk_project_retention_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_project_retention_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_project_retention_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_project_retention_customer_invoice_id` (customer_invoice_id)
+- CHECK `ck_project_retention_certificate_type`: `certificate_type IN ('practical_completion', 'making_good_defects')`
+- CHECK `ck_project_retention_status_values`: `status IN ('pending_approval', 'posted', 'rejected')`
+- CHECK `ck_project_retention_certificate_not_blank`: `length(trim(certificate_number)) > 0`
+- CHECK `ck_project_retention_invoice_not_blank`: `length(trim(release_invoice_number)) > 0`
+- CHECK `ck_project_retention_release_positive`: `release_minor > 0`
+- CHECK `ck_project_retention_release_within_held`: `held_before_minor >= release_minor`
+- CHECK `ck_project_retention_posted_has_invoice`: `status <> 'posted' OR customer_invoice_id IS NOT NULL`
+- CHECK `ck_project_retention_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_retention_rejector_not_preparer`: `rejected_by_user_id <> prepared_by_user_id`
+- CHECK `ck_project_retention_posted_has_approver`: `status <> 'posted' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_project_retention_approver_only_when_posted`: `status = 'posted' OR (approved_by_user_id IS NULL AND approved_at IS NULL)`
+- CHECK `ck_project_retention_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_project_retention_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- UNIQUE partial INDEX `uq_project_retention_release_invoice_number_live` (release_invoice_number) WHERE `status <> 'rejected'`
+- UNIQUE partial INDEX `uq_project_retention_contract_id_certificate_type_live` (contract_id, certificate_type) WHERE `status <> 'rejected'`
+- INDEX `ix_project_retention_project_id_status` (project_id, status)
+- INDEX `ix_project_retention_customer_id` (customer_id)
+- Triggers: `trg_project_retention_contract_matches`, `trg_project_retention_decided_no_delete`, `trg_project_retention_decided_no_update`, `trg_project_retention_insert_pending`, `trg_project_retention_posted_needs_release_invoice` (see the Day 6 trigger list below)
 
 ---
 
@@ -2413,9 +2817,68 @@ Twenty-nine SQLite triggers created or recreated by `0005_day5_fx_treasury` by r
 
 ---
 
+## Day 6 triggers: project finance
+
+Fifty SQLite triggers created by `0006_day6_project_finance` by raw SQL (`_workflow_triggers()` and `_rule_triggers()`), dropped by its `downgrade`. They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by group: records inserted pending, and decided records frozen and never deleted, 18 (three on each of the six workflow tables: budgets, take-ons, variations, forecasts, WIP valuations, retention releases); lines frozen once the parent is decided, 12 (insert, update and delete on budget lines, forecast lines, take-on costs and take-on revenue); budget total 1; take-on date in a closed period 2; take-on line carries the take-on's project 4; variation number 2 and variation contract 2; WIP period 1; retention release contract 1 and posted-needs-invoice 1; project client 2; release-invoice kind and shape 4 (`kind_fixed`, `release_shape`, and the two release-line triggers). Total 50. The other 132 triggers are carried over untouched: 0006 rebuilds no table on upgrade (it adds columns and tables only), so every Day 1 to Day 5 trigger is unchanged. The segregation-of-duties rules (approver and rejector differ from the preparer) are CHECK constraints on the tables, not triggers.
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_customer_invoice_lines_release_insert` | `customer_invoice_lines`, INSERT | a line of a `retention_release` invoice is not line 1, not on account 1110, or not carrying the invoice's project | `a retention release invoice has one line, on account 1110, with its project` | A release invoice with a revenue line, a second line, or another project. |
+| `trg_customer_invoice_lines_release_update` | `customer_invoice_lines`, UPDATE | as on insert, when a line is updated | `a retention release invoice has one line, on account 1110, with its project` | Changing a release invoice's line away from account 1110 or its project. |
+| `trg_customer_invoices_kind_fixed` | `customer_invoices`, UPDATE | the invoice kind changes | `the invoice kind cannot be changed` | Turning a standard invoice into a release invoice, or the reverse. |
+| `trg_customer_invoices_release_shape` | `customer_invoices`, INSERT | a `retention_release` invoice is inserted with retention or without a project | `a retention release invoice carries no retention and has a project` | A release invoice that holds retention or has no project. |
+| `trg_project_budget_lines_delete_while_pending` | `project_budget_lines`, DELETE | the parent budget's status is not `pending_approval` | `budget lines can only be deleted while the parent record is pending_approval` | Budget lines deleted after the budget was approved or rejected. |
+| `trg_project_budget_lines_insert_while_pending` | `project_budget_lines`, INSERT | the parent budget's status is not `pending_approval` | `budget lines can only be added while the parent record is pending_approval` | Budget lines added after the budget was approved or rejected. |
+| `trg_project_budget_lines_update_while_pending` | `project_budget_lines`, UPDATE | the parent budget's status is not `pending_approval` (the old or the new parent on update) | `budget lines can only be changed while the parent record is pending_approval` | Budget lines changed after the budget was approved or rejected. |
+| `trg_project_budgets_decided_no_delete` | `project_budgets`, DELETE | the old status is not `pending_approval` | `an approved or rejected budget cannot be deleted` | Deleting a decided budget. |
+| `trg_project_budgets_decided_no_update` | `project_budgets`, UPDATE | the old status is not `pending_approval` (the budget is approved or rejected) | `an approved or rejected budget cannot be changed` | Any change to a decided budget; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_project_budgets_insert_pending` | `project_budgets`, INSERT | the new row's status is not `pending_approval` | `a budget can only be inserted as pending_approval` | Creating a budget that is already approved or rejected (workflow bypass). |
+| `trg_project_budgets_total_matches_lines` | `project_budgets`, UPDATE | a pending budget becomes approved and `total_minor` differs from the sum of its lines | `the budget total must equal the sum of its lines when it is approved` | Approving a budget whose total is not the sum of its lines. |
+| `trg_project_costs_delete_while_pending` | `project_costs`, DELETE | the parent take-on's status is not `pending_approval` | `take-on costs can only be deleted while the parent record is pending_approval` | Take-on costs deleted after the take-on was approved or rejected. |
+| `trg_project_costs_insert_while_pending` | `project_costs`, INSERT | the parent take-on's status is not `pending_approval` | `take-on costs can only be added while the parent record is pending_approval` | Take-on costs added after the take-on was approved or rejected. |
+| `trg_project_costs_project_insert` | `project_costs`, INSERT | the row's project is not the project of its take-on | `a take-on line must carry the project of its take-on` | A cost row that carries another project than its take-on. |
+| `trg_project_costs_project_update` | `project_costs`, UPDATE | as on insert, when the row is updated | `a take-on line must carry the project of its take-on` | Re-pointing a cost row at another project. |
+| `trg_project_costs_update_while_pending` | `project_costs`, UPDATE | the parent take-on's status is not `pending_approval` (the old or the new parent on update) | `take-on costs can only be changed while the parent record is pending_approval` | Take-on costs changed after the take-on was approved or rejected. |
+| `trg_project_forecast_lines_delete_while_pending` | `project_forecast_lines`, DELETE | the parent forecast's status is not `pending_approval` | `forecast lines can only be deleted while the parent record is pending_approval` | Forecast lines deleted after the forecast was approved or rejected. |
+| `trg_project_forecast_lines_insert_while_pending` | `project_forecast_lines`, INSERT | the parent forecast's status is not `pending_approval` | `forecast lines can only be added while the parent record is pending_approval` | Forecast lines added after the forecast was approved or rejected. |
+| `trg_project_forecast_lines_update_while_pending` | `project_forecast_lines`, UPDATE | the parent forecast's status is not `pending_approval` (the old or the new parent on update) | `forecast lines can only be changed while the parent record is pending_approval` | Forecast lines changed after the forecast was approved or rejected. |
+| `trg_project_forecasts_decided_no_delete` | `project_forecasts`, DELETE | the old status is not `pending_approval` | `an approved or rejected forecast cannot be deleted` | Deleting a decided forecast. |
+| `trg_project_forecasts_decided_no_update` | `project_forecasts`, UPDATE | the old status is not `pending_approval` (the forecast is approved or rejected) | `an approved or rejected forecast cannot be changed` | Any change to a decided forecast; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_project_forecasts_insert_pending` | `project_forecasts`, INSERT | the new row's status is not `pending_approval` | `a forecast can only be inserted as pending_approval` | Creating a forecast that is already approved or rejected (workflow bypass). |
+| `trg_project_retention_contract_matches` | `project_retention`, INSERT | the contract's customer or project differs from the release's customer or project | `a retention release must carry the customer and project of its contract` | A release carrying another customer or project than its contract. |
+| `trg_project_retention_decided_no_delete` | `project_retention`, DELETE | the old status is not `pending_approval` | `a posted or rejected retention release cannot be deleted` | Deleting a decided retention release. |
+| `trg_project_retention_decided_no_update` | `project_retention`, UPDATE | the old status is not `pending_approval` (the retention release is posted or rejected) | `a posted or rejected retention release cannot be changed` | Any change to a decided retention release; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_project_retention_insert_pending` | `project_retention`, INSERT | the new row's status is not `pending_approval` | `a retention release can only be inserted as pending_approval` | Creating a retention release that is already posted or rejected (workflow bypass). |
+| `trg_project_retention_posted_needs_release_invoice` | `project_retention`, UPDATE | the new status is `posted` and there is no approved `retention_release` invoice of the contract's company with the release's customer, project, gross amount, number and date | `a retention release is posted only against its approved release invoice` | Marking a release posted without its matching approved release invoice. |
+| `trg_project_revenue_delete_while_pending` | `project_revenue`, DELETE | the parent take-on's status is not `pending_approval` | `take-on revenue lines can only be deleted while the parent record is pending_approval` | Take-on revenue lines deleted after the take-on was approved or rejected. |
+| `trg_project_revenue_insert_while_pending` | `project_revenue`, INSERT | the parent take-on's status is not `pending_approval` | `take-on revenue lines can only be added while the parent record is pending_approval` | Take-on revenue lines added after the take-on was approved or rejected. |
+| `trg_project_revenue_project_insert` | `project_revenue`, INSERT | the row's project is not the project of its take-on | `a take-on line must carry the project of its take-on` | A billed row that carries another project than its take-on. |
+| `trg_project_revenue_project_update` | `project_revenue`, UPDATE | as on insert, when the row is updated | `a take-on line must carry the project of its take-on` | Re-pointing a billed row at another project. |
+| `trg_project_revenue_update_while_pending` | `project_revenue`, UPDATE | the parent take-on's status is not `pending_approval` (the old or the new parent on update) | `take-on revenue lines can only be changed while the parent record is pending_approval` | Take-on revenue lines changed after the take-on was approved or rejected. |
+| `trg_project_take_ons_closed_period_insert` | `project_take_ons`, INSERT | the take-on date is not in a closed financial period of the project's company | `a take-on must be dated in a closed period of the project company` | A take-on dated in an open, future or non-existent period. |
+| `trg_project_take_ons_closed_period_update` | `project_take_ons`, UPDATE | the date or the project changes and the new date is not in a closed period of the project's company | `a take-on must be dated in a closed period of the project company` | Moving a pending take-on into an open period. |
+| `trg_project_take_ons_decided_no_delete` | `project_take_ons`, DELETE | the old status is not `pending_approval` | `an approved or rejected take-on cannot be deleted` | Deleting a decided take-on. |
+| `trg_project_take_ons_decided_no_update` | `project_take_ons`, UPDATE | the old status is not `pending_approval` (the take-on is approved or rejected) | `an approved or rejected take-on cannot be changed` | Any change to a decided take-on; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_project_take_ons_insert_pending` | `project_take_ons`, INSERT | the new row's status is not `pending_approval` | `a take-on can only be inserted as pending_approval` | Creating a take-on that is already approved or rejected (workflow bypass). |
+| `trg_project_variations_contract_matches_project_insert` | `project_variations`, INSERT | a contract is given and it is not a contract of the variation's project | `the variation contract must belong to the variation project` | A variation against another project's contract. |
+| `trg_project_variations_contract_matches_project_update` | `project_variations`, UPDATE | as on insert, when the row is updated | `the variation contract must belong to the variation project` | Re-pointing a variation at another project's contract. |
+| `trg_project_variations_decided_no_delete` | `project_variations`, DELETE | the old status is not `pending_approval` | `an approved or rejected variation cannot be deleted` | Deleting a decided variation. |
+| `trg_project_variations_decided_no_update` | `project_variations`, UPDATE | the old status is not `pending_approval` (the variation is approved or rejected) | `an approved or rejected variation cannot be changed` | Any change to a decided variation; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_project_variations_insert_pending` | `project_variations`, INSERT | the new row's status is not `pending_approval` | `a variation can only be inserted as pending_approval` | Creating a variation that is already approved or rejected (workflow bypass). |
+| `trg_project_variations_number_matches_project_insert` | `project_variations`, INSERT | the number is not `VO-` + the project code + `-` + three characters | `the variation number must be VO-{project code}-{NNN} for the variation project` | A variation numbered for another project. |
+| `trg_project_variations_number_matches_project_update` | `project_variations`, UPDATE | as on insert, when the row is updated | `the variation number must be VO-{project code}-{NNN} for the variation project` | Renumbering a variation for another project. |
+| `trg_projects_client_insert` | `projects`, INSERT | a client customer is given and it is not a customer of the project's company | `the project client must be a customer of the project company` | A project whose client belongs to another company. |
+| `trg_projects_client_update` | `projects`, UPDATE | as on insert, when the project is updated | `the project client must be a customer of the project company` | Pointing an existing project at another company's customer. |
+| `trg_work_in_progress_decided_no_delete` | `work_in_progress`, DELETE | the old status is not `pending_approval` | `an approved or rejected WIP valuation cannot be deleted` | Deleting a decided WIP valuation. |
+| `trg_work_in_progress_decided_no_update` | `work_in_progress`, UPDATE | the old status is not `pending_approval` (the WIP valuation is approved or rejected) | `an approved or rejected WIP valuation cannot be changed` | Any change to a decided WIP valuation; the decision is made by the one UPDATE that moves it out of `pending_approval`. |
+| `trg_work_in_progress_insert_pending` | `work_in_progress`, INSERT | the new row's status is not `pending_approval` | `a WIP valuation can only be inserted as pending_approval` | Creating a WIP valuation that is already approved or rejected (workflow bypass). |
+| `trg_work_in_progress_period_matches_project` | `work_in_progress`, INSERT | the period is not a period of the project's company, or the valuation date is outside the period | `the WIP period must belong to the project company and contain the valuation date` | A valuation of another company's period or a date outside its period. |
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0005_day5_fx_treasury` (`0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0006_day6_project_finance` (`0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

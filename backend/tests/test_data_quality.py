@@ -36,6 +36,7 @@ COUNTS = "Record counts against plan"
 SETTINGS = "System settings and synthetic labelling"
 CHART = "Chart of accounts"
 PROJECTS = "Projects"
+PROJECT_MASTER = "Project master data"
 GRANTS = "Permission grants"
 ONE_ROLE = "One role per user"
 GL_EMPTY = "General ledger starts empty"
@@ -72,6 +73,7 @@ APPLICABLE_CHECKS = (
     "Statement import mappings",
     "Exchange rate rules",
     "Synthetic demo rates equal the generator",
+    PROJECT_MASTER,
 )
 # Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
 DAY4_INTEGRITY_CHECKS = (
@@ -87,6 +89,16 @@ DAY5_INTEGRITY_CHECKS = (
     "FX transaction integrity",
     "Intercompany journals and 1300 / 2300 agreement",
     "Settlement bank accounts",
+)
+# Day 6 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no Day 6 records, no
+# ledger entry carrying a project); "Project allocation integrity" used to be a static placeholder
+DAY6_INTEGRITY_CHECKS = (
+    "Project allocation integrity",
+    "Project budget integrity",
+    "Project take-on integrity",
+    "Retention release integrity",
+    "WIP valuation integrity",
+    "Project finance segregation of duties",
 )
 # Day 3 sub-ledger integrity checks: real functions, NOT APPLICABLE on a fresh seed (no documents)
 SUBLEDGER_CHECKS = (
@@ -169,7 +181,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "26 PASS, 0 FAIL, 18 NOT APPLICABLE"
+    assert report.summary == "27 PASS, 0 FAIL, 23 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -177,10 +189,10 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
     not_applicable = {r.name: r for r in report.results if r.status == NOT_APPLICABLE}
     assert set(not_applicable) == {
         "Scenario completeness",
-        "Project allocation integrity",
         *SUBLEDGER_CHECKS,
         *DAY4_INTEGRITY_CHECKS,
         *DAY5_INTEGRITY_CHECKS,
+        *DAY6_INTEGRITY_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
@@ -188,7 +200,12 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
         assert not_applicable[name].checked == 0
     assert all(
         not_applicable[name].checked == 0
-        for name in (*SUBLEDGER_CHECKS, *DAY4_INTEGRITY_CHECKS, *DAY5_INTEGRITY_CHECKS)
+        for name in (
+            *SUBLEDGER_CHECKS,
+            *DAY4_INTEGRITY_CHECKS,
+            *DAY5_INTEGRITY_CHECKS,
+            *DAY6_INTEGRITY_CHECKS,
+        )
     )
     text_report = report.to_text()
     assert "NOT APPLICABLE" in text_report
@@ -518,7 +535,9 @@ def test_chart_of_accounts_check_fails_on_any_deviation(seeded, corrupt, stateme
     ("statement", "fragment"),
     [
         (
-            "UPDATE projects SET company_id = 2 WHERE code = 'LCT'",
+            # the Day 6 trigger refuses a client or manager of another company: clear them first
+            "UPDATE projects SET client_customer_id = NULL, project_manager_user_id = NULL, "
+            "company_id = 2 WHERE code = 'LCT'",
             "project LCT: company is 'MIEG', expected 'MCUK'",
         ),
         (

@@ -13,7 +13,7 @@ def test_health_reports_database_ok_and_migration_revision(client):
     assert response.json() == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0005_day5_fx_treasury",
+        "migration_revision": "0006_day6_project_finance",
         "seed_version": None,
         "demo_date": None,
         "data_classification": "synthetic",

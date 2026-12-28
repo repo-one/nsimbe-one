@@ -18,6 +18,7 @@ from app.engines.ledger.service import JournalError, JournalInput, LineInput
 from app.models import (
     ChartOfAccount,
     CostCentre,
+    Customer,
     CustomerInvoice,
     CustomerReceipt,
     FinancialPeriod,
@@ -113,9 +114,21 @@ def list_accounts(db: Session, include_inactive: bool) -> list[gl.Account]:
 def list_projects(db: Session, access: AccessContext, company_id: int) -> list[gl.ProjectRef]:
     if not access.can_access(company_id):
         raise not_found()
-    rows = db.scalars(
-        select(Project).where(Project.company_id == company_id).order_by(Project.code)
+    rows = list(
+        db.scalars(select(Project).where(Project.company_id == company_id).order_by(Project.code))
     )
+    customers = {
+        c.id: c
+        for c in db.scalars(
+            select(Customer).where(Customer.id.in_({p.client_customer_id for p in rows} - {None}))
+        )
+    }
+    managers = {
+        u.id: u
+        for u in db.scalars(
+            select(User).where(User.id.in_({p.project_manager_user_id for p in rows} - {None}))
+        )
+    }
     return [
         gl.ProjectRef(
             id=p.id,
@@ -126,6 +139,23 @@ def list_projects(db: Session, access: AccessContext, company_id: int) -> list[g
             project_type=p.project_type,
             currency_code=p.currency_code,
             status=p.status,
+            start_on=p.start_on,
+            planned_completion_on=p.planned_completion_on,
+            client=gl.ProjectClient(
+                id=customers[p.client_customer_id].id,
+                code=customers[p.client_customer_id].code,
+                name=customers[p.client_customer_id].name,
+            )
+            if p.client_customer_id
+            else None,
+            project_manager=gl.UserRef(
+                id=managers[p.project_manager_user_id].id,
+                full_name=managers[p.project_manager_user_id].full_name,
+                job_title=managers[p.project_manager_user_id].job_title,
+            )
+            if p.project_manager_user_id
+            else None,
+            description=p.description,
         )
         for p in rows
     ]

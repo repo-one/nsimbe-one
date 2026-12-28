@@ -1,5 +1,34 @@
 # Changelog
 
+## Day 6 — Construction project finance (2026-11-22)
+
+### Added
+- Migration `0006_day6_project_finance` (ADD COLUMN only on existing tables): project master fields (start, planned
+  completion, client, project manager, description), contract `billing_basis` and retention terms, milestone
+  `planned_on`, customer invoice `invoice_kind` (`standard` / `retention_release`); 10 tables — project budgets and
+  lines, project take-ons, project costs/revenue links, variations, forecasts and lines, work in progress, project
+  retention — and 50 triggers (182 at head).
+- Engines `engines/projects` (budgets, take-on, actual cost from take-on + ledger, commitments from approved POs,
+  variations, forecasts, billing, cost-to-cost WIP, margin maths on exact fractions with HALF_UP, retention schedule
+  and releases); AR release invoice `create_and_post_retention_release_invoice` (Dr 1100 / Cr 1110, source
+  `ar_invoice`); contracts gain `applications` billing and retention terms.
+- Seed `day06.1`: 61 permissions (+8 `projects.*`), 269 grants, project master data for all 12 projects; no Day 6
+  workflow rows. Data quality 27 PASS / 0 FAIL / 23 N/A ("Project master data", "Project allocation integrity").
+- API: 33 routes (portfolio, project finance summary and cost/commitment/billing/WIP/forecast/variation/budget/
+  take-on views and workflows, retention schedule and releases); approvals queue gains six project kinds.
+- UI: Project Finance live (portfolio, project summary with the 24-figure chain, costs, commitments, budgets,
+  variations, forecasts, billing and WIP, retention; release form and detail); contract register retention terms.
+- Tests: F's 24 figures and C's releases (C-J3..C-J6, held figures, 31 Oct disclosure) at engine, API and browser
+  level from the YAML; spec 22 runs a second backend + Vite pair (8101/5175, demo date 2027-12-31) for C-J4..C-J6.
+- Docs: Day 6 plan, round log, backlog, stage report; database design §12, data dictionary, ERD, API specification
+  §19-21, Video 6 script, enterprise comparison (Procore, Viewpoint Vista, Sage 300 CRE).
+
+### Changed
+- Day 4 balance-sheet reconciliation and the Day 3 retention data-quality check subtract approved retention-release
+  invoices from the 1110 sub-ledger; Day 5 contract integrity accepts `applications` contracts without milestones.
+- `GET /projects` items gain the AC1 fields; pins for migration head 0006 and 182 triggers; navigation shows
+  Project Finance live (5 destinations not built yet).
+
 ## Day 5 — FX and treasury (2026-11-18)
 
 ### Added

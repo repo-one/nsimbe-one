@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4 and Day 5)
+# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
 
-Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation` and `0005_day5_fx_treasury`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury` and `0006_day6_project_finance`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -944,6 +944,174 @@ Notes on the Day 5 relationships:
 - **Settlement bank accounts.** `payment_batches.bank_account_id` and `customer_receipts.bank_account_id` are NOT NULL; the upgrade backfills them with each company's bank account on GL 1010. A trigger ties the bank account to the document's company and `bank_account_code` to its GL code. `exchange_rates.created_by_user_id` is nullable: seeded rates have no author.
 - **Not drawn:** the 29 Day 5 triggers (listed in `data-dictionary.md`), and the references by value from journal lines and ledger entries to a revaluation, FX transaction or intercompany record (`reference` carries the record number; there is no foreign key).
 
+## Day 6 entities (revision 0006)
+
+10 new tables with 36 foreign keys, plus 2 new foreign keys on `projects` (`client_customer_id` to `customers`, `project_manager_user_id` to `users`): 38 in all, all drawn below (the count is checked against `PRAGMA foreign_key_list` by the script that generated these diagrams; the database has 273 foreign keys at head, 235 before Day 6). The other new columns on `contracts`, `contract_milestones` and `customer_invoices` carry no foreign key. Notation is as for Day 5: `||--o|` marks a NOT NULL foreign key that is also UNIQUE and `|o--o|` a nullable one. Tables that belong to another diagram, to Day 1 to Day 5, appear as stubs showing only their primary key. Diagram 9 draws the six tables that hold the plan and the figures of a project (budget, variations, forecasts, work in progress); diagram 10 draws the take-on, the retention release and the two new references from `projects`.
+
+### Diagram 9: budgets, variations, forecasts and work in progress
+
+```mermaid
+erDiagram
+    project_budgets {
+        INTEGER id PK
+        INTEGER project_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    project_budget_lines {
+        INTEGER id PK
+        INTEGER budget_id FK
+    }
+    project_variations {
+        INTEGER id PK
+        INTEGER project_id FK
+        INTEGER contract_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    project_forecasts {
+        INTEGER id PK
+        INTEGER project_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    project_forecast_lines {
+        INTEGER id PK
+        INTEGER forecast_id FK
+    }
+    work_in_progress {
+        INTEGER id PK
+        INTEGER project_id FK
+        INTEGER period_id FK
+        INTEGER journal_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    contracts {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    users |o--o{ project_budgets : "rejected_by_user_id (nullable)"
+    users |o--o{ project_budgets : "approved_by_user_id (nullable)"
+    users ||--o{ project_budgets : "prepared_by_user_id (NOT NULL)"
+    projects ||--o{ project_budgets : "project_id (NOT NULL)"
+    project_budgets ||--o{ project_budget_lines : "budget_id (NOT NULL)"
+    users |o--o{ project_variations : "rejected_by_user_id (nullable)"
+    users |o--o{ project_variations : "approved_by_user_id (nullable)"
+    users ||--o{ project_variations : "prepared_by_user_id (NOT NULL)"
+    contracts |o--o{ project_variations : "contract_id (nullable)"
+    projects ||--o{ project_variations : "project_id (NOT NULL)"
+    users |o--o{ project_forecasts : "rejected_by_user_id (nullable)"
+    users |o--o{ project_forecasts : "approved_by_user_id (nullable)"
+    users ||--o{ project_forecasts : "prepared_by_user_id (NOT NULL)"
+    projects ||--o{ project_forecasts : "project_id (NOT NULL)"
+    project_forecasts ||--o{ project_forecast_lines : "forecast_id (NOT NULL)"
+    users |o--o{ work_in_progress : "rejected_by_user_id (nullable)"
+    users |o--o{ work_in_progress : "approved_by_user_id (nullable)"
+    users ||--o{ work_in_progress : "prepared_by_user_id (NOT NULL)"
+    journal_headers |o--o{ work_in_progress : "journal_id (nullable)"
+    financial_periods ||--o{ work_in_progress : "period_id (NOT NULL)"
+    projects ||--o{ work_in_progress : "project_id (NOT NULL)"
+```
+
+21 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: contracts, financial_periods, journal_headers, projects, users.
+
+### Diagram 10: take-on, retention releases and the project master references
+
+```mermaid
+erDiagram
+    project_take_ons {
+        INTEGER id PK
+        INTEGER project_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    project_costs {
+        INTEGER id PK
+        INTEGER take_on_id FK
+        INTEGER project_id FK
+    }
+    project_revenue {
+        INTEGER id PK
+        INTEGER take_on_id FK
+        INTEGER project_id FK
+    }
+    project_retention {
+        INTEGER id PK
+        INTEGER contract_id FK
+        INTEGER project_id FK
+        INTEGER customer_id FK
+        INTEGER customer_invoice_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+    }
+    projects {
+        INTEGER id PK
+        INTEGER client_customer_id FK
+        INTEGER project_manager_user_id FK
+    }
+    contracts {
+        INTEGER id PK
+    }
+    customer_invoices {
+        INTEGER id PK
+    }
+    customers {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    users |o--o{ project_take_ons : "rejected_by_user_id (nullable)"
+    users |o--o{ project_take_ons : "approved_by_user_id (nullable)"
+    users ||--o{ project_take_ons : "prepared_by_user_id (NOT NULL)"
+    projects ||--o{ project_take_ons : "project_id (NOT NULL)"
+    projects ||--o{ project_costs : "project_id (NOT NULL)"
+    project_take_ons ||--o{ project_costs : "take_on_id (NOT NULL)"
+    projects ||--o{ project_revenue : "project_id (NOT NULL)"
+    project_take_ons ||--o{ project_revenue : "take_on_id (NOT NULL)"
+    users |o--o{ project_retention : "rejected_by_user_id (nullable)"
+    users |o--o{ project_retention : "approved_by_user_id (nullable)"
+    users ||--o{ project_retention : "prepared_by_user_id (NOT NULL)"
+    customer_invoices |o--o| project_retention : "customer_invoice_id (nullable, UNIQUE)"
+    customers ||--o{ project_retention : "customer_id (NOT NULL)"
+    projects ||--o{ project_retention : "project_id (NOT NULL)"
+    contracts ||--o{ project_retention : "contract_id (NOT NULL)"
+    customers |o--o{ projects : "client_customer_id (nullable)"
+    users |o--o{ projects : "project_manager_user_id (nullable)"
+```
+
+17 foreign keys drawn (15 from the four new tables, 2 from `projects`). Tables drawn only as stubs (PK only) because they belong to another diagram or day: contracts, customer_invoices, customers, users.
+
+Notes on the Day 6 relationships:
+
+- **Everything hangs off `projects`.** Budgets, take-ons, variations, forecasts, work-in-progress valuations and retention releases each refer to a project; the company of a record is the project's company (there is no `company_id` on the new tables). Take-on lines (`project_costs`, `project_revenue`) refer to both their take-on and the project, and triggers keep the two equal.
+- **Lines are children, not copies.** `project_budget_lines` and `project_forecast_lines` have a UNIQUE (parent, category); `project_costs` and `project_revenue` are the brought-forward cost and billing of one take-on. Nothing stores a figure that can be computed from the ledger: actual cost, commitments, billed to date and retention held are computed on read from `ledger_entries`, purchase orders and customer invoices, so no foreign key runs from the new tables to a journal line, a purchase order or a ledger entry. The one exception is `work_in_progress.journal_id`, which is always NULL on Day 6 (no WIP journal is posted).
+- **A retention release owns its invoice.** `project_retention.customer_invoice_id` is nullable and UNIQUE: it is set when the approval creates and posts the `retention_release` customer invoice (source `ar_invoice`, Dr 1100 / Cr 1110), and a trigger refuses `posted` unless that invoice matches. `project_retention` refers to the contract and repeats its customer and project, which a trigger checks against the contract.
+- **A variation may name a contract.** `project_variations.contract_id` is nullable; a trigger requires the contract to belong to the variation's project. The variation number carries the project code (`VO-{project code}-{NNN}`), checked by triggers.
+- **Approver, preparer and rejecter** are three separate foreign keys to `users` on every workflow table; CHECKs keep the approver and the rejecter apart from the preparer.
+- **Project master references.** `projects.client_customer_id` (nullable) and `projects.project_manager_user_id` (nullable); a trigger requires the client to belong to the project's company. The project manager is not company-checked by the database.
+- **Not drawn:** the 50 Day 6 triggers (listed in `data-dictionary.md`), the project-finance tables that are not built (`project_phases`, `project_cost_allocations` and a `project_commitments` copy table: commitments are read live from purchase orders), and `contracts.billing_basis` and the retention terms (columns, not relationships).
+
 ## Seed dependency order
 
 Derived from the FKs. A table must be loaded after every table it references.
@@ -994,5 +1162,12 @@ Day 5 additions (migration 0005). The seed (version `day05.1`) inserts no row in
 28. `contract_milestones`, `fx_revaluation_lines`
 
 `seed --reset` deletes in reverse: the Day 5 tables are emptied before the Day 4, Day 3 and Day 2 tables because they point at `journal_headers`, `bank_accounts` and the AR and AP documents. The reset drops every trigger inside its own transaction, deletes, and recreates them all, which is how it passes the insert-only triggers on `exchange_rates` (see `DATABASE_DESIGN.md` section 11).
+
+Day 6 additions (migration 0006). The seed (version `day06.1`) inserts no row into the ten new tables; it adds the 8 Day 6 permissions (22 role grants) and fills the five new master columns of the 12 projects (`insert_project_master`, after customers and users exist, so `projects.client_customer_id` needs `customers` and `projects.project_manager_user_id` needs `users`); everything else is written at runtime. Load order derived from the foreign keys (each also needs the Day 1 to Day 5 tables it names):
+
+29. `project_budgets`, `project_forecasts`, `project_retention`, `project_take_ons`, `project_variations`, `work_in_progress`
+30. `project_budget_lines`, `project_costs`, `project_forecast_lines`, `project_revenue`
+
+`seed --reset` deletes in reverse: the Day 6 tables are emptied before the Day 5, Day 4, Day 3 and Day 2 tables because they point at `projects`, `contracts`, `customer_invoices`, `financial_periods` and `journal_headers`. As on Day 5, the reset drops every trigger inside its own transaction, deletes, and recreates them all, which is how it passes the Day 6 frozen-row triggers (see `DATABASE_DESIGN.md` section 12).
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

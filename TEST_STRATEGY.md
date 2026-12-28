@@ -60,8 +60,21 @@ Day 5 additions:
 | Treasury and AP/AR UI | Vitest | `frontend/src/features/treasury/**`, `features/{ap,ar}/**` | every screen, synthetic-rate statement on every rate screen, allowed_actions, no float, bank selects |
 | Bar journey | Playwright | `18-fx-bar-journey`, `19-d5-screens` | E (Proposed), K-J1/K-J2, BF-J1, 17 €2m figures, realised register in the real UI; FX close on MPME non-bar data; Treasury at 4 viewports with axe |
 
-Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo) so parallel agents
-never overlap them.
+Day 6 additions:
+
+| Layer | Tool | Where | Day 6 coverage |
+|---|---|---|---|
+| Schema | Pytest | `test_d6_schema.py`, migration pins | every Day 6 CHECK/trigger, upgrade 0005→0006 on a populated DB keeps rows and triggers, downgrade restores 0005 |
+| Project engines | Pytest | `test_d6_bar_f.py`, `test_project_*.py` | all 24 F figures from the YAML on the take-on path and the ledger path (equivalence), no journal from F, workflows and SoD, actuals, commitments, margin maths |
+| Retention | Pytest | `test_d6_bar_c.py`, `test_d6_retention*.py`, `test_bank_bsr.py` | C-J3..C-J6 line by line and held figures in isolated DBs with future periods opened; 31 Oct disclosure; currency refusal; 1110 balance-sheet rec after releases |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day6.py`, `test_data_quality_day6.py` | 61 permissions, 269 grants, project master data; Day 6 tables empty; each Day 6 check fails on a corruption |
+| Day 6 API | Pytest (TestClient) | `test_api_projects.py`, `test_api_retention.py`, `test_api_d6_bar.py` | 33 routes, per-company permissions, SoD, malformed as_at, F and C over HTTP with the demo actors |
+| Project Finance UI | Vitest | `frontend/src/features/projects/**`, `ContractsDay6.test.tsx`, `ApprovalsProjects.test.tsx` | every tab, figures from server values, honesty labels, no nested lists, axe-core on rendered pages |
+| Bar journeys | Playwright | `20-project-bar-journey`, `21-d6-screens`, `22-retention-future-periods` | F and C release 1 in the shared e2e DB; Day 6 screens at 4 viewports with axe; C-J3..C-J6 in a second backend + Vite pair (demo date 2027-12-31) |
+
+Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo; Day 6 uses
+`run_locked_d6.py` on the same lock directory, stale only when the owner process is gone) so parallel agents
+never overlap them. Full Vitest runs use `--maxWorkers=3` on this machine (more workers caused load timeouts).
 
 The full backend suite runs with `pytest -n 3` on this machine (machine load; `-n 6` when nothing else runs).
 

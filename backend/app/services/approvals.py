@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.engines.contractors.timesheets import value_of_hours
@@ -26,6 +26,14 @@ from app.models import (
     IntercompanyTransaction,
     JournalHeader,
     PaymentBatch,
+    Project,
+    ProjectBudget,
+    ProjectCost,
+    ProjectForecast,
+    ProjectForecastLine,
+    ProjectRetention,
+    ProjectTakeOn,
+    ProjectVariation,
     PurchaseOrder,
     ReconciliationAdjustment,
     ReconciliationSession,
@@ -34,6 +42,7 @@ from app.models import (
     SupplierInvoice,
     SuspenseItem,
     Timesheet,
+    WorkInProgress,
 )
 from app.permissions import codes
 from app.permissions.access import AccessContext
@@ -237,6 +246,85 @@ def _treasury_items(db: Session, access: AccessContext, company_id: int, add) ->
             )
 
 
+def _project_items(db: Session, access: AccessContext, company_id: int, add) -> None:
+    """Day 6: pending budgets, take-ons, variations, forecasts, WIP valuations and retention
+    releases of the company's projects awaiting the caller (never their own). All need
+    `projects.finance.approve`."""
+    if codes.PROJECTS_FINANCE_APPROVE not in access.permissions_for(company_id):
+        return
+    me = access.user.id
+    company = db.get(Company, company_id)
+    currency = company.functional_currency_code
+    projects = {
+        p.id: p for p in db.scalars(select(Project).where(Project.company_id == company_id))
+    }
+    if not projects:
+        return
+
+    def mine(model):
+        return select(model).where(
+            model.project_id.in_(list(projects)),
+            model.status == "pending_approval",
+            model.prepared_by_user_id != me,
+        )
+
+    def put(kind, row, number, amount):
+        add(
+            kind,
+            row,
+            number,
+            projects[row.project_id].code,
+            amount,
+            currency,
+            row.prepared_at,
+            project_id=row.project_id,
+        )
+
+    for budget in db.scalars(mine(ProjectBudget)):
+        put(
+            "project_budget",
+            budget,
+            f"{projects[budget.project_id].code} original budget",
+            budget.total_minor,
+        )
+    for take_on in db.scalars(mine(ProjectTakeOn)):
+        cost = db.scalar(
+            select(func.coalesce(func.sum(ProjectCost.amount_minor), 0)).where(
+                ProjectCost.take_on_id == take_on.id
+            )
+        )
+        put("project_take_on", take_on, take_on.reference, cost)
+    for variation in db.scalars(mine(ProjectVariation)):
+        put(
+            "project_variation",
+            variation,
+            variation.variation_number,
+            variation.revenue_change_minor or variation.cost_change_minor,
+        )
+    for forecast in db.scalars(mine(ProjectForecast)):
+        total = db.scalar(
+            select(func.coalesce(func.sum(ProjectForecastLine.uncommitted_minor), 0)).where(
+                ProjectForecastLine.forecast_id == forecast.id
+            )
+        )
+        put(
+            "project_forecast",
+            forecast,
+            f"{projects[forecast.project_id].code} forecast {forecast.forecast_date.isoformat()}",
+            total,
+        )
+    for wip in db.scalars(mine(WorkInProgress)):
+        period = db.get(FinancialPeriod, wip.period_id)
+        put(
+            "work_in_progress",
+            wip,
+            f"{projects[wip.project_id].code} WIP {period.name}",
+            wip.earned_revenue_minor,
+        )
+    for release in db.scalars(mine(ProjectRetention)):
+        put("retention_release", release, release.certificate_number, release.release_minor)
+
+
 def approval_queue(db: Session, access: AccessContext, company_id: int) -> schemas.ApprovalQueue:
     """Documents in `company_id` that the caller may decide now (never their own)."""
     require_company(access, company_id)
@@ -254,6 +342,7 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
         submitted,
         action="approve",
         period_id=None,
+        project_id=None,
     ):
         items.append(
             schemas.ApprovalItem(
@@ -266,6 +355,7 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
                 submitted_at=submitted,
                 action=action,
                 period_id=period_id,
+                project_id=project_id,
             )
         )
 
@@ -404,5 +494,6 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
             )
     _banking_items(db, held, me, company_id, add)
     _treasury_items(db, access, company_id, add)
+    _project_items(db, access, company_id, add)
     items.sort(key=lambda item: (item.submitted_at or datetime.max, item.type, item.id))
     return schemas.ApprovalQueue(company_id=company_id, items=items, total=len(items))

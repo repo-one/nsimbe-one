@@ -43,6 +43,16 @@ import { FinanceHome } from '../features/home/FinanceHome'
 import { ProcurementLayout } from '../features/procurement/ProcurementLayout'
 import { PurchaseOrderEditPage, PurchaseOrderNewPage } from '../features/procurement/PurchaseOrderFormPage'
 import { PurchaseOrderDetailPage, PurchaseOrdersPage } from '../features/procurement/PurchaseOrdersPages'
+import { BillingWipPage } from '../features/projects/BillingWipPage'
+import { BudgetPage } from '../features/projects/BudgetPage'
+import { CommitmentsPage } from '../features/projects/CommitmentsPage'
+import { CostsPage } from '../features/projects/CostsPage'
+import { ForecastsPage } from '../features/projects/ForecastsPage'
+import { PortfolioPage } from '../features/projects/PortfolioPage'
+import { ProjectIndex, ProjectLayout, ProjectsLayout } from '../features/projects/ProjectsLayout'
+import { ReleaseDetailPage, RetentionPage } from '../features/projects/RetentionPage'
+import { SummaryPage } from '../features/projects/SummaryPage'
+import { VariationsPage } from '../features/projects/VariationsPage'
 import { CashPositionPage } from '../features/treasury/CashPositionPage'
 import { ContractDetailPage, ContractNewPage, ContractsPage } from '../features/treasury/ContractsPages'
 import { ExposurePage } from '../features/treasury/ExposurePage'
@@ -211,6 +221,21 @@ export function App() {
               <Route path="intercompany" element={<IntercompanyPage />} />
               <Route path="intercompany/new" element={<IntercompanyNewPage />} />
               <Route path="intercompany/:id" element={<IntercompanyDetailPage />} />
+            </Route>
+            <Route path="projects" element={<ProjectsLayout />}>
+              <Route index element={<PortfolioPage />} />
+              <Route path=":id" element={<ProjectLayout />}>
+                <Route index element={<ProjectIndex />} />
+                <Route path="summary" element={<SummaryPage />} />
+                <Route path="costs" element={<CostsPage />} />
+                <Route path="commitments" element={<CommitmentsPage />} />
+                <Route path="billing" element={<BillingWipPage />} />
+                <Route path="variations" element={<VariationsPage />} />
+                <Route path="forecasts" element={<ForecastsPage />} />
+                <Route path="budget" element={<BudgetPage />} />
+                <Route path="retention" element={<RetentionPage />} />
+                <Route path="retention/releases/:releaseId" element={<ReleaseDetailPage />} />
+              </Route>
             </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />

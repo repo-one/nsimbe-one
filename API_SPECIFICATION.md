@@ -1,11 +1,11 @@
-# API specification (Day 1, Day 2, Day 3, Day 4 and Day 5)
+# API specification (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
 
 The machine-readable spec is [`docs/api/openapi.json`](docs/api/openapi.json), generated from the live
 app. A test (`backend/tests/test_docs_openapi.py`) fails if the committed file differs from
-`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 or Day 4 route lists. Regenerate after any
+`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 to Day 6 route lists. Regenerate after any
 API change, from the repo root (PowerShell):
 
 ```powershell
@@ -18,12 +18,12 @@ isolation). Everything here was checked against the routers in `backend/app/api/
 described in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) and
 [`docs/database/data-dictionary.md`](docs/database/data-dictionary.md).
 
-There are 162 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) and the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34 and the 28 were counted from the committed `docs/api/openapi.json`, which has 162 operations. Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
+There are 195 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts) and the 33 of Day 6 (section 19: the project-finance portfolio and figures, budgets, the take-on, variations, forecasts, work in progress and retention). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34, the 28 and the 33 were counted from the committed `docs/api/openapi.json`, which has 195 operations. Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
 only writes are the ones login and logout make to `user_sessions`, `users.last_login_at` and
 `audit_logs`. Day 2 adds the journal workflow: seven endpoints that create, change and post journals
 and write audit rows (sections 8 and 9). Day 2 documents all nine PART 13 headings for every
 endpoint (method, purpose, request schema, response schema, validation, permissions, error handling,
-database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, and Day 5 for its 28 endpoints and the 50 changed ones in section 16. Endpoints for the remaining PART 13 resources (project budgets, costs and forecasts, employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
+database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, Day 5 for its 28 endpoints and the 50 changed ones in section 16, and Day 6 for its 33 endpoints and the 7 changed ones in section 19. Endpoints for the remaining PART 13 resources (employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
 
 ## 1. Authentication
 
@@ -459,7 +459,7 @@ for a company they cannot access. A user with the permission and no access gets 
 | GET /fx-exposure | `fx.read` in `company_id`. | Read-only: `ledger_entries`, `bank_accounts`, `chart_of_accounts`, `contracts`, `contract_milestones`, `customer_invoices`, `exchange_rates`, the party and document tables. | None. |
 | GET /fx-realised | `fx.read` in `company_id`. | Read-only: `ledger_entries`, `journal_headers`, `journal_lines`, `supplier_payments`, `payment_batch_lines`, `customer_receipts`, `receipt_allocations`, `fx_transactions`, the invoice tables. | None. |
 | GET /contracts | `contracts.read` in `company_id`. | Read-only: `contracts`, `contract_milestones`, `customers`, `projects`. | None. |
-| POST /contracts | `contracts.manage` in `company_id` (`FC`, `FM`, `PROJECT_ACCOUNTANT`). | One transaction. Inserts one `contracts` row (`status` `active`, `signing_rate` the looked-up rate) and its `contract_milestones` rows. The CHECKs (number format, value and amounts above zero, share format) and the party-company trigger back the engine checks. | `contract.created`, `detail_json` `{contract_number, customer, project, currency_code, contract_value_minor, signing_rate, milestones}`. |
+| POST /contracts | `contracts.manage` in `company_id` (`FC`, `FM`, `PROJECT_ACCOUNTANT`). Day 6 adds optional billing basis, retention terms, expected completion and milestone planned dates (19.11). | One transaction. Inserts one `contracts` row (`status` `active`, `signing_rate` the looked-up rate) and its `contract_milestones` rows. The CHECKs (number format, value and amounts above zero, share format) and the party-company trigger back the engine checks. | `contract.created`, `detail_json` `{contract_number, customer, project, currency_code, contract_value_minor, signing_rate, milestones}`. |
 | GET /contracts/{contract_id} | `contracts.read` in the contract's company. | Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `customers`, `projects`, `users`. | None. |
 | POST /contracts/{contract_id}/milestones/{milestone_id}/link-invoice | `contracts.manage` in the contract's company. | Sets `customer_invoice_id`, `linked_by_user_id` and `linked_at` on the `contract_milestones` row. The triggers `link_update` and `link_set_once` and the UNIQUE constraint on `customer_invoice_id` back the engine. | `contract.milestone_linked`, `detail_json` `{contract_number, milestone, invoice_number, amount_minor}`. |
 | GET /contracts/{contract_id}/fx-summary | `contracts.read` in the contract's company. | Read-only: `contracts`, `contract_milestones`, `customer_invoices`, `receipt_allocations`, `customer_receipts`, `ledger_entries`, `fx_revaluation_lines`, `exchange_rates`. | None. |
@@ -477,14 +477,49 @@ for a company they cannot access. A user with the permission and no access gets 
 | GET /treasury/cash-position | `fx.read` in `company_id`, or, for the group view, in each company listed. | Read-only: `bank_accounts`, `ledger_entries`, `chart_of_accounts`, `bank_statements`, `reconciliation_sessions`, `exchange_rates`, `companies`. | None. |
 | GET /treasury/liquidity-forecast | `fx.read` in `company_id`. | Read-only: `bank_accounts`, `ledger_entries`, `customer_invoices`, `receipt_allocations`, `supplier_invoices`, `supplier_credit_notes`, `payment_batch_lines`, `exchange_rates`. | None. |
 | GET /settlement-bank-accounts | `ap.payments.prepare` in `company_id` for `kind=ap_payment`; `ar.receipts.record` in `company_id` for `kind=ar_receipt`. | Read-only: `bank_accounts`, `chart_of_accounts`, `companies`. | None. |
+| GET /project-finance | `projects.finance.read` in `company_id`. | Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written. | None. |
+| GET /projects/{project_id}/finance | `projects.finance.read` in the project's company. | Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written; no journal is created for any figure. | None. |
+| GET /projects/{project_id}/cost-report | `projects.finance.read` in the project's company. | Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written. | None. |
+| GET /projects/{project_id}/actual-costs | `projects.finance.read` in the project's company. | Read-only: `projects`, `project_take_ons`, `project_costs`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `companies`. | None. |
+| GET /projects/{project_id}/commitments | `projects.finance.read` in the project's company. | Read-only: `projects`, `purchase_orders`, `purchase_order_lines`, `suppliers`, `chart_of_accounts`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `exchange_rates`, `companies`. Nothing is written (approving a purchase order posts nothing). | None. |
+| GET /projects/{project_id}/billing | `projects.finance.read` in the project's company. | Read-only: `projects`, `project_take_ons`, `project_revenue`, `customer_invoices`, `customer_invoice_lines`, `customers`, `ledger_entries`, `chart_of_accounts`, `contracts`, `companies`. | None. |
+| GET /projects/{project_id}/budgets | `projects.finance.read` in the project's company. | Read-only: `project_budgets`, `project_budget_lines`, `users`, `projects`. | None. |
+| POST /projects/{project_id}/budgets | `projects.budgets.prepare` in the project's company (`FC`, `PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `project_budgets` row (`original`, `pending_approval`, `total_minor` = the sum of the lines) and one `project_budget_lines` row per category given (a zero amount is kept). The partial unique index `uq_project_budgets_project_id_budget_type_live` and the CHECKs and triggers of `DATABASE_DESIGN.md` 12.5 back the engine rules. | `project_budget.prepared`, `detail_json` `{project, total_minor}`. |
+| POST /project-budgets/{budget_id}/approve | `projects.finance.approve` in the budget's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_budgets_approver_not_preparer`, engine, API and `allowed_actions`). | Sets `status` `approved` with `approved_by_user_id` and `approved_at` in one UPDATE (the trigger `total_matches_lines` refuses it if the total differs from the sum of the lines). The budget and its lines are frozen afterwards. Nothing is posted. | `project_budget.approved`, `detail_json` `{total_minor}`. |
+| POST /project-budgets/{budget_id}/reject | `projects.finance.approve` in the budget's project's company; never the preparer. | Sets the budget `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_budget.rejected`, `detail_json` `{reason}`. |
+| GET /projects/{project_id}/take-on | `projects.finance.read` in the project's company. | Read-only: `project_take_ons`, `project_costs`, `project_revenue`, `users`, `projects`. | None. |
+| POST /projects/{project_id}/take-on | `projects.take_on.prepare` in the project's company (`FC`, `PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `project_take_ons` row (`pending_approval`), one `project_costs` row per category given (zero amounts included) and, when `billed_minor` is above 0, one `project_revenue` row (kind `billed`). No `journal_headers`, `journal_lines` or `ledger_entries` row is written. | `project_take_on.prepared`, `detail_json` `{project, cost_minor, billed_minor}`. |
+| POST /project-take-ons/{take_on_id}/approve | `projects.finance.approve` in the take-on's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_take_ons_approver_not_preparer`, engine, API and `allowed_actions`). | Sets `status` `approved` with `approved_by_user_id` and `approved_at`. The take-on and its lines are frozen. No journal is created. | `project_take_on.approved`, `detail_json` `{}` (no keys). |
+| POST /project-take-ons/{take_on_id}/reject | `projects.finance.approve` in the take-on's project's company; never the preparer. | Sets the take-on `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_take_on.rejected`, `detail_json` `{reason}`. |
+| GET /projects/{project_id}/variations | `projects.finance.read` in the project's company. | Read-only: `project_variations`, `projects`, `contracts`, `users`, `companies`. | None. |
+| POST /projects/{project_id}/variations | `projects.variations.prepare` in the project's company (`PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `project_variations` row (`pending_approval`, numbered from the highest existing number for the project plus one). The CHECKs and the triggers `number_matches_project` and `contract_matches_project` of `DATABASE_DESIGN.md` 12.5 apply. | `project_variation.prepared`, `detail_json` `{number, revenue_change_minor, cost_change_minor}`. |
+| POST /project-variations/{variation_id}/approve | `projects.finance.approve` in the variation's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_variations_approver_not_preparer`, engine, API and `allowed_actions`). | Sets `status` `approved` with `approved_by_user_id` and `approved_at`; the row is frozen. Nothing is posted. | `project_variation.approved`, `detail_json` `{number}`. |
+| POST /project-variations/{variation_id}/reject | `projects.finance.approve` in the variation's project's company; never the preparer. | Sets the variation `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_variation.rejected`, `detail_json` `{reason}`. |
+| GET /projects/{project_id}/forecasts | `projects.finance.read` in the project's company. | Read-only: `project_forecasts`, `project_forecast_lines`, `users`, `projects`. | None. |
+| POST /projects/{project_id}/forecasts | `projects.forecasts.prepare` in the project's company (`PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `project_forecasts` row (`pending_approval`, snapshot columns NULL) and one `project_forecast_lines` row per category given. | `project_forecast.prepared`, `detail_json` `{project, uncommitted_minor}`. |
+| POST /project-forecasts/{forecast_id}/approve | `projects.finance.approve` in the forecast's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_forecasts_approver_not_preparer`, engine, API and `allowed_actions`). | Sets `status` `approved`, `approved_by_user_id`, `approved_at` and the five snapshot columns in one UPDATE (CHECK `approved_has_snapshot`); the row and its lines are frozen afterwards. Nothing is posted. | `project_forecast.approved`, `detail_json` `{eac_minor, uncommitted_minor}`. |
+| POST /project-forecasts/{forecast_id}/reject | `projects.finance.approve` in the forecast's project's company; never the preparer. | Sets the forecast `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_forecast.rejected`, `detail_json` `{reason}`. |
+| GET /work-in-progress | `projects.finance.read` in `company_id`. | Read-only: `work_in_progress`, `projects`, `financial_periods`, `companies`, `users`. | None. |
+| POST /projects/{project_id}/wip | `projects.wip.prepare` in the project's company (`PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `work_in_progress` row (`pending_approval`, `journal_id` NULL). The trigger `period_matches_project` and the CHECKs (`position_equals_earned_less_billed`, non-negative amounts, percentage format) apply. No journal row is written. | `work_in_progress.prepared`, `detail_json` `{project, period, earned_revenue_minor, contract_position_minor}`. |
+| GET /work-in-progress/{wip_id} | `projects.finance.read` in the valuation's project's company. | Read-only: `work_in_progress`, `projects`, `financial_periods`, `companies`, `users`. | None. |
+| POST /work-in-progress/{wip_id}/approve | `projects.finance.approve` in the valuation's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_work_in_progress_approver_not_preparer`, engine, API and `allowed_actions`). | Sets `status` `approved` with `approved_by_user_id` and `approved_at`; the row is frozen. No journal is created. | `work_in_progress.approved`, `detail_json` `{}` (no keys). |
+| POST /work-in-progress/{wip_id}/reject | `projects.finance.approve` in the valuation's project's company; never the preparer. | Sets the valuation `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `work_in_progress.rejected`, `detail_json` `{reason}`. |
+| GET /contracts/{contract_id}/retention | `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in the contract's company. | Read-only: `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `project_retention`, `customer_invoices`, `customer_receipts`, `receipt_allocations`, `customers`, `projects`, `companies`. | None. |
+| GET /retention | `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in `company_id`. | Read-only: as `GET /contracts/{contract_id}/retention`, for every active contract of the company. | None. |
+| POST /contracts/{contract_id}/retention-releases | `projects.retention.prepare` in the contract's company (`PROJECT_ACCOUNTANT`, `AR_OFFICER`). The caller becomes the preparer and can never approve or reject it. | One transaction. Inserts one `project_retention` row (`pending_approval`, `held_before_minor` and `release_minor` computed, `customer_invoice_id` NULL). The partial unique indexes on (`contract_id`, `certificate_type`) and on the release invoice number, the CHECKs and the trigger `contract_matches` apply. No invoice and no journal exist yet. | `project_retention.prepared`, `detail_json` `{contract_number, certificate_type, certificate_number, certificate_date, held_before_minor, release_minor, release_invoice_number}`. |
+| GET /retention-releases/{release_id} | `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in the release's company. | Read-only: `project_retention`, `customer_invoices`, `journal_headers`, `customer_receipts`, `receipt_allocations`, `contracts`, `customers`, `projects`, `users`. | None. |
+| POST /retention-releases/{release_id}/approve | `projects.finance.approve` in the retention release's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_retention_approver_not_preparer`, engine, API and `allowed_actions`). | One transaction. The retention held at the certificate date is computed again: if it moved since the release was prepared the approval is refused (409 `retention_stale`, `detail.held_now_minor`, `detail.held_before_minor`: reject it and prepare it again). Then inserts the `customer_invoices` row (`retention_release`, gross = due = the release, retention 0; draft, submitted, approved), its one `customer_invoice_lines` row (line 1, account 1110, the project), the `journal_headers` row (source `ar_invoice`, `source_reference` the invoice number, numbered `AR-{UK|EU|ME}-YYYY-MM-NNNN` as on Day 3, posted), its two `journal_lines` and `ledger_entries`, and sets the release `posted` with `customer_invoice_id`, `approved_by_user_id` and `approved_at` (the trigger `posted_needs_release_invoice` checks the invoice). The release and its invoice are frozen. | `project_retention.approved` and `project_retention.posted`, each with `detail_json` `{contract_number, certificate_type, certificate_number, release_minor, invoice_number, journal_number}`; plus the Day 3 rows of an invoice and its posting (`customer_invoice.created`, `.submitted`, `.approved` and the three `journal.*` rows, section 11). |
+| POST /retention-releases/{release_id}/reject | `projects.finance.approve` in the retention release's project's company; never the preparer. | Sets the retention release `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_retention.rejected`, `detail_json` `{reason}`. |
 
 Day 4 adds the 34 rows above (details in section 13) and changes the journal, ledger and approvals endpoints listed in 13.9: `POST /journals` and the workflow steps take the opening-balance permissions for `source: opening_balance`, journal lines and ledger entries carry `bank_ref`, and `GET /approvals` lists five more item types.
 
 Day 5 adds the 28 rows above that follow the Day 4 rows (details in section 16, where the table's long cells are the nine PART 13 headings) and changes 50 existing operations listed in 16.11: payment batches, supplier and customer invoices and receipts carry the bank account and the carrying amount, the journal endpoints refuse the three new sources (409 `subledger_journal`), `GET /approvals` lists three more item types, `GET /currencies` gains `functional_for`, and `GET /exchange-rates` gains filters.
 
+Day 6 adds the 33 rows that follow the Day 5 rows in this table (details in section 19, where each row is expanded under the nine PART 13 headings) and changes 7 existing operations listed in 19.11: `GET /projects` carries the project master data, `POST /contracts` and the two contract reads carry the billing basis and retention terms, `GET /approvals` lists six more item types, and `GET /debtor-ageing` and `GET /customers/{customer_id}/statement` reduce retention held by a retention release.
+
 ## 7. Known limitations and open issues
 
-Day 3 limits are listed in section 12, Day 4 limits in section 15 and Day 5 limits in section 18; the items below are from Days 1 and 2 and still stand unless section 12, 15 or 18 says otherwise.
+Day 3 limits are listed in section 12, Day 4 limits in section 15, Day 5 limits in section 18 and Day 6 limits in section 21; the items below are from Days 1 and 2 and still stand unless section 12, 15, 18 or 21 says otherwise.
 
 - `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults: served at the application root (not
   under `/api/v1`) and unauthenticated. Acceptable for local development on synthetic data; they should
@@ -4641,3 +4676,1135 @@ Where the code differs from `docs/architecture/day-05-plan.md`, the code is desc
 - **Intercompany** accounts 1300 and 2300 carry no counterparty dimension on Day 5: each line's reference is `{IC number} {other company code}`.
 - **Not built:** live market rates, hedge accounting and derivatives, forward contracts, revenue recognition and retention on contracts (Day 6), project budgets, costs and forecasts, and the other PART 13 resources of Days 6 to 10 (`/project-budgets`, `/employees`, `/payroll` and so on): calling them returns the 404 envelope.
 - **No CSRF token** on the Day 5 writes either; the Day 1 to Day 3 position in section 7 stands.
+
+## 19. Day 6 endpoints: project finance, retention and contracts
+
+33 new endpoints under `/api/v1`, all requiring the session cookie: 6 for the portfolio and the project figures, 4 for budgets, 4 for the take-on, 4 for variations, 4 for forecasts, 5 for work in progress and 6 for retention (14 that only read and 19 that write). Day 6 also changes 7 existing operations (19.11): the project list, the three contract operations, the approval queue, and the debtor ageing and customer statement (retention held now falls by a release), and adds one guard to the customer-invoice engine. `POST /contracts` is in the plan's contract table as an extension of Day 5, not a new route.
+
+**Nothing in this section is simulated: every figure is computed by the engines from the posted ledger, the purchase orders, the customer invoices and the approved records, and every state change is a database write inside one transaction.** Three statements apply to the whole section and to every screen that shows these figures (PART 8):
+
+1. **Revenue recognition is illustrative.** Earned revenue is cost-to-cost percentage of completion (actual cost to date over the estimate at completion, capped at 100 %), not a full IFRS 15 implementation. No cost is excluded from progress (wasted cost and uninstalled materials are not modelled).
+2. **The onerous-contract provision and the work-in-progress valuation are shown (and the valuation stored) for information only; no journal is posted for either.** Scenario F has no journal.
+3. **Actual and committed cost are never mixed.** Committed cost is approved purchase-order value that is not in the ledger; "actual plus committed" is a labelled sum, never actual cost.
+
+What is not built is listed in section 21.
+
+### 19.1 Conventions shared by every Day 6 endpoint
+
+**Order of checks.** The first failing check decides the response:
+
+1. No valid session: 401 `not_authenticated`, before request validation.
+2. Request validation by the schema (types, bounds, patterns, unknown fields refused on the request bodies): 422 with FastAPI's list body (section 2).
+3. Company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`. The company of a project-finance record is its project's company.
+4. Segregation of duties, before the permission check on a decision: the preparer of a budget, take-on, variation, forecast, valuation or retention release cannot approve or reject it (403 `segregation_of_duties`).
+5. The engine: status (409 `invalid_status`), then the rules (the 409 and 422 codes under each endpoint).
+
+**Per-company permissions.** As Days 2 to 5: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment. The eight Day 6 permissions are in 19.2. Every figure and every list needs `projects.finance.read` (retention reads also accept `projects.retention.prepare` or `contracts.read`, so an AR officer sees retention through the permission they prepare releases with); every approval or rejection needs `projects.finance.approve`; each preparation needs its own `.prepare` permission.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any error rolls back everything, so a refused action leaves the data as it was. Approving a retention release creates and posts its invoice and journal inside the same transaction as the change to the release: a release is never `posted` without its invoice, and the invoice never posts without its release. A database IntegrityError that slips past the engine returns 409 `conflict` ("The change conflicts with existing data; reload and try again.").
+
+**Statuses.** All records are inserted `pending_approval`.
+
+| Record | Statuses | Moves |
+|---|---|---|
+| Budget, take-on, variation, forecast, work-in-progress valuation | `pending_approval`, `approved`, `rejected` | prepare creates `pending_approval`; approve freezes it as `approved`; reject ends it with a reason (a new record of the same kind may then be prepared where one live record per project or period is allowed). `approved` and `rejected` are final. |
+| Retention release | `pending_approval`, `posted`, `rejected` | prepare creates `pending_approval`; approve creates and posts the release invoice and sets `posted`; reject ends it (the certificate type and invoice number are free again). `posted` and `rejected` are final. |
+
+**Segregation of duties** (engine, API and database): the approver of any Day 6 record is never its preparer, and neither is the user who rejects it (CHECKs `approver_not_preparer` and `rejector_not_preparer`, listed in `DATABASE_DESIGN.md` 12.7). The approval queue and `allowed_actions` hide what the caller may not do; the endpoints re-check everything.
+
+**`allowed_actions`.** Every Day 6 record carries `allowed_actions`, computed on the server for the caller from status, per-company permission and segregation of duties: `approve` and `reject` on a pending record for a caller who holds `projects.finance.approve` in the project's company and is not the preparer. The retention schedule carries `prepare_release` when the caller holds `projects.retention.prepare`, the contract is active, retention is held and fewer than two live releases exist. The UI shows only these.
+
+**Money, signs, percentages and dates.** Amounts are integer `*_minor`, never floats, in the company's functional currency (every response says which in `currency_code`). Signed figures: variation changes, the contract position (earned less billed: positive a contract asset, "under-billed"; negative a contract liability, "over-billed"), margins and erosion and the over-budget figures; every response that shows a sign also shows the direction in words, never colour alone. Percentages are text with two decimals, `HALF_UP` from the unrounded values (`CONVENTIONS.md` section 3). A figure that cannot be computed (a zero denominator) is `null` with its reason in `reasons`, never 0. `as_at` is a date and defaults to the demonstration date.
+
+**Lists.** Budgets, take-ons, forecasts, variations and work in progress take `limit` (1 to 200, default 50) and `offset`; the portfolio and the company retention schedule default `limit` to 200. The response of a record list is `{items, total}`; the figure endpoints are reports, not lists. Work in progress and the portfolio take `company_id` (required).
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: `detail.period` and `detail.period_status` on `period_not_valued`; `detail.held_minor` on `no_retention_held`; `detail.held_now_minor` and `detail.held_before_minor` on `retention_stale`; `detail.contracts` on `retention_contract_ambiguous`; `detail.status` on `invalid_status`.
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company |
+| 404 | `not_found` | the record or company does not exist or is not accessible |
+| 409 | `invalid_status` | the action needs `pending_approval` |
+| 403 | `segregation_of_duties` | the preparer tries to approve or reject |
+| 409 | `period_not_open` | the release invoice date is in a closed or future period |
+| 422 | `invalid_reason` | a rejection reason shorter than 5 or longer than 500 characters |
+| 422 | `journal_invalid` | the ledger engine refused the release invoice's journal; nothing was saved |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | list body | request-schema violation |
+
+Engine codes that the request schema already makes unreachable (for example `invalid_lines`, `invalid_category`, `contingency_not_allowed`, `invalid_certificate_type`, `unknown_contract`) are not listed as expected responses.
+
+### 19.2 Day 6 permission catalogue
+
+Eight permissions added by `backend/app/demo_data/day6_access.py`, judged per company. `SYS_ADMIN`, `EMPLOYEE` and the AP officer hold none; `AUDITOR` holds `projects.finance.read` only and is read-only; the AR officer holds `projects.retention.prepare` and reads retention through it. `projects.read`, `contracts.read` and `contracts.manage` (Day 5; contract retention terms need `contracts.manage`) are unchanged.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `projects.finance.read` | View project finance: the portfolio, figures, cost report, actual costs, commitments, billing, budgets, take-on, variations, forecasts, work in progress and retention. | `GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`, `AUDITOR` |
+| `projects.budgets.prepare` | Prepare the original budget. | `FC`, `PROJECT_ACCOUNTANT` |
+| `projects.take_on.prepare` | Prepare a project take-on. | `FC`, `PROJECT_ACCOUNTANT` |
+| `projects.forecasts.prepare` | Prepare a cost-to-complete forecast. | `PROJECT_ACCOUNTANT`, `PROJECT_MANAGER` |
+| `projects.variations.prepare` | Prepare a variation. | `PROJECT_ACCOUNTANT`, `PROJECT_MANAGER` |
+| `projects.wip.prepare` | Prepare a work-in-progress valuation. | `PROJECT_ACCOUNTANT` |
+| `projects.retention.prepare` | Prepare a retention release. | `PROJECT_ACCOUNTANT`, `AR_OFFICER` |
+| `projects.finance.approve` | Approve or reject a budget, take-on, variation, forecast, valuation or retention release prepared by someone else. | `GROUP_FD`, `FD`, `FC`, `FM` |
+
+In the demonstration data (MCUK) the bar journeys use: `hannah.doyle` (Project Accountant) to prepare the BTH budget, take-on, forecast and valuation, with `richard.ashworth` (Financial Controller) approving the budget, take-on and valuation and `james.holloway` (Financial Manager) approving the forecast and variations; `hannah.doyle` raises and `james.holloway` approves the BTH purchase orders; `rachel.stanton` (Project Manager) prepares a variation that stays pending and changes no scenario F figure; `emma.whitfield` (AR officer) prepares the TIU retention release and `james.holloway` approves it (as scenario C's C-J1), with receipts recorded by `emma.whitfield` and approved by `richard.ashworth` (as C-J2). These are the actors of the plan; the permissions above are what the code checks.
+
+### 19.3 Day 6 schemas
+
+Generated from the live OpenAPI components. The Day 6 request schemas refuse unknown fields (422). Bounds are those of the schema; the engine may be stricter (stated per endpoint). `RejectInput` is `app__schemas__fx__RejectInput` in the OpenAPI file, as on Day 5. Amounts are integer `*_minor` in the company's functional currency; percentages are text with two decimals. `UserRef`, `JournalLink` and `Page` shapes are as on Days 2 to 5.
+
+**Request schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `ProjectBudgetInput` | `lines` | array of BudgetLineInput, 1 to 6 items | yes |
+| `ProjectBudgetInput` | `notes` | string (min length 0; max length 500) or null | no |
+| `BudgetLineInput` | `amount_minor` | integer (min 0; max 10000000000000) | yes |
+| `BudgetLineInput` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`, `contingency`) | yes |
+| `ProjectTakeOnInput` | `billed_minor` | integer (min 0; max 10000000000000) | no |
+| `ProjectTakeOnInput` | `costs` | array of TakeOnCostInput, 1 to 5 items | yes |
+| `ProjectTakeOnInput` | `notes` | string (min length 0; max length 500) or null | no |
+| `ProjectTakeOnInput` | `reference` | string (min length 1; max length 50) | yes |
+| `ProjectTakeOnInput` | `take_on_date` | date | yes |
+| `TakeOnCostInput` | `amount_minor` | integer (min 0; max 10000000000000) | yes |
+| `TakeOnCostInput` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`) | yes |
+| `ProjectVariationInput` | `cost_change_minor` | integer (min -10000000000000; max 10000000000000) | no |
+| `ProjectVariationInput` | `description` | string (min length 1; max length 300) | yes |
+| `ProjectVariationInput` | `effective_on` | date | yes |
+| `ProjectVariationInput` | `revenue_change_minor` | integer (min -10000000000000; max 10000000000000) | no |
+| `ProjectForecastInput` | `commentary` | string (max length 1000) or null | no |
+| `ProjectForecastInput` | `forecast_date` | date | yes |
+| `ProjectForecastInput` | `lines` | array of ForecastLineInput, 1 to 6 items | yes |
+| `ForecastLineInput` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`, `contingency`) | yes |
+| `ForecastLineInput` | `uncommitted_minor` | integer (min 0; max 10000000000000) | yes |
+| `WipInput` | `period_id` | integer (min 1; max 2147483647) | yes |
+| `RetentionReleaseInput` | `certificate_date` | date | yes |
+| `RetentionReleaseInput` | `certificate_number` | string (min length 1; max length 50) | yes |
+| `RetentionReleaseInput` | `certificate_type` | string (one of `practical_completion`, `making_good_defects`) | yes |
+| `RetentionReleaseInput` | `release_invoice_number` | string (min length 1; max length 30) | yes |
+
+**Request schemas changed by Day 6 (the full tables; the Day 6 fields are `billing_basis`, `retention_rate`, `retention_release_1_share`, `defects_period_months`, `expected_completion_on` and, on a milestone, `planned_on`; `milestones` is no longer required and may be empty when the billing basis is `applications`)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `ContractInput` | `billing_basis` | string (one of `milestones`, `applications`) or null | no |
+| `ContractInput` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `ContractInput` | `contract_number` | string (min length 1; max length 20) | yes |
+| `ContractInput` | `contract_value_minor` | integer (min 1; max 10000000000000) | yes |
+| `ContractInput` | `currency_code` | string (pattern `^[A-Z]{3}$`) | yes |
+| `ContractInput` | `customer_id` | integer (min 1; max 2147483647) | yes |
+| `ContractInput` | `defects_period_months` | integer (min 0; max 60) or null | no |
+| `ContractInput` | `expected_completion_on` | date or null | no |
+| `ContractInput` | `milestones` | array of MilestoneInput, 0 to 50 items | no |
+| `ContractInput` | `project_id` | integer (min 1; max 2147483647) or null | no |
+| `ContractInput` | `retention_rate` | string (pattern `^[0-9]{1,3}(\.[0-9]{1,2})?$`; max length 6) or null | no |
+| `ContractInput` | `retention_release_1_share` | string (pattern `^[0-9]{1,3}(\.[0-9]{1,2})?$`; max length 6) or null | no |
+| `ContractInput` | `signed_on` | date | yes |
+| `ContractInput` | `title` | string (min length 1; max length 200) | yes |
+| `MilestoneInput` | `amount_minor` | integer (min 1; max 10000000000000) | yes |
+| `MilestoneInput` | `code` | string (min length 1; max length 20) | yes |
+| `MilestoneInput` | `description` | string (min length 1; max length 200) | yes |
+| `MilestoneInput` | `planned_on` | date or null | no |
+| `MilestoneInput` | `share_percent` | string (pattern `^[0-9]{1,3}(\.[0-9]{1,2})?$`; max length 6) | yes |
+
+**Response schemas (new)**
+
+| Schema | Field | Type | Required |
+|---|---|---|---|
+| `ActualCostLine` | `account_code` | string or null | yes |
+| `ActualCostLine` | `amount_minor` | integer | yes |
+| `ActualCostLine` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`) | yes |
+| `ActualCostLine` | `counterparty_code` | string or null | yes |
+| `ActualCostLine` | `description` | string | yes |
+| `ActualCostLine` | `gl_date` | date | yes |
+| `ActualCostLine` | `journal_id` | integer or null | yes |
+| `ActualCostLine` | `journal_number` | string or null | yes |
+| `ActualCostLine` | `line_number` | integer or null | yes |
+| `ActualCostLine` | `reference` | string or null | yes |
+| `ActualCostLine` | `source` | string (one of `take_on`, `ledger`) | yes |
+| `ActualCostLine` | `take_on_id` | integer or null | yes |
+| `ActualCosts` | `as_at` | date | yes |
+| `ActualCosts` | `by_category` | object (string keys to integer) | yes |
+| `ActualCosts` | `currency_code` | string | yes |
+| `ActualCosts` | `ledger_minor` | integer | yes |
+| `ActualCosts` | `lines` | array of ActualCostLine | yes |
+| `ActualCosts` | `project_code` | string | yes |
+| `ActualCosts` | `project_id` | integer | yes |
+| `ActualCosts` | `take_on` | TakeOnLink or null | yes |
+| `ActualCosts` | `take_on_minor` | integer | yes |
+| `ActualCosts` | `total_minor` | integer | yes |
+| `Billing` | `as_at` | date | yes |
+| `Billing` | `billed_minor` | integer | yes |
+| `Billing` | `currency_code` | string | yes |
+| `Billing` | `invoiced_minor` | integer | yes |
+| `Billing` | `ledger_revenue_minor` | integer | yes |
+| `Billing` | `lines` | array of BillingLine | yes |
+| `Billing` | `note` | string | yes |
+| `Billing` | `project_id` | integer | yes |
+| `Billing` | `revenue_lines` | array of RevenueLine | yes |
+| `Billing` | `take_on_billed_minor` | integer | yes |
+| `BillingLine` | `amount_minor` | integer | yes |
+| `BillingLine` | `customer_code` | string or null | yes |
+| `BillingLine` | `invoice_date` | date | yes |
+| `BillingLine` | `invoice_id` | integer or null | yes |
+| `BillingLine` | `invoice_number` | string or null | yes |
+| `BillingLine` | `reference` | string or null | yes |
+| `BillingLine` | `source` | string (one of `take_on`, `invoice`) | yes |
+| `BillingLine` | `take_on_id` | integer or null | yes |
+| `CategoryLine` | `amount_minor` | integer | yes |
+| `CategoryLine` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`, `contingency`) | yes |
+| `CommitmentLine` | `account_code` | string | yes |
+| `CommitmentLine` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`) | yes |
+| `CommitmentLine` | `currency_code` | string | yes |
+| `CommitmentLine` | `description` | string | yes |
+| `CommitmentLine` | `exchange_rate` | string or null | yes |
+| `CommitmentLine` | `excluded` | boolean | yes |
+| `CommitmentLine` | `flag` | string or null | yes |
+| `CommitmentLine` | `invoiced_minor` | integer or null | yes |
+| `CommitmentLine` | `invoiced_transaction_minor` | integer | yes |
+| `CommitmentLine` | `line_id` | integer | yes |
+| `CommitmentLine` | `line_number` | integer | yes |
+| `CommitmentLine` | `open_minor` | integer or null | yes |
+| `CommitmentLine` | `open_transaction_minor` | integer | yes |
+| `CommitmentLine` | `order_date` | date | yes |
+| `CommitmentLine` | `ordered_minor` | integer or null | yes |
+| `CommitmentLine` | `ordered_transaction_minor` | integer | yes |
+| `CommitmentLine` | `po_number` | string | yes |
+| `CommitmentLine` | `purchase_order_id` | integer | yes |
+| `CommitmentLine` | `received_minor` | integer or null | yes |
+| `CommitmentLine` | `received_transaction_minor` | integer | yes |
+| `CommitmentLine` | `supplier_code` | string | yes |
+| `CommitmentLine` | `supplier_name` | string | yes |
+| `Commitments` | `as_at` | date | yes |
+| `Commitments` | `by_category` | object (string keys to integer) | yes |
+| `Commitments` | `currency_code` | string | yes |
+| `Commitments` | `excluded_count` | integer | yes |
+| `Commitments` | `flags` | array of string | yes |
+| `Commitments` | `invoiced_minor` | integer | yes |
+| `Commitments` | `lines` | array of CommitmentLine | yes |
+| `Commitments` | `ordered_minor` | integer | yes |
+| `Commitments` | `project_code` | string | yes |
+| `Commitments` | `project_id` | integer | yes |
+| `Commitments` | `received_minor` | integer | yes |
+| `Commitments` | `statement` | string | yes |
+| `Commitments` | `total_minor` | integer | yes |
+| `CompanyRetention` | `as_at` | date | yes |
+| `CompanyRetention` | `company_id` | integer | yes |
+| `CompanyRetention` | `currency_code` | string | yes |
+| `CompanyRetention` | `due_after_one_year_minor` | integer | yes |
+| `CompanyRetention` | `due_within_one_year_minor` | integer | yes |
+| `CompanyRetention` | `held_minor` | integer | yes |
+| `CompanyRetention` | `items` | array of RetentionSummaryRow | yes |
+| `CompanyRetention` | `total` | integer | yes |
+| `CostReport` | `as_at` | date | yes |
+| `CostReport` | `project_id` | integer | yes |
+| `CostReport` | `rows` | array of CostReportRow | yes |
+| `CostReport` | `statement` | string | yes |
+| `CostReport` | `totals` | CostReportTotals | yes |
+| `CostReport` | `variations_row` | VariationsRow | yes |
+| `CostReportRow` | `actual_minor` | integer | yes |
+| `CostReportRow` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`, `contingency`) | yes |
+| `CostReportRow` | `committed_minor` | integer | yes |
+| `CostReportRow` | `current_budget_minor` | integer | yes |
+| `CostReportRow` | `eac_minor` | integer | yes |
+| `CostReportRow` | `label` | string | yes |
+| `CostReportRow` | `original_budget_minor` | integer | yes |
+| `CostReportRow` | `uncommitted_minor` | integer | yes |
+| `CostReportRow` | `variance_minor` | integer | yes |
+| `CostReportTotals` | `actual_minor` | integer | yes |
+| `CostReportTotals` | `committed_minor` | integer | yes |
+| `CostReportTotals` | `current_budget_minor` | integer | yes |
+| `CostReportTotals` | `eac_minor` | integer | yes |
+| `CostReportTotals` | `original_budget_minor` | integer | yes |
+| `CostReportTotals` | `uncommitted_minor` | integer | yes |
+| `CostReportTotals` | `variance_minor` | integer | yes |
+| `CustomerRef` | `code` | string | yes |
+| `CustomerRef` | `id` | integer | yes |
+| `CustomerRef` | `name` | string | yes |
+| `ForecastLine` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`, `contingency`) | yes |
+| `ForecastLine` | `uncommitted_minor` | integer | yes |
+| `ForecastSnapshot` | `actual_minor` | integer | yes |
+| `ForecastSnapshot` | `committed_minor` | integer | yes |
+| `ForecastSnapshot` | `eac_minor` | integer | yes |
+| `ForecastSnapshot` | `revised_margin_minor` | integer | yes |
+| `ForecastSnapshot` | `uncommitted_minor` | integer | yes |
+| `LinkedReleaseInvoice` | `id` | integer | yes |
+| `LinkedReleaseInvoice` | `invoice_number` | string | yes |
+| `Page_ProjectBudget_` | `items` | array of ProjectBudget | yes |
+| `Page_ProjectBudget_` | `total` | integer | yes |
+| `Page_ProjectForecast_` | `items` | array of ProjectForecast | yes |
+| `Page_ProjectForecast_` | `total` | integer | yes |
+| `Page_ProjectTakeOn_` | `items` | array of ProjectTakeOn | yes |
+| `Page_ProjectTakeOn_` | `total` | integer | yes |
+| `Page_WipValuation_` | `items` | array of WipValuation | yes |
+| `Page_WipValuation_` | `total` | integer | yes |
+| `Portfolio` | `as_at` | date | yes |
+| `Portfolio` | `company_id` | integer | yes |
+| `Portfolio` | `currency_code` | string or null | yes |
+| `Portfolio` | `items` | array of PortfolioRow | yes |
+| `Portfolio` | `total` | integer | yes |
+| `PortfolioRow` | `actual_cost_to_date_minor` | integer | yes |
+| `PortfolioRow` | `contract_value_minor` | integer | yes |
+| `PortfolioRow` | `current_budget_minor` | integer | yes |
+| `PortfolioRow` | `open_commitments_minor` | integer | yes |
+| `PortfolioRow` | `original_budget_minor` | integer | yes |
+| `PortfolioRow` | `overrun_flag` | boolean | yes |
+| `PortfolioRow` | `project_code` | string | yes |
+| `PortfolioRow` | `project_id` | integer | yes |
+| `PortfolioRow` | `project_name` | string | yes |
+| `PortfolioRow` | `revised_estimated_total_cost_eac_minor` | integer | yes |
+| `PortfolioRow` | `revised_forecast_margin_minor` | integer | yes |
+| `PortfolioRow` | `revised_margin_pct` | string or null | yes |
+| `PortfolioRow` | `status` | string (one of `active`, `completed`, `on_hold`) | yes |
+| `ProjectBudget` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `ProjectBudget` | `approved_at` | date-time or null | yes |
+| `ProjectBudget` | `approved_by` | UserRef or null | yes |
+| `ProjectBudget` | `budget_type` | string (`original`) | yes |
+| `ProjectBudget` | `company_id` | integer | yes |
+| `ProjectBudget` | `id` | integer | yes |
+| `ProjectBudget` | `lines` | array of CategoryLine | yes |
+| `ProjectBudget` | `notes` | string or null | yes |
+| `ProjectBudget` | `prepared_at` | date-time | yes |
+| `ProjectBudget` | `prepared_by` | UserRef | yes |
+| `ProjectBudget` | `project_id` | integer | yes |
+| `ProjectBudget` | `rejected_at` | date-time or null | yes |
+| `ProjectBudget` | `rejected_by` | UserRef or null | yes |
+| `ProjectBudget` | `rejection_reason` | string or null | yes |
+| `ProjectBudget` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `ProjectBudget` | `total_minor` | integer | yes |
+| `ProjectClient` | `code` | string | yes |
+| `ProjectClient` | `id` | integer | yes |
+| `ProjectClient` | `name` | string | yes |
+| `ProjectContractValue` | `contract_id` | integer | yes |
+| `ProjectContractValue` | `contract_number` | string | yes |
+| `ProjectContractValue` | `contract_value_minor` | integer | yes |
+| `ProjectContractValue` | `currency_code` | string | yes |
+| `ProjectContractValue` | `functional_value_minor` | integer | yes |
+| `ProjectContractValue` | `signed_on` | date | yes |
+| `ProjectFigures` | `actual_cost_to_date_minor` | integer | yes |
+| `ProjectFigures` | `actual_plus_committed_minor` | integer | yes |
+| `ProjectFigures` | `actual_plus_committed_over_current_budget_minor` | integer or null | no |
+| `ProjectFigures` | `actual_plus_committed_over_original_budget_minor` | integer | yes |
+| `ProjectFigures` | `billed_to_date_minor` | integer | yes |
+| `ProjectFigures` | `contract_asset_under_billed_minor` | integer or null | yes |
+| `ProjectFigures` | `contract_value_minor` | integer | yes |
+| `ProjectFigures` | `cost_to_complete_etc_minor` | integer | yes |
+| `ProjectFigures` | `current_budget_minor` | integer or null | no |
+| `ProjectFigures` | `earned_margin_to_date_minor` | integer or null | yes |
+| `ProjectFigures` | `earned_revenue_to_date_minor` | integer or null | yes |
+| `ProjectFigures` | `forecast_overrun_pct_of_budget_pct` | string or null | yes |
+| `ProjectFigures` | `forecast_overrun_vs_budget_minor` | integer | yes |
+| `ProjectFigures` | `margin_erosion_minor` | integer | yes |
+| `ProjectFigures` | `margin_erosion_pp` | string or null | yes |
+| `ProjectFigures` | `onerous_contract_provision_minor` | integer | yes |
+| `ProjectFigures` | `open_commitments_minor` | integer | yes |
+| `ProjectFigures` | `original_budget_minor` | integer | yes |
+| `ProjectFigures` | `original_margin_minor` | integer | yes |
+| `ProjectFigures` | `original_margin_pct` | string or null | yes |
+| `ProjectFigures` | `overrun_flag` | boolean | yes |
+| `ProjectFigures` | `percent_complete_cost_to_cost_pct` | string or null | yes |
+| `ProjectFigures` | `revised_estimated_total_cost_eac_minor` | integer | yes |
+| `ProjectFigures` | `revised_forecast_margin_minor` | integer | yes |
+| `ProjectFigures` | `revised_margin_pct` | string or null | yes |
+| `ProjectFigures` | `uncommitted_estimate_to_complete_minor` | integer | yes |
+| `ProjectFinance` | `actual_cost_breakdown` | object (string keys to integer) | yes |
+| `ProjectFinance` | `actual_ledger_minor` | integer | yes |
+| `ProjectFinance` | `actual_take_on_minor` | integer | yes |
+| `ProjectFinance` | `as_at` | date | yes |
+| `ProjectFinance` | `billed_invoiced_minor` | integer | yes |
+| `ProjectFinance` | `billed_take_on_minor` | integer | yes |
+| `ProjectFinance` | `commitments_excluded_count` | integer | yes |
+| `ProjectFinance` | `company_id` | integer | yes |
+| `ProjectFinance` | `contract_position` | string (one of `contract_asset`, `contract_liability`, `balanced`) or null | yes |
+| `ProjectFinance` | `contract_value_revised_minor` | integer | yes |
+| `ProjectFinance` | `contracts` | array of ProjectContractValue | yes |
+| `ProjectFinance` | `currency_code` | string | yes |
+| `ProjectFinance` | `current_budget_minor` | integer | yes |
+| `ProjectFinance` | `eac_by_category` | object (string keys to integer) | yes |
+| `ProjectFinance` | `figures` | ProjectFigures | yes |
+| `ProjectFinance` | `flags` | array of string | yes |
+| `ProjectFinance` | `forecast_date` | date or null | yes |
+| `ProjectFinance` | `forecast_id` | integer or null | yes |
+| `ProjectFinance` | `ledger_revenue_minor` | integer | yes |
+| `ProjectFinance` | `open_commitments_breakdown` | object (string keys to integer) | yes |
+| `ProjectFinance` | `project_code` | string | yes |
+| `ProjectFinance` | `project_id` | integer | yes |
+| `ProjectFinance` | `project_name` | string | yes |
+| `ProjectFinance` | `reasons` | object (string keys to string) | yes |
+| `ProjectFinance` | `statements` | ProjectStatements | yes |
+| `ProjectFinance` | `uncommitted_breakdown` | object (string keys to integer) | yes |
+| `ProjectFinance` | `variation_cost_change_minor` | integer | yes |
+| `ProjectFinance` | `variation_revenue_change_minor` | integer | yes |
+| `ProjectForecast` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `ProjectForecast` | `approved_at` | date-time or null | yes |
+| `ProjectForecast` | `approved_by` | UserRef or null | yes |
+| `ProjectForecast` | `commentary` | string or null | yes |
+| `ProjectForecast` | `company_id` | integer | yes |
+| `ProjectForecast` | `forecast_date` | date | yes |
+| `ProjectForecast` | `id` | integer | yes |
+| `ProjectForecast` | `lines` | array of ForecastLine | yes |
+| `ProjectForecast` | `prepared_at` | date-time | yes |
+| `ProjectForecast` | `prepared_by` | UserRef | yes |
+| `ProjectForecast` | `project_id` | integer | yes |
+| `ProjectForecast` | `rejected_at` | date-time or null | yes |
+| `ProjectForecast` | `rejected_by` | UserRef or null | yes |
+| `ProjectForecast` | `rejection_reason` | string or null | yes |
+| `ProjectForecast` | `snapshot` | ForecastSnapshot or null | yes |
+| `ProjectForecast` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `ProjectForecast` | `total_uncommitted_minor` | integer | yes |
+| `ProjectStatements` | `actual_vs_committed` | string | yes |
+| `ProjectStatements` | `committed` | string | yes |
+| `ProjectStatements` | `not_posted` | string | yes |
+| `ProjectStatements` | `revenue_method` | string | yes |
+| `ProjectTakeOn` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `ProjectTakeOn` | `approved_at` | date-time or null | yes |
+| `ProjectTakeOn` | `approved_by` | UserRef or null | yes |
+| `ProjectTakeOn` | `billed_minor` | integer | yes |
+| `ProjectTakeOn` | `company_id` | integer | yes |
+| `ProjectTakeOn` | `costs` | array of TakeOnCost | yes |
+| `ProjectTakeOn` | `id` | integer | yes |
+| `ProjectTakeOn` | `label` | string | yes |
+| `ProjectTakeOn` | `notes` | string or null | yes |
+| `ProjectTakeOn` | `prepared_at` | date-time | yes |
+| `ProjectTakeOn` | `prepared_by` | UserRef | yes |
+| `ProjectTakeOn` | `project_id` | integer | yes |
+| `ProjectTakeOn` | `reference` | string | yes |
+| `ProjectTakeOn` | `rejected_at` | date-time or null | yes |
+| `ProjectTakeOn` | `rejected_by` | UserRef or null | yes |
+| `ProjectTakeOn` | `rejection_reason` | string or null | yes |
+| `ProjectTakeOn` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `ProjectTakeOn` | `take_on_date` | date | yes |
+| `ProjectTakeOn` | `total_cost_minor` | integer | yes |
+| `ProjectVariation` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `ProjectVariation` | `approved_at` | date-time or null | yes |
+| `ProjectVariation` | `approved_by` | UserRef or null | yes |
+| `ProjectVariation` | `company_id` | integer | yes |
+| `ProjectVariation` | `contract_id` | integer or null | yes |
+| `ProjectVariation` | `cost_change_minor` | integer | yes |
+| `ProjectVariation` | `description` | string | yes |
+| `ProjectVariation` | `effect` | string | yes |
+| `ProjectVariation` | `effective_on` | date | yes |
+| `ProjectVariation` | `id` | integer | yes |
+| `ProjectVariation` | `prepared_at` | date-time | yes |
+| `ProjectVariation` | `prepared_by` | UserRef | yes |
+| `ProjectVariation` | `project_id` | integer | yes |
+| `ProjectVariation` | `rejected_at` | date-time or null | yes |
+| `ProjectVariation` | `rejected_by` | UserRef or null | yes |
+| `ProjectVariation` | `rejection_reason` | string or null | yes |
+| `ProjectVariation` | `revenue_change_minor` | integer | yes |
+| `ProjectVariation` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `ProjectVariation` | `variation_number` | string | yes |
+| `ProjectVariations` | `approved_cost_change_minor` | integer | yes |
+| `ProjectVariations` | `approved_revenue_change_minor` | integer | yes |
+| `ProjectVariations` | `as_at` | date | yes |
+| `ProjectVariations` | `currency_code` | string | yes |
+| `ProjectVariations` | `impact` | VariationImpact | yes |
+| `ProjectVariations` | `items` | array of ProjectVariation | yes |
+| `ProjectVariations` | `note` | string | yes |
+| `ProjectVariations` | `pending_cost_change_minor` | integer | yes |
+| `ProjectVariations` | `pending_label` | string | yes |
+| `ProjectVariations` | `pending_revenue_change_minor` | integer | yes |
+| `ProjectVariations` | `project_id` | integer | yes |
+| `ProjectVariations` | `total` | integer | yes |
+| `ReleaseInvoiceRef` | `id` | integer | yes |
+| `ReleaseInvoiceRef` | `invoice_number` | string | yes |
+| `ReleaseInvoiceRef` | `status` | string | yes |
+| `RetentionHeldEntry` | `amount_minor` | integer | yes |
+| `RetentionHeldEntry` | `gl_date` | date | yes |
+| `RetentionHeldEntry` | `journal` | JournalLink | yes |
+| `RetentionHeldEntry` | `journal_source` | string or null | no |
+| `RetentionHeldEntry` | `line_number` | integer or null | no |
+| `RetentionHeldEntry` | `reference` | string or null | yes |
+| `RetentionReceipt` | `amount_minor` | integer | yes |
+| `RetentionReceipt` | `id` | integer | yes |
+| `RetentionReceipt` | `journal` | JournalLink or null | yes |
+| `RetentionReceipt` | `receipt_number` | string | yes |
+| `RetentionReceipt` | `status` | string | yes |
+| `RetentionRelease` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `RetentionRelease` | `approved_at` | date-time or null | yes |
+| `RetentionRelease` | `approved_by` | UserRef or null | yes |
+| `RetentionRelease` | `certificate_date` | date | yes |
+| `RetentionRelease` | `certificate_number` | string | yes |
+| `RetentionRelease` | `certificate_type` | string (one of `practical_completion`, `making_good_defects`) | yes |
+| `RetentionRelease` | `company_id` | integer | yes |
+| `RetentionRelease` | `contract_id` | integer | yes |
+| `RetentionRelease` | `contract_number` | string | yes |
+| `RetentionRelease` | `currency_code` | string | yes |
+| `RetentionRelease` | `customer` | CustomerRef | yes |
+| `RetentionRelease` | `customer_invoice` | ReleaseInvoiceRef or null | yes |
+| `RetentionRelease` | `held_after_minor` | integer | yes |
+| `RetentionRelease` | `held_before_minor` | integer | yes |
+| `RetentionRelease` | `id` | integer | yes |
+| `RetentionRelease` | `journal` | JournalLink or null | yes |
+| `RetentionRelease` | `prepared_at` | date-time | yes |
+| `RetentionRelease` | `prepared_by` | UserRef | yes |
+| `RetentionRelease` | `project_code` | string | yes |
+| `RetentionRelease` | `project_id` | integer | yes |
+| `RetentionRelease` | `receipt_status` | string (one of `not_received`, `part_received`, `received`) | yes |
+| `RetentionRelease` | `receipts` | array of RetentionReceipt | yes |
+| `RetentionRelease` | `rejected_at` | date-time or null | yes |
+| `RetentionRelease` | `rejected_by` | UserRef or null | yes |
+| `RetentionRelease` | `rejection_reason` | string or null | yes |
+| `RetentionRelease` | `release_invoice_number` | string | yes |
+| `RetentionRelease` | `release_minor` | integer | yes |
+| `RetentionRelease` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `RetentionReleaseRow` | `certificate_date` | date | yes |
+| `RetentionReleaseRow` | `certificate_number` | string | yes |
+| `RetentionReleaseRow` | `certificate_type` | string (one of `practical_completion`, `making_good_defects`) | yes |
+| `RetentionReleaseRow` | `customer_invoice` | LinkedReleaseInvoice or null | yes |
+| `RetentionReleaseRow` | `id` | integer | yes |
+| `RetentionReleaseRow` | `journal` | JournalLink or null | yes |
+| `RetentionReleaseRow` | `receipt_status` | string (one of `not_received`, `part_received`, `received`) | yes |
+| `RetentionReleaseRow` | `release_invoice_number` | string | yes |
+| `RetentionReleaseRow` | `release_minor` | integer | yes |
+| `RetentionReleaseRow` | `status` | string (one of `pending_approval`, `posted`, `rejected`) | yes |
+| `RetentionSchedule` | `allowed_actions` | array of string (`prepare_release`) | yes |
+| `RetentionSchedule` | `as_at` | date | yes |
+| `RetentionSchedule` | `company_id` | integer | yes |
+| `RetentionSchedule` | `contract_id` | integer | yes |
+| `RetentionSchedule` | `contract_number` | string | yes |
+| `RetentionSchedule` | `currency_code` | string | yes |
+| `RetentionSchedule` | `customer` | CustomerRef | yes |
+| `RetentionSchedule` | `defects_period_months` | integer | yes |
+| `RetentionSchedule` | `due_after_one_year_cutoff` | date | yes |
+| `RetentionSchedule` | `due_after_one_year_minor` | integer | yes |
+| `RetentionSchedule` | `due_within_one_year_minor` | integer | yes |
+| `RetentionSchedule` | `expected_completion_on` | date or null | yes |
+| `RetentionSchedule` | `held_entries` | array of RetentionHeldEntry | yes |
+| `RetentionSchedule` | `held_minor` | integer | yes |
+| `RetentionSchedule` | `project_code` | string | yes |
+| `RetentionSchedule` | `project_id` | integer | yes |
+| `RetentionSchedule` | `release_1_share` | string | yes |
+| `RetentionSchedule` | `releases` | array of RetentionReleaseRow | yes |
+| `RetentionSchedule` | `retention_rate` | string | yes |
+| `RetentionSchedule` | `tranches` | array of RetentionTranche | yes |
+| `RetentionSummaryRow` | `ambiguity_reason` | string or null | no |
+| `RetentionSummaryRow` | `ambiguous` | boolean | no |
+| `RetentionSummaryRow` | `contract_id` | integer | yes |
+| `RetentionSummaryRow` | `contract_number` | string | yes |
+| `RetentionSummaryRow` | `currency_code` | string | yes |
+| `RetentionSummaryRow` | `customer` | CustomerRef | yes |
+| `RetentionSummaryRow` | `due_after_one_year_minor` | integer | yes |
+| `RetentionSummaryRow` | `held_minor` | integer | yes |
+| `RetentionSummaryRow` | `next_expected_date` | date or null | yes |
+| `RetentionSummaryRow` | `project_code` | string | yes |
+| `RetentionSummaryRow` | `project_id` | integer | yes |
+| `RetentionTranche` | `amount_minor` | integer | yes |
+| `RetentionTranche` | `certificate_type` | string (one of `practical_completion`, `making_good_defects`) | yes |
+| `RetentionTranche` | `due_after_one_year` | boolean | no |
+| `RetentionTranche` | `expected_date` | date or null | yes |
+| `RetentionTranche` | `expected_date_note` | string or null | no |
+| `RetentionTranche` | `release_id` | integer or null | yes |
+| `RetentionTranche` | `status` | string (one of `expected`, `released`) | yes |
+| `RetentionTranche` | `tranche` | integer (one of `1`, `2`) | yes |
+| `RevenueLine` | `account_code` | string | yes |
+| `RevenueLine` | `account_name` | string | yes |
+| `RevenueLine` | `amount_minor` | integer | yes |
+| `RevenueLine` | `customer_code` | string or null | yes |
+| `RevenueLine` | `description` | string or null | yes |
+| `RevenueLine` | `gl_date` | date | yes |
+| `RevenueLine` | `journal_id` | integer | yes |
+| `RevenueLine` | `journal_number` | string or null | yes |
+| `RevenueLine` | `line_number` | integer | yes |
+| `TakeOnCost` | `amount_minor` | integer | yes |
+| `TakeOnCost` | `category` | string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`) | yes |
+| `TakeOnLink` | `label` | string | yes |
+| `TakeOnLink` | `reference` | string | yes |
+| `TakeOnLink` | `take_on_id` | integer | yes |
+| `VariationImpact` | `budget_change_minor` | integer | yes |
+| `VariationImpact` | `contract_value_change_minor` | integer | yes |
+| `VariationImpact` | `forecast_margin_change_minor` | integer | yes |
+| `VariationsRow` | `current_budget_minor` | integer | yes |
+| `VariationsRow` | `label` | string | yes |
+| `WipValuation` | `actual_minor` | integer | yes |
+| `WipValuation` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `WipValuation` | `approved_at` | date-time or null | yes |
+| `WipValuation` | `approved_by` | UserRef or null | yes |
+| `WipValuation` | `billed_minor` | integer | yes |
+| `WipValuation` | `company_id` | integer | yes |
+| `WipValuation` | `contract_position_minor` | integer | yes |
+| `WipValuation` | `contract_value_minor` | integer | yes |
+| `WipValuation` | `currency_code` | string | yes |
+| `WipValuation` | `eac_minor` | integer | yes |
+| `WipValuation` | `earned_revenue_minor` | integer | yes |
+| `WipValuation` | `id` | integer | yes |
+| `WipValuation` | `journal_id` | integer or null | yes |
+| `WipValuation` | `onerous_provision_minor` | integer | yes |
+| `WipValuation` | `percent_complete` | string or null | yes |
+| `WipValuation` | `period_id` | integer | yes |
+| `WipValuation` | `period_name` | string | yes |
+| `WipValuation` | `prepared_at` | date-time | yes |
+| `WipValuation` | `prepared_by` | UserRef | yes |
+| `WipValuation` | `project_code` | string | yes |
+| `WipValuation` | `project_id` | integer | yes |
+| `WipValuation` | `project_name` | string | yes |
+| `WipValuation` | `rejected_at` | date-time or null | yes |
+| `WipValuation` | `rejected_by` | UserRef or null | yes |
+| `WipValuation` | `rejection_reason` | string or null | yes |
+| `WipValuation` | `statement` | string | yes |
+| `WipValuation` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `WipValuation` | `valuation_date` | date | yes |
+
+**Fields added to existing response schemas** (see 19.11)
+
+| Schema | New field | Type | Required |
+|---|---|---|---|
+| `Contract` | `billing_basis` | string (one of `milestones`, `applications`) | yes |
+| `Contract` | `defects_period_months` | integer | yes |
+| `Contract` | `expected_completion_on` | date or null | yes |
+| `Contract` | `retention_rate` | string | yes |
+| `Contract` | `retention_release_1_share` | string | yes |
+| `ContractSummary` | `billing_basis` | string (one of `milestones`, `applications`) | yes |
+| `ContractSummary` | `defects_period_months` | integer | yes |
+| `ContractSummary` | `expected_completion_on` | date or null | yes |
+| `ContractSummary` | `retention_rate` | string | yes |
+| `ContractSummary` | `retention_release_1_share` | string | yes |
+| `ContractMilestone` | `planned_on` | date or null | yes |
+| `ProjectRef` | `client` | ProjectClient or null | no |
+| `ProjectRef` | `description` | string or null | no |
+| `ProjectRef` | `planned_completion_on` | date or null | no |
+| `ProjectRef` | `project_manager` | UserRef or null | no |
+| `ProjectRef` | `start_on` | date or null | no |
+| `ApprovalItem` | `project_id` | integer or null | no |
+
+`ApprovalItem.type` also gains `project_budget`, `project_take_on`, `project_variation`, `project_forecast`, `work_in_progress` and `retention_release`.
+
+### 19.4 Portfolio and project figures
+
+Six read-only endpoints. Every figure is computed on read by the project-finance engines from the ledger, the purchase orders, the customer invoices and the approved records below; nothing is cached. The reporting currency of every figure is the **company's functional currency** (stated on each response as `currency_code`). Revenue figures are **illustrative cost-to-cost percentage of completion, not a full IFRS 15 implementation**, and the onerous-contract provision and work in progress are shown for information only: **no journal is posted for them**. Committed cost is never actual cost.
+
+#### GET /api/v1/project-finance
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The project-finance portfolio of one company at an as-at date: one row per project of the company (ordered by project code) with its status, contract value (the revised value, after approved variations), original and current budget, actual cost, open commitments, estimate at completion (EAC), revised forecast margin and its percentage, and the overrun flag, in the company's functional currency. The same engines as the project page compute every row.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `as_at`: date or null; `limit`: integer (min 1; max 200) (default 200); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `Portfolio`.
+- **Validation:** `company_id` required; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). `limit` 1 to 200 (default 200) and `offset` from 0 slice the full list; `total` is the number of projects of the company. A project with no approved budget or contract shows 0 for those figures and a null percentage (never 0).
+- **Permissions:** `projects.finance.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written.
+- **Audit effects:** None.
+
+#### GET /api/v1/projects/{project_id}/finance
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The project-profitability figures of one project at an as-at date: the 24 figures of the frozen scenario F (contract value, original budget, original margin and percentage, actual cost to date, open commitments, actual plus committed, over original budget, the overrun flag, the uncommitted estimate, EAC, cost to complete (ETC), forecast overrun and its percentage of budget, revised margin and percentage, margin erosion and percentage points, the onerous-contract provision, cost-to-cost percentage complete, earned revenue, earned margin, billed to date and the contract position), plus the current budget and actual plus committed over the current budget, the breakdowns by cost category (actual, commitments, uncommitted, EAC), the part of actual cost that comes from the take-on and the part from the ledger, the contracts counted, the forecast used, flags (for example no approved budget, no active contract, no approved forecast, a commitment excluded for want of a rate), a reason for every figure that is null, and the statements the screens must show (illustrative cost-to-cost revenue recognition; the onerous provision and WIP are not posted; actual and committed are never mixed).
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `ProjectFinance`.
+- **Validation:** Path id only; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). Percentages are text with two decimals, `HALF_UP` from exact fractions. EAC = actual + committed + uncommitted; earned revenue = `HALF_UP(revised contract value x actual / EAC)`, percentage complete capped at 100; a division by zero gives a null figure with its reason in `reasons`, never 0. The figure names are the keys of the bar's `expected.figures` (for example `revised_estimated_total_cost_eac_minor`).
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written; no journal is created for any figure.
+- **Audit effects:** None.
+
+#### GET /api/v1/projects/{project_id}/cost-report
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The cost report of one project: per cost category (materials, subcontract, labour, plant and preliminaries, other, contingency) the original budget, current budget, actual cost, committed cost, uncommitted estimate, EAC and variance (EAC less the budget; positive is over budget), then a row for the cost change of approved variations (which is not split by category, so the category rows carry the original budget) and a totals row whose current budget includes it. Actual and committed are separate columns and are never added into one another except in EAC, which is labelled.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `CostReport`.
+- **Validation:** Path id only; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). Contingency has a budget and a forecast but no actual or committed cost.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `project_budgets`, `project_budget_lines`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `customer_invoices`, `customer_invoice_lines`, `exchange_rates`, `companies`. Nothing is written.
+- **Audit effects:** None.
+
+#### GET /api/v1/projects/{project_id}/actual-costs
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The actual cost to date of one project with every line traceable: the approved take-on's brought-forward cost lines (each naming its take-on and labelled "Brought forward at go-live (30 Sep 2026) - not posted to this ledger", the server's `LABEL` in `engines/projects/take_on.py`, which the UI renders as it receives it) and the posted ledger entries that carry the project on an account of type `cost_of_sales` or `expense` (each with its journal id and number, line number, account, GL date, counterparty and reference; a reversal nets the original; accounts of type `finance` are never project cost). Each line has its cost category; the totals are by category, from the take-on and from the ledger.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null; `category`: string (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`) or null.
+- **Response schema:** 200 `ActualCosts`.
+- **Validation:** Path id only; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). `category` (one of `materials`, `subcontract`, `labour`, `plant_and_preliminaries`, `other`; `contingency` is a budget category only, 422) filters the lines; the totals stay whole. Take-on lines come first, then ledger lines by GL date, journal number and line.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `project_take_ons`, `project_costs`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/projects/{project_id}/commitments
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The open commitments of one project: for every **approved** purchase order (order date on or before the as-at date) line that carries the project, the ordered, received and invoiced values and the open committed value (the line amount less approved supplier-invoice lines matched to it and dated on or before the as-at date, never below 0), its cost category (account 5200 is subcontract), the supplier and a link key to the purchase order and line. A foreign-currency order is converted at the as-at exchange rate (exact date); a missing rate lists the line with the flag "no rate for {pair} on {date}", leaves it out of every total and counts it in `excluded_count`. Committed cost is not in the ledger and is never actual cost (the statement is returned).
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `Commitments`.
+- **Validation:** Path id only; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). Unapproved, cancelled and closed orders are not commitments.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `purchase_orders`, `purchase_order_lines`, `suppliers`, `chart_of_accounts`, `goods_receipts`, `goods_receipt_lines`, `supplier_invoices`, `supplier_invoice_lines`, `exchange_rates`, `companies`. Nothing is written (approving a purchase order posts nothing).
+- **Audit effects:** None.
+
+#### GET /api/v1/projects/{project_id}/billing
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Billed to date and contract value of one project: the approved take-on's billed amount plus the functional gross of approved **standard** customer invoice lines that carry the project (GL date on or before the as-at date), each line linked to its invoice or to the take-on, with the contracts counted and the ledger revenue (posted income entries with the project) shown **separately**, together with those income ledger lines as `revenue_lines` (journal, GL date, line, account, signed amount; they sum to `ledger_revenue_minor`). A `retention_release` invoice is a reclassification, not billing, and is not counted.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `Billing`.
+- **Validation:** Path id only; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). The note on the response states what counts as billing.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `projects`, `project_take_ons`, `project_revenue`, `customer_invoices`, `customer_invoice_lines`, `customers`, `ledger_entries`, `chart_of_accounts`, `contracts`, `companies`.
+- **Audit effects:** None.
+
+### 19.5 Budgets
+
+Prepared by one user, approved by another. The original budget is the baseline of every overrun figure.
+
+#### GET /api/v1/projects/{project_id}/budgets
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The budgets of one project, newest first: status, total, the lines by cost category, notes, who prepared, approved or rejected each and when, and the caller's `allowed_actions` (`approve`, `reject`). Only the `original` budget exists on Day 6; the current budget (original plus approved variations' cost change) is a figure of `GET /projects/{project_id}/cost-report`, not a stored budget.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `Page_ProjectBudget_`.
+- **Validation:** Path id; `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `project_budgets`, `project_budget_lines`, `users`, `projects`.
+- **Audit effects:** None.
+
+#### POST /api/v1/projects/{project_id}/budgets
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare the original budget of a project: lines by cost category (materials, subcontract, labour, plant_and_preliminaries, other, contingency) and optional notes. Status `pending_approval`; nothing is posted and no figure changes until a different user approves it. An approved budget is immutable.
+- **Request schema:** Body: `ProjectBudgetInput` (section 19.3). Path: `project_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 201 `ProjectBudget`.
+- **Validation:** Body `ProjectBudgetInput` (1 to 6 lines, amounts from 0, optional notes up to 500 characters; unknown fields refused). A category may appear once (422 `duplicate_category`); the total must be above 0 (422 `invalid_amount`); one live (pending or approved) original budget per project (409 `budget_exists`); a rejected budget frees the slot. `invalid_lines`, `invalid_category` and `contingency_not_allowed` are engine codes the request schema already makes unreachable.
+- **Permissions:** `projects.budgets.prepare` in the project's company (`FC`, `PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `duplicate_category`, `invalid_amount`; 409 `budget_exists`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `project_budgets` row (`original`, `pending_approval`, `total_minor` = the sum of the lines) and one `project_budget_lines` row per category given (a zero amount is kept). The partial unique index `uq_project_budgets_project_id_budget_type_live` and the CHECKs and triggers of `DATABASE_DESIGN.md` 12.5 back the engine rules.
+- **Audit effects:** `project_budget.prepared`, `detail_json` `{project, total_minor}`.
+
+#### POST /api/v1/project-budgets/{budget_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending budget. On approval the budget becomes the project's original budget for every figure; the database checks that its total equals the sum of its lines.
+- **Request schema:** Path: `budget_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectBudget`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the budget's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_budgets_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `approved` with `approved_by_user_id` and `approved_at` in one UPDATE (the trigger `total_matches_lines` refuses it if the total differs from the sum of the lines). The budget and its lines are frozen afterwards. Nothing is posted.
+- **Audit effects:** `project_budget.approved`, `detail_json` `{total_minor}`.
+
+#### POST /api/v1/project-budgets/{budget_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending budget with a reason. The slot is freed: a new original budget may then be prepared.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `budget_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectBudget`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own budget (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the budget's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the budget `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `project_budget.rejected`, `detail_json` `{reason}`.
+
+### 19.6 Take-on (brought forward at go-live)
+
+A take-on is the job-cost history of a project before go-live (cost to date by category and billed to date), entered as a sub-ledger record dated in a closed period. **It is not a journal and posts nothing**: every screen labels it with the server's `LABEL` ("Brought forward at go-live (30 Sep 2026) - not posted to this ledger", `engines/projects/take_on.py`), which the UI renders as it receives it. It is how scenario F's BTH history (posted in closed financial years that are not in this ledger) coexists with scenario H; the same figures are reproduced from the ledger alone in an isolated test database (`backend/tests/test_d6_bar_f.py::test_f_ledger_path_gives_the_same_figures`).
+
+#### GET /api/v1/projects/{project_id}/take-on
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The take-ons of one project, newest first: the job-cost history brought forward at go-live (cost to date by category and billed to date), its date, reference, status, who prepared, approved or rejected it, the caller's `allowed_actions` and the label "Brought forward at go-live (30 Sep 2026) - not posted to this ledger" (the server's `LABEL`, rendered by the UI). A take-on is a sub-ledger record, not a journal.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `Page_ProjectTakeOn_`.
+- **Validation:** Path id; `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `project_take_ons`, `project_costs`, `project_revenue`, `users`, `projects`.
+- **Audit effects:** None.
+
+#### POST /api/v1/projects/{project_id}/take-on
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare the take-on of a project: the cost to date by category and the billed to date at go-live, dated in a closed period of the project's company. Status `pending_approval`; **nothing is posted to the ledger**, now or on approval (the ledger starts with the Day 4 opening-balance journal at 30 September 2026, whose income and expense accounts are already closed to retained earnings, so a project's earlier history cannot be posted into October). Once approved, the cost counts toward actual cost to date and the billing toward billed to date for as-at dates on or after the take-on date.
+- **Request schema:** Body: `ProjectTakeOnInput` (section 19.3). Path: `project_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 201 `ProjectTakeOn`.
+- **Validation:** Body `ProjectTakeOnInput`: `take_on_date`, `reference` (1 to 50 characters), optional notes, `costs` (1 to 5 lines; categories materials, subcontract, labour, plant_and_preliminaries, other; contingency is not a take-on category) and `billed_minor` (from 0, default 0). The date must fall in a closed period of the project's company (422 `take_on_period_not_closed`; also a database trigger); one live take-on per project (409 `take_on_exists`); cost and billing not both zero (422 `empty_take_on`); a category once (422 `duplicate_category`).
+- **Permissions:** `projects.take_on.prepare` in the project's company (`FC`, `PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `take_on_period_not_closed`, `empty_take_on`, `duplicate_category`; 409 `take_on_exists`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `project_take_ons` row (`pending_approval`), one `project_costs` row per category given (zero amounts included) and, when `billed_minor` is above 0, one `project_revenue` row (kind `billed`). No `journal_headers`, `journal_lines` or `ledger_entries` row is written.
+- **Audit effects:** `project_take_on.prepared`, `detail_json` `{project, cost_minor, billed_minor}`.
+
+#### POST /api/v1/project-take-ons/{take_on_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending take-on. The approved take-on's cost and billing enter the project's figures from its take-on date. Approval posts nothing.
+- **Request schema:** Path: `take_on_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectTakeOn`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the take-on's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_take_ons_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `approved` with `approved_by_user_id` and `approved_at`. The take-on and its lines are frozen. No journal is created.
+- **Audit effects:** `project_take_on.approved`, `detail_json` `{}` (no keys).
+
+#### POST /api/v1/project-take-ons/{take_on_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending take-on with a reason. A new take-on may then be prepared for the project.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `take_on_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectTakeOn`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own take-on (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the take-on's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the take-on `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `project_take_on.rejected`, `detail_json` `{reason}`.
+
+### 19.7 Variations
+
+A pending variation is shown as "Not approved - not in the forecast" and changes no figure.
+
+#### GET /api/v1/projects/{project_id}/variations
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The variations of one project (`VO-{project code}-{NNN}`) with each one's status and its **effect at the as-at date** ("included" for an approved variation effective on or before it, "approved - effective after the as-at date", "Not approved - not in the forecast" for a pending one, "rejected"), the totals of the approved and the pending revenue and cost changes, and the impact of the approved ones on the contract value, the budget and the forecast margin. A pending variation changes no figure.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `ProjectVariations`.
+- **Validation:** Path id; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). `limit` 1 to 200 (default 50), `offset` from 0 over the variations ordered by number; `total` is the number of variations.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `project_variations`, `projects`, `contracts`, `users`, `companies`.
+- **Audit effects:** None.
+
+#### POST /api/v1/projects/{project_id}/variations
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a variation: a signed change to the contract's revenue and a signed change to the project's cost, from an effective date. The engine numbers it `VO-{project code}-{NNN}` per project and links it to the project's only active contract when there is exactly one. Status `pending_approval`; it changes no figure until a different user approves it, and then only for as-at dates on or after its effective date (revised contract value and current budget; the estimate at completion comes from the forecast, so a cost change moves the current budget until the forecast is updated).
+- **Request schema:** Body: `ProjectVariationInput` (section 19.3). Path: `project_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 201 `ProjectVariation`.
+- **Validation:** Body `ProjectVariationInput`: `description` (1 to 300 characters), `effective_on`, `revenue_change_minor` and `cost_change_minor` (signed, default 0). Not both zero (422 `variation_empty`; also a database CHECK). The request schema has no `contract_id`; `unknown_contract` is an engine code it makes unreachable.
+- **Permissions:** `projects.variations.prepare` in the project's company (`PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `variation_empty`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `project_variations` row (`pending_approval`, numbered from the highest existing number for the project plus one). The CHECKs and the triggers `number_matches_project` and `contract_matches_project` of `DATABASE_DESIGN.md` 12.5 apply.
+- **Audit effects:** `project_variation.prepared`, `detail_json` `{number, revenue_change_minor, cost_change_minor}`.
+
+#### POST /api/v1/project-variations/{variation_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending variation. An approved variation changes the revised contract value and the current budget from its effective date.
+- **Request schema:** Path: `variation_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `ProjectVariation`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the variation's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_variations_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `approved` with `approved_by_user_id` and `approved_at`; the row is frozen. Nothing is posted.
+- **Audit effects:** `project_variation.approved`, `detail_json` `{number}`.
+
+#### POST /api/v1/project-variations/{variation_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending variation with a reason. A rejected variation changes nothing.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `variation_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `ProjectVariation`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own variation (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the variation's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the variation `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `project_variation.rejected`, `detail_json` `{reason}`.
+
+### 19.8 Forecasts
+
+The forecast is the project manager's estimate of the cost not yet ordered; approval freezes it with a snapshot of the figures at its date.
+
+#### GET /api/v1/projects/{project_id}/forecasts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The forecasts of one project, newest forecast date first (then newest id): the uncommitted estimate to complete by category, commentary, status, who prepared, approved or rejected each and, for an approved forecast, the **snapshot** of the figures at its date (actual, committed, uncommitted, EAC and revised margin): the forecast history.
+- **Request schema:** Path: `project_id` (integer (min 1; max 2147483647)). Query: `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `Page_ProjectForecast_`.
+- **Validation:** Path id; `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `projects.finance.read` in the project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `project_forecasts`, `project_forecast_lines`, `users`, `projects`.
+- **Audit effects:** None.
+
+#### POST /api/v1/projects/{project_id}/forecasts
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a cost-to-complete forecast: the cost not yet ordered, by category (contingency allowed), at a forecast date, with commentary. Status `pending_approval`; only an **approved** forecast gives a project's uncommitted estimate (the latest approved forecast dated on or before the as-at date; none gives 0, and the screens say so).
+- **Request schema:** Body: `ProjectForecastInput` (section 19.3). Path: `project_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 201 `ProjectForecast`.
+- **Validation:** Body `ProjectForecastInput`: `forecast_date`, optional `commentary` (up to 1000 characters) and `lines` (1 to 6; amounts from 0; each category once, 422 `duplicate_category`). Several forecasts may exist per project.
+- **Permissions:** `projects.forecasts.prepare` in the project's company (`PROJECT_ACCOUNTANT`, `PROJECT_MANAGER`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `duplicate_category`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `project_forecasts` row (`pending_approval`, snapshot columns NULL) and one `project_forecast_lines` row per category given.
+- **Audit effects:** `project_forecast.prepared`, `detail_json` `{project, uncommitted_minor}`.
+
+#### POST /api/v1/project-forecasts/{forecast_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending forecast. On approval the figures at the forecast date are computed with this forecast counted as the approved one and stored on the forecast (the snapshot).
+- **Request schema:** Path: `forecast_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectForecast`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the forecast's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_forecasts_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `approved`, `approved_by_user_id`, `approved_at` and the five snapshot columns in one UPDATE (CHECK `approved_has_snapshot`); the row and its lines are frozen afterwards. Nothing is posted.
+- **Audit effects:** `project_forecast.approved`, `detail_json` `{eac_minor, uncommitted_minor}`.
+
+#### POST /api/v1/project-forecasts/{forecast_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending forecast with a reason. A rejected forecast supplies no estimate.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `forecast_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `ProjectForecast`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own forecast (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the forecast's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the forecast `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `project_forecast.rejected`, `detail_json` `{reason}`.
+
+### 19.9 Work in progress
+
+A valuation is a stored snapshot of a project's revenue figures at a period end (illustrative cost-to-cost). **It posts no journal.**
+
+#### GET /api/v1/work-in-progress
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The work-in-progress valuations of the company's projects, newest valuation date first, optionally of one period: for each, the figures stored at the period end (revised contract value, actual cost, EAC, percentage complete, earned revenue, billed, contract position, onerous provision), status, who prepared or decided it, the caller's `allowed_actions` and the statement that it is illustrative and posts no journal.
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `period_id`: integer (min 1; max 2147483647) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `Page_WipValuation_`.
+- **Validation:** `company_id` required; optional `period_id`; `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `projects.finance.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `work_in_progress`, `projects`, `financial_periods`, `companies`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/projects/{project_id}/wip
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a work-in-progress valuation for a period: compute and store the project's figures at the period end date (revised contract value, actual cost, EAC, cost-to-cost percentage complete, earned revenue, billed, contract position (earned less billed: above 0 a contract asset, "under-billed", below 0 a contract liability, "over-billed") and the onerous provision). Illustrative cost-to-cost revenue recognition, not a full IFRS 15 implementation. Status `pending_approval`. **No journal is posted**, now or on approval (`journal_id` stays NULL).
+- **Request schema:** Body: `WipInput` (section 19.3). Path: `project_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 201 `WipValuation`.
+- **Validation:** Body `WipInput` `{period_id}`. The period must belong to the project's company (422 `unknown_period`) and be open or closed, not future (409 `period_not_valued`, `detail.period`, `detail.period_status`); one live valuation per project and period (409 `wip_exists`); a zero EAC cannot be valued (422 `wip_not_computable`).
+- **Permissions:** `projects.wip.prepare` in the project's company (`PROJECT_ACCOUNTANT`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `unknown_period`, `wip_not_computable`; 409 `period_not_valued`, `wip_exists`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `work_in_progress` row (`pending_approval`, `journal_id` NULL). The trigger `period_matches_project` and the CHECKs (`position_equals_earned_less_billed`, non-negative amounts, percentage format) apply. No journal row is written.
+- **Audit effects:** `work_in_progress.prepared`, `detail_json` `{project, period, earned_revenue_minor, contract_position_minor}`.
+
+#### GET /api/v1/work-in-progress/{wip_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One valuation with every stored figure, its status, who prepared or decided it and the caller's `allowed_actions`.
+- **Request schema:** Path: `wip_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `WipValuation`.
+- **Validation:** Path id only. The figures are the stored snapshot, not recomputed.
+- **Permissions:** `projects.finance.read` in the valuation's project's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `work_in_progress`, `projects`, `financial_periods`, `companies`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/work-in-progress/{wip_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending valuation. An approved valuation is immutable. It posts no journal.
+- **Request schema:** Path: `wip_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `WipValuation`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the valuation's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_work_in_progress_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets `status` `approved` with `approved_by_user_id` and `approved_at`; the row is frozen. No journal is created.
+- **Audit effects:** `work_in_progress.approved`, `detail_json` `{}` (no keys).
+
+#### POST /api/v1/work-in-progress/{wip_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending valuation with a reason. A new valuation may then be prepared for the period.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `wip_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `WipValuation`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own valuation (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the valuation's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the valuation `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `work_in_progress.rejected`, `detail_json` `{reason}`.
+
+### 19.10 Retention
+
+Retention is a contract asset held in account 1110 and reclassified to trade debtors 1100 on each certificate (`CONVENTIONS.md` sections 8 and 9). A release walks one path: prepare (`pending_approval`, nothing posted) then a **different** user approves (the release invoice is created and posted, the release is `posted`) or rejects. Scenario C's release 1 (C-J3) is posted this way in an open period; releases 2 (C-J5) and the receipts (C-J4, C-J6) fall in future periods and are exercised in isolated databases whose periods the test helper opens, never in the shared demonstration database.
+
+#### GET /api/v1/contracts/{contract_id}/retention
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The retention schedule and disclosure of one contract at an as-at date: retention held (the signed 1110 ledger entries for the contract's customer and project), every such entry with its journal, the contract's retention terms, the two tranches with expected dates and amounts (tranche 1, practical completion: the released amount if released, else `HALF_UP(held x release-1 share)` expected on the contract's expected practical completion date; tranche 2, making good defects: the released amount if released, else the remainder expected on the practical completion date, actual or expected, plus the defects period), the amount **due after more than one year** (the unreleased tranches whose expected date is after the as-at date plus one year: the disclosure), the amount due within one year, the releases with invoice, journal and receipt status, and the caller's `allowed_actions` (`prepare_release`).
+- **Request schema:** Path: `contract_id` (integer (min 1; max 2147483647)). Query: `as_at`: date or null.
+- **Response schema:** 200 `RetentionSchedule`.
+- **Validation:** Path id; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). A tranche with no derivable date says so and is not counted as due after one year. Retention actions need exactly one active contract per customer and project, because the ledger carries a customer and a project, not a contract (409 `retention_contract_ambiguous`, `detail.contracts`); a contract that is not active is 409 `contract_not_active`. Both 409 answers are real (the engine raises them) even where `docs/api/openapi.json` lists only 200, 401, 403, 404 and 422 for this operation: the OpenAPI file does not declare a 409 here, and this document is the place they are stated.
+- **Permissions:** `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in the contract's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `retention_contract_ambiguous`, `contract_not_active`.
+- **Database effects:** Read-only: `contracts`, `ledger_entries`, `journal_headers`, `journal_lines`, `chart_of_accounts`, `project_retention`, `customer_invoices`, `customer_receipts`, `receipt_allocations`, `customers`, `projects`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/retention
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** The company retention schedule at an as-at date: per active contract that has retention terms, held retention or releases, the retention held, the amount due after more than one year, the next expected date, and company totals (held, due after more than one year, due within one year). A contract that shares its customer and project with another active contract is listed as `ambiguous` with a reason, shows 0 and is left out of the totals (never guessed).
+- **Request schema:** Query: `company_id` (required): integer (min 1; max 2147483647); `as_at`: date or null; `limit`: integer (min 1; max 200) (default 200); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `CompanyRetention`.
+- **Validation:** `company_id` required; `as_at` is optional and defaults to the demonstration date; it is a date, and every figure is as at that date (items dated later are not counted). `limit` 1 to 200 (default 200), `offset` from 0 slice the rows; the totals cover every row.
+- **Permissions:** `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in `company_id`.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: as `GET /contracts/{contract_id}/retention`, for every active contract of the company.
+- **Audit effects:** None.
+
+#### POST /api/v1/contracts/{contract_id}/retention-releases
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a release of retention on a certificate: `practical_completion` releases `HALF_UP(held x release-1 share)` of the retention held at the certificate date; `making_good_defects` releases all that remains. The release has a certificate number and date and a release invoice number (typed, Day 3 `INV` number rules). Status `pending_approval`; nothing is posted until a different user approves it. One release per certificate type per contract.
+- **Request schema:** Body: `RetentionReleaseInput` (section 19.3). Path: `contract_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 201 `RetentionRelease`.
+- **Validation:** Body `RetentionReleaseInput`: `certificate_type`, `certificate_number` (1 to 50 characters), `certificate_date`, `release_invoice_number` (1 to 30 characters). Refusals: nothing held at the certificate date (409 `no_retention_held`, `detail.held_minor`); a live release of the same type already exists (409 `retention_release_exists`); making good defects before a **posted** practical completion release, or dated before it (409 `making_good_before_practical_completion`); the invoice number malformed (422 `invalid_number`) or in use (409 `number_in_use`); a contract not in the company's functional currency (422 `retention_currency_unsupported`: the held balance is a functional-currency ledger figure); several active contracts for the customer and project (409 `retention_contract_ambiguous`) or an inactive contract (409 `contract_not_active`). `invalid_certificate_type` is an engine code the request schema makes unreachable.
+- **Permissions:** `projects.retention.prepare` in the contract's company (`PROJECT_ACCOUNTANT`, `AR_OFFICER`). The caller becomes the preparer and can never approve or reject it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `invalid_number`, `retention_currency_unsupported`; 409 `no_retention_held`, `retention_release_exists`, `making_good_before_practical_completion`, `number_in_use`, `retention_contract_ambiguous`, `contract_not_active`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `project_retention` row (`pending_approval`, `held_before_minor` and `release_minor` computed, `customer_invoice_id` NULL). The partial unique indexes on (`contract_id`, `certificate_type`) and on the release invoice number, the CHECKs and the trigger `contract_matches` apply. No invoice and no journal exist yet.
+- **Audit effects:** `project_retention.prepared`, `detail_json` `{contract_number, certificate_type, certificate_number, certificate_date, held_before_minor, release_minor, release_invoice_number}`.
+
+#### GET /api/v1/retention-releases/{release_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** One retention release: its certificate, held before and after, the release amount, the release invoice number and (once posted) the invoice, the journal (Dr 1100 / Cr 1110), the receipts allocated to the release invoice and the receipt status (`not_received`, `part_received`, `received`), who prepared and decided it, and the caller's `allowed_actions`.
+- **Request schema:** Path: `release_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `RetentionRelease`.
+- **Validation:** Path id only.
+- **Permissions:** `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in the release's company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `project_retention`, `customer_invoices`, `journal_headers`, `customer_receipts`, `receipt_allocations`, `contracts`, `customers`, `projects`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/retention-releases/{release_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a pending retention release. Approval creates and posts the release invoice (kind `retention_release`, one line on 1110, no retention, number and date from the release) whose journal (source `ar_invoice`, GL date the certificate date) is Dr 1100 trade debtors (customer, reference the invoice number) / Cr 1110 contract asset - retentions (customer, project, reference the invoice number), and sets the release `posted`. The receipt of the release invoice uses the Day 3 receipt flow unchanged.
+- **Request schema:** Path: `release_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `RetentionRelease`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`, checked before the permission), then the permission. Status must be `pending_approval` (409 `invalid_status`).
+- **Permissions:** `projects.finance.approve` in the retention release's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_retention_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `retention_stale`, `making_good_before_practical_completion`, `retention_contract_ambiguous`, `contract_not_active`, `period_not_open`; 422 `rate_not_found`, `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. The retention held at the certificate date is computed again: if it moved since the release was prepared the approval is refused (409 `retention_stale`, `detail.held_now_minor`, `detail.held_before_minor`: reject it and prepare it again). Then inserts the `customer_invoices` row (`retention_release`, gross = due = the release, retention 0; draft, submitted, approved), its one `customer_invoice_lines` row (line 1, account 1110, the project), the `journal_headers` row (source `ar_invoice`, `source_reference` the invoice number, numbered `AR-{UK|EU|ME}-YYYY-MM-NNNN` as on Day 3, posted), its two `journal_lines` and `ledger_entries`, and sets the release `posted` with `customer_invoice_id`, `approved_by_user_id` and `approved_at` (the trigger `posted_needs_release_invoice` checks the invoice). The release and its invoice are frozen.
+- **Audit effects:** `project_retention.approved` and `project_retention.posted`, each with `detail_json` `{contract_number, certificate_type, certificate_number, release_minor, invoice_number, journal_number}`; plus the Day 3 rows of an invoice and its posting (`customer_invoice.created`, `.submitted`, `.approved` and the three `journal.*` rows, section 11).
+
+#### POST /api/v1/retention-releases/{release_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a pending retention release with a reason. The certificate type and the invoice number are free again.
+- **Request schema:** Body: `app__schemas__fx__RejectInput` (section 19.3). Path: `release_id` (integer (min 1; max 2147483647)).
+- **Response schema:** 200 `RetentionRelease`.
+- **Validation:** Body `RejectInput` `{reason}`: the schema allows 3 to 500 characters, the engine requires 5 to 500 after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own retention release (403 `segregation_of_duties`).
+- **Permissions:** `projects.finance.approve` in the retention release's project's company; never the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** Sets the retention release `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted.
+- **Audit effects:** `project_retention.rejected`, `detail_json` `{reason}`.
+
+### 19.11 Changed Day 2 to Day 5 endpoints
+
+7 existing operations behave differently on Day 6, and the customer-invoice engine gains one guard. Their paths are unchanged and are described in sections 5, 8, 10 and 16; this section is the whole of what changes, under the nine headings. Where a field says "As Day 5" the Day 5 description applies unchanged.
+
+#### GET /api/v1/projects
+
+- **Method:** `GET /api/v1/projects`.
+- **Purpose:** List the company's projects. New on Day 6: each carries the project master data: `start_on`, `planned_completion_on`, `client` (`ProjectClient`: id, code, name), `project_manager` (`UserRef`) and `description`, all null when the project has none. The seed fills them for all 12 projects with demonstration values.
+- **Request schema:** As Day 2.
+- **Response schema:** 200 array of `ProjectRef` (new fields in 19.3).
+- **Validation:** As Day 2.
+- **Permissions:** As Day 2 (`projects.read`).
+- **Error handling:** As Day 2.
+- **Database effects:** Read-only: `projects`, `customers`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/contracts
+
+- **Method:** `POST /api/v1/contracts`. Success status: 201.
+- **Purpose:** Register a contract, as Day 5, now with its Day 6 terms: `billing_basis` (`milestones`, the default, or `applications`), `retention_rate` (0.00 to 20.00), `retention_release_1_share` (above 0 and below 100, default 50.00), `defects_period_months` (0 to 60, default 12), `expected_completion_on` (optional) and, on a milestone, an optional `planned_on`. A caller who sends none of them gets exactly the Day 5 behaviour and a Day 5 contract (`milestones`, retention 0.00).
+- **Request schema:** Body: `ContractInput` (section 19.3).
+- **Response schema:** 201 `Contract`.
+- **Validation:** As Day 5, plus: `milestones` is required (at least one, shares adding to 100.00, amounts adding to the contract value) only when the basis is `milestones` (422 `milestones_required`); a contract on `applications` may have none, and any it has are validated as on Day 5. The retention rate must be 0.00 to 20.00 (422 `invalid_retention_rate`), the release share above 0 and below 100 (422 `invalid_release_share`) and the defects period 0 to 60 (422 `invalid_defects_period`). The retention rate is a recorded term: it is not applied to invoices. The signing rate is looked up as on Day 5.
+- **Permissions:** As Day 5 (`contracts.manage`).
+- **Error handling:** As Day 5, plus 422 `invalid_retention_rate`, `invalid_release_share`, `invalid_defects_period`.
+- **Database effects:** As Day 5; the five new `contracts` columns and `contract_milestones.planned_on` are written.
+- **Audit effects:** `contract.created`, `detail_json` as Day 5 plus `billing_basis`, `retention_rate`, `retention_release_1_share`, `defects_period_months` and `expected_completion_on`.
+
+#### GET /api/v1/contracts and GET /api/v1/contracts/{contract_id}
+
+- **Method:** `GET /api/v1/contracts`; `GET /api/v1/contracts/{contract_id}`.
+- **Purpose:** As Day 5. New on Day 6: `ContractSummary` and `Contract` carry `billing_basis`, `retention_rate`, `retention_release_1_share`, `defects_period_months` and `expected_completion_on`, and each milestone (`ContractMilestone`) carries `planned_on`. A Day 5 contract reads as `milestones`, 0.00, 50.00, 12 and null.
+- **Request schema:** As Day 5.
+- **Response schema:** As Day 5, with the new fields (19.3).
+- **Validation:** As Day 5.
+- **Permissions:** As Day 5 (`contracts.read`).
+- **Error handling:** As Day 5.
+- **Database effects:** As Day 5.
+- **Audit effects:** None.
+
+#### GET /api/v1/approvals (new item types)
+
+- **Method:** `GET /api/v1/approvals`.
+- **Purpose:** The caller's approval queue. New on Day 6: six more item types, each only for a caller who holds `projects.finance.approve` in the company and is not the preparer: `project_budget` (`number` "{project} original budget", amount the budget total), `project_take_on` (`number` its reference, amount the total brought-forward cost), `project_variation` (`number` `VO-...`, amount the revenue change, or the cost change when the revenue change is 0), `project_forecast` (`number` "{project} forecast {date}", amount the uncommitted total), `work_in_progress` (`number` "{project} WIP {period}", amount the earned revenue) and `retention_release` (`number` the certificate number, amount the release). `counterparty` is the project code, `currency_code` the company's functional currency, and the new `project_id` names the project to open the item under. Every one has `action` `approve`.
+- **Request schema:** As Day 5.
+- **Response schema:** 200 `ApprovalQueue`; `ApprovalItem.type` gains the six values and the item gains the optional `project_id`.
+- **Validation:** `company_id` required, as before.
+- **Permissions:** Company access only; the items need `projects.finance.approve`.
+- **Error handling:** As Day 5. A caller with no approving permission gets 200 with `items` empty.
+- **Database effects:** Read-only: `project_budgets`, `project_take_ons`, `project_costs`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `financial_periods`, `project_retention`, `projects`, `companies`.
+- **Audit effects:** None.
+
+#### GET /api/v1/debtor-ageing and GET /api/v1/customers/{customer_id}/statement
+
+- **Method:** `GET /api/v1/debtor-ageing`; `GET /api/v1/customers/{customer_id}/statement`.
+- **Purpose:** A `retention_release` invoice (Day 6) is an ordinary debtor: it is aged like any invoice, and it reduces the retention held shown beside the debtors by its gross (the retention is no longer held). Neither report treats it as revenue or as retention.
+- **Request schema:** As Day 3.
+- **Response schema:** As Day 3; `retention_held_minor` (and its functional counterpart on the ageing) is the retention of invoices less the gross of release invoices.
+- **Validation:** As Day 3.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3.
+- **Database effects:** Read-only, as Day 3 (`customer_invoices.invoice_kind` is read).
+- **Audit effects:** None.
+
+#### Customer invoices (Day 3 draft, update, submit, approve, reject and cancel)
+
+- **Method:** `POST /api/v1/customer-invoices`; `PUT /api/v1/customer-invoices/{invoice_id}` and the other customer-invoice operations of section 10.
+- **Purpose:** An invoice of kind `retention_release` is created and approved only by the retention-release workflow (19.10). The generic customer-invoice engine refuses to create or update that kind (an `invoice_kind` other than `standard` is 422 `invoice_kind_not_allowed`; an update of an existing release invoice is 409 `retention_release_locked`). The Day 3 request schemas carry no `invoice_kind` field, so a client cannot ask for one; the 422 is an engine guard, and the 409 is what an update of a release invoice returns. A release invoice appears in the customer-invoice list as an ordinary approved invoice.
+- **Request schema:** As Day 3 (unchanged).
+- **Response schema:** As Day 3 (unchanged; `invoice_kind` is not exposed).
+- **Validation:** As Day 3.
+- **Permissions:** As Day 3.
+- **Error handling:** As Day 3, plus 409 `retention_release_locked` on an update of a release invoice.
+- **Database effects:** As Day 3. The trigger `kind_fixed` makes the kind permanent.
+- **Audit effects:** As Day 3.
+
+## 20. Day 6 audit actions
+
+Every budget, take-on, variation, forecast, valuation and retention-release step, and every contract registration, writes to `audit_logs` in the same transaction as the change: `entity_type` is the record type, `action` is `{entity_type}.{verb}`, `entity_id` the record id as text, `company_id` the project's (or contract's) company, `detail_json` a JSON object with sorted keys. Reads and refused actions are not audited.
+
+| `entity_type` | Verbs written | Typical `detail_json` keys |
+|---|---|---|
+| `project_budget` | `prepared`, `approved`, `rejected` | `project`, `total_minor` on `prepared`; `total_minor` on `approved`; `reason` on `rejected` |
+| `project_take_on` | `prepared`, `approved`, `rejected` | `project`, `cost_minor`, `billed_minor` on `prepared`; none on `approved`; `reason` on `rejected` |
+| `project_variation` | `prepared`, `approved`, `rejected` | `number`, `revenue_change_minor`, `cost_change_minor` on `prepared`; `number` on `approved`; `reason` on `rejected` |
+| `project_forecast` | `prepared`, `approved`, `rejected` | `project`, `uncommitted_minor` on `prepared`; `eac_minor`, `uncommitted_minor` on `approved`; `reason` on `rejected` |
+| `work_in_progress` | `prepared`, `approved`, `rejected` | `project`, `period`, `earned_revenue_minor`, `contract_position_minor` on `prepared`; none on `approved`; `reason` on `rejected` |
+| `project_retention` | `prepared`, `approved`, `posted`, `rejected` | `contract_number`, `certificate_type`, `certificate_number`, `certificate_date`, `held_before_minor`, `release_minor`, `release_invoice_number` on `prepared`; `contract_number`, `certificate_type`, `certificate_number`, `release_minor`, `invoice_number`, `journal_number` on `approved` and `posted`; `reason` on `rejected` |
+| `contract` | `created` (unchanged) | as Day 5, plus `billing_basis`, `retention_rate`, `retention_release_1_share`, `defects_period_months`, `expected_completion_on` |
+| `customer_invoice`, `journal` | the Day 3 rows | written for the release invoice that an approved retention release creates and posts (section 11): `customer_invoice.created`, `.submitted`, `.approved` and `journal.created`, `.approved`, `.posted` |
+
+An approved retention release therefore writes `project_retention.approved` and `project_retention.posted` plus the Day 3 invoice and journal rows; the preparation of a release writes only `project_retention.prepared` (the invoice and journal are created at approval). Preparing, approving or rejecting a budget, take-on, variation, forecast or valuation writes exactly one row. No Day 6 record other than the release invoice's journal writes a journal row. The audit table is not append-only (`DATABASE_DESIGN.md` 2.8).
+
+## 21. Day 6 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-06-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` by `backend/tests/test_docs_openapi.py` and has 195 operations; every Day 6 operation in this document was compared with the file for method, path, success status, request and response schema and parameters while this section was written.
+- **The plan's endpoint table is built as listed, with additions.** All 33 routes of the plan exist. Beyond the table's text: `GET /work-in-progress` takes an optional `period_id`; `GET /projects/{id}/actual-costs` takes an optional `category`; `GET /projects/{id}/variations` takes `as_at`, `limit` and `offset`. `GET /approvals` adds `project_id` to an item. The plan's "forecast history" is the snapshot on each approved forecast, read from `GET /projects/{id}/forecasts`; there is no separate history endpoint.
+- **A variation is created without a `contract_id`.** `ProjectVariationInput` has no such field: the engine links the project's only active contract when there is exactly one, else none. The `effect` shown in the response of a variation that has just been prepared, approved or rejected is judged at the demonstration date; the list takes its own `as_at`.
+- **Rejection reasons.** The request schema allows 3 to 500 characters; the engines require 5 to 500 after trimming (422 `invalid_reason`).
+- **No update or delete endpoints.** A budget, take-on, variation, forecast, valuation or release cannot be edited or deleted: a pending one is rejected and prepared again, and a decided one is frozen by trigger. There is no endpoint to revise the budget, to prepare a second take-on for a project (a rejected one frees the slot), or to list the releases of a contract other than through the retention schedule and `GET /retention-releases/{id}`.
+- **Commitments come from Day 3 purchase orders.** No project-finance endpoint creates or changes a purchase order; the BTH orders of scenario F are raised and approved through the Day 3 procurement endpoints with the project on the line.
+- **The take-on is not a journal.** It posts nothing, so it does not appear in the general ledger, the trial balance or any report built from `ledger_entries`; every screen says so.
+- **Work in progress and the onerous provision post nothing** (sections 19 intro and 19.9). The bar's WIP journal belongs to a later day.
+- **The contract's `retention_rate` is not applied to invoices** (19.11): each customer invoice carries its own rate. Retention actions need exactly one active contract per customer and project (409 `retention_contract_ambiguous`).
+- **Retention releases are functional-currency only** (422 `retention_currency_unsupported`).
+- **The portfolio is computed whole and sliced.** `GET /project-finance` and `GET /retention` compute every row and apply `limit` and `offset` afterwards; `total` is the full count. With MCUK's 5 projects (MIEG has 4, MPME 3; 12 is the group) this is not an issue; it would be at the volume of an enterprise portfolio.
+- **Rates for foreign-currency purchase orders.** A commitment in a currency with no exact-date rate for the as-at date is listed with a flag, left out of every total and counted in `excluded_count`; the figure endpoints do not fail.
+- **Future periods.** Releases 2 and the receipts of scenario C fall in periods that are not open in the shared demonstration database. They are exercised through the engines and these endpoints in isolated databases whose periods are opened by a test helper, and in the browser on a second database seeded with a later demonstration date; no Day 6 code opens a period in the shared databases.

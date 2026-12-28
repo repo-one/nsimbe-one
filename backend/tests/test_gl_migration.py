@@ -63,7 +63,7 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
     tables, triggers, version = _schema(database_url)
     assert DAY2_TABLES <= tables
     assert triggers == TRIGGERS | DAY3_TRIGGERS
-    assert version == "0005_day5_fx_treasury"
+    assert version == "0006_day6_project_finance"
 
     command.downgrade(alembic_config, "0001_day1_foundation")
     tables, triggers, version = _schema(database_url)
