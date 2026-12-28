@@ -1,9 +1,10 @@
 import type { ApprovalItem, ApprovalType } from '../../types/ap'
 import type { ProjectApprovalType } from '../../types/projects'
 import type { TreasuryApprovalType } from '../../types/treasury'
+import type { WorkforceApprovalType } from '../../types/workforce'
 
-/** Every kind the queue can hold: Days 3-4, the Day 5 treasury kinds (types/treasury.ts) and the Day 6 project kinds (types/projects.ts). */
-export type AnyApprovalType = ApprovalType | TreasuryApprovalType | ProjectApprovalType
+/** Every kind the queue can hold: Days 3-4, the Day 5 treasury kinds (types/treasury.ts), the Day 6 project kinds (types/projects.ts) and the Day 7 workforce kinds (types/workforce.ts). */
+export type AnyApprovalType = ApprovalType | TreasuryApprovalType | ProjectApprovalType | WorkforceApprovalType
 
 export const APPROVAL_TYPE_LABEL: Record<AnyApprovalType, string> = {
   purchase_order: 'Purchase orders',
@@ -27,6 +28,10 @@ export const APPROVAL_TYPE_LABEL: Record<AnyApprovalType, string> = {
   project_forecast: 'Project forecasts',
   work_in_progress: 'Work-in-progress valuations',
   retention_release: 'Retention releases',
+  payroll_run: 'Payroll runs',
+  expense_claim: 'Expense claims',
+  expense_reimbursement: 'Reimbursement batches',
+  purchase_requisition: 'Purchase requisitions',
 }
 
 export const APPROVAL_TYPE_SINGULAR: Record<AnyApprovalType, string> = {
@@ -51,6 +56,10 @@ export const APPROVAL_TYPE_SINGULAR: Record<AnyApprovalType, string> = {
   project_forecast: 'Project forecast',
   work_in_progress: 'Work-in-progress valuation',
   retention_release: 'Retention release',
+  payroll_run: 'Payroll run',
+  expense_claim: 'Expense claim',
+  expense_reimbursement: 'Reimbursement batch',
+  purchase_requisition: 'Purchase requisition',
 }
 
 /** Display order of the groups on the approvals page. */
@@ -76,6 +85,10 @@ export const APPROVAL_TYPE_ORDER: AnyApprovalType[] = [
   'project_forecast',
   'work_in_progress',
   'retention_release',
+  'payroll_run',
+  'expense_claim',
+  'expense_reimbursement',
+  'purchase_requisition',
 ]
 
 /** Where each kind of document opens. A kind with no entry is shown as plain text, never as a link to nothing. */
@@ -96,6 +109,11 @@ const APPROVAL_PATH: Partial<Record<AnyApprovalType, (id: number) => string>> = 
   fx_revaluation: (id) => `/treasury/revaluations/${id}`,
   fx_transaction: (id) => `/treasury/transactions/${id}`,
   intercompany_transaction: (id) => `/treasury/intercompany/${id}`,
+  // Day 7: each kind opens on its own page (the expenses and requisition pages are built by P6b).
+  payroll_run: (id) => `/payroll/runs/${id}`,
+  expense_claim: (id) => `/expenses/claims/${id}`,
+  expense_reimbursement: (id) => `/expenses/reimbursements/${id}`,
+  purchase_requisition: (id) => `/procurement/requisitions/${id}`,
 }
 
 /** Project kinds open under their project, so they need the item's `project_id`; without it the number is shown as text. */
@@ -121,9 +139,10 @@ export function approvalParams(item: Pick<ApprovalItem, 'type' | 'period_id'>): 
   return undefined
 }
 
-const ACTION_LABEL: Record<ApprovalItem['action'], string> = { approve: 'Approve', release: 'Release', sign_off: 'Sign off', review: 'Review' }
+/** The action words of every kind; Day 7 adds the two stages of an expense claim (the API's `action`). */
+const ACTION_LABEL: Record<string, string> = { approve: 'Approve', release: 'Release', sign_off: 'Sign off', review: 'Review', manager_approve: 'Approve as line manager', finance_approve: 'Approve as finance' }
 
-export function approvalActionLabel(item: Pick<ApprovalItem, 'action'>): string {
+export function approvalActionLabel(item: { action: string }): string {
   return ACTION_LABEL[item.action] ?? 'Approve'
 }
 

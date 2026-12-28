@@ -448,9 +448,10 @@ def test_a_populated_day2_database_upgrades_with_empty_day3_tables_and_downgrade
     }
     # 11 ledger triggers + these = 85 Day 3 triggers; head adds the 18 Day 4 banking triggers
     # (trg_rec_* and trg_bank_*, migration 0004 banking section) and the 29 Day 5 triggers
-    # (migration 0005) and the 50 Day 6 triggers (migration 0006) = 182 in total, of which
-    # 74 + 29 + 50 are neither ledger nor banking.
-    assert len(sub_ledger) == 74 + 29 + 50
+    # (migration 0005) and the 50 Day 6 triggers (migration 0006) and the 86 Day 7 triggers
+    # (migration 0007) = 268 in total, of which 74 + 29 + 50 + 82 are neither ledger nor banking
+    # (the other 4 Day 7 triggers are the 2240 rule on journal_lines / ledger_entries).
+    assert len(sub_ledger) == 74 + 29 + 50 + 82
 
     command.downgrade(alembic_config, "0002_day2_general_ledger")
     assert _tables(database_url) == before
@@ -2231,7 +2232,8 @@ def test_the_eleven_ledger_triggers_are_still_there_beside_the_sub_ledger_ones(w
         world,
         f"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND {LEDGER_TRIGGER_FILTER}",
     )
-    assert ledger == 11
+    assert ledger == 11 + 4  # + the four Day 7 2240-rule triggers (migration 0007)
     # 85 Day 3 triggers + the 18 Day 4 banking triggers of migration 0004 (trg_rec_*, trg_bank_*)
-    # + the 29 Day 5 triggers of migration 0005 + the 50 Day 6 triggers of migration 0006.
-    assert total == 85 + 18 + 29 + 50
+    # + the 29 Day 5 triggers of migration 0005 + the 50 Day 6 triggers of migration 0006
+    # + the 86 Day 7 triggers of migration 0007.
+    assert total == 85 + 18 + 29 + 50 + 86

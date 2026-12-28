@@ -1,5 +1,38 @@
 # Changelog
 
+## Day 7 — Workforce finance (2026-11-28)
+
+### Added
+- Migration `0007_day7_workforce_finance`: 17 tables (employees, salaries, pay elements, loans, cost allocations;
+  payroll rule sets, runs, run employees, payslip components, run cost allocations; expense categories, reports,
+  lines, approvals, reimbursement batches; purchase requisitions and lines), `purchase_orders.requisition_id`, journal
+  sources `payroll`, `expense_claim`, `expense_reimbursement` (series PY, EX), counterparty type `employee`, and 86
+  triggers (268 at head) — SoD, immutability, the 2240 employee-counterparty rule.
+- Engines `engines/payroll` (illustrative calculator, runs, payroll and net-pay journals, adoption of a stand-in
+  net-pay journal, loans, memo allocation, liabilities), `engines/expenses` (claims, reimbursement, 2240 balances),
+  `engines/ap/requisitions.py` (requisition → Day 3 draft PO), `engines/contractors/cost_flow.py` (read-only).
+- Seed `day07.1`: 74 permissions (+13), 326 grants, chart +4 accounts (2240, 6200, 6210, 6220), 250 employees (MCUK
+  150, MIEG 62, MPME 38; scenario G's three in pay group `UK-MONTHLY-DEMO`), salaries, pay elements, the 0047
+  season-ticket loan (brought forward = H opening 1190), allocation shares, rule set `UK-ILLUSTRATIVE-2026`, 18
+  illustrative expense categories, 34 users linked to employees. Data quality 32 PASS / 0 FAIL / 28 N/A.
+- API: 47 routes (employees incl. `GET /employees/me`, workforce, rule sets, payroll runs and payslips, net-pay
+  adoption, allocation, liabilities and loans, expense claims and reimbursements, 2240 balances, requisitions,
+  timesheet cost flow); approvals queue gains payroll runs, both claim stages, reimbursement batches, requisitions;
+  journal detail links back to payroll runs, claims and batches.
+- UI: Payroll live (runs, run detail with payslips, journal preview and net-pay step, employees, rules, allocation
+  memo, liabilities and loans, My pay), Expenses live (claims, claim form usable at 390 px, approvals, reimbursement
+  batches, balances), Procurement requisitions, timesheet "Show cost flow".
+- Tests: scenario G (36 per-employee values, 12 totals, 11 figures, G-J1, L5 adopted as G-J2) and scenario B (10
+  figures, cost-flow links, disputed hours not provided) at engine, API and browser level from the YAML; e2e specs 23
+  and 24.
+- Docs: Day 7 plan, round log, backlog, stage report; database design §13, data dictionary, ERD, API specification
+  §22-24, Video 7 script, enterprise comparison (Workday, SAP SuccessFactors).
+
+### Changed
+- Day 4's stand-in L5 is linked to run `PAYROLL-UK-2026-10` as its net-pay journal (no posting); timesheets show a
+  cost-flow section; the Day 3 procurement layout gains a Requisitions tab; navigation shows Payroll and Expenses
+  live (3 destinations not built yet); pins for migration head 0007, 268 triggers, the new permissions and accounts.
+
 ## Day 6 — Construction project finance (2026-11-22)
 
 ### Added

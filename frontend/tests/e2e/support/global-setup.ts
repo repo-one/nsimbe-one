@@ -59,6 +59,9 @@ export default async function globalSetup(_config: FullConfig) {
   for (const [yamlName, jsonName] of conversions) convert(path.join(barDir, yamlName), jsonName)
   // Day 6: the non-bar demo inputs (BTH contract, take-on, budget split, forecast split, POs, TIU terms) shared with the backend tests.
   convert(path.join(backend, 'tests', 'fixtures', 'day6_demo.yaml'), 'demo-d6.json')
+  // Day 7: G (payroll: bar-G.json above, now read whole) and B (bar-B.json above, now with the cost-flow figures) are the bars under test; the
+  // non-bar payroll demo inputs (pay group, actors) are shared with the backend tests.
+  convert(path.join(backend, 'tests', 'fixtures', 'day7_demo.yaml'), 'demo-d7.json')
 
   // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
   const browser = await chromium.launch({ channel: 'msedge' })

@@ -626,6 +626,57 @@ DAY6_ROUTES = {
 }
 
 
+DAY7_ROUTES = {
+    ("GET", "/employees"),
+    ("GET", "/employees/me"),
+    ("GET", "/employees/{employee_id}"),
+    ("POST", "/employees"),
+    ("PUT", "/employees/{employee_id}"),
+    ("POST", "/employees/{employee_id}/salary"),
+    ("GET", "/workforce"),
+    ("GET", "/payroll-rule-sets"),
+    ("GET", "/payroll-runs"),
+    ("POST", "/payroll-runs"),
+    ("GET", "/payroll-runs/{run_id}"),
+    ("PUT", "/payroll-runs/{run_id}/inputs"),
+    ("POST", "/payroll-runs/{run_id}/calculate"),
+    ("POST", "/payroll-runs/{run_id}/submit"),
+    ("POST", "/payroll-runs/{run_id}/approve"),
+    ("POST", "/payroll-runs/{run_id}/reject"),
+    ("POST", "/payroll-runs/{run_id}/pay"),
+    ("POST", "/payroll-runs/{run_id}/adopt-net-pay"),
+    ("GET", "/payroll-runs/{run_id}/net-pay-candidates"),
+    ("GET", "/payroll-runs/{run_id}/allocation"),
+    ("GET", "/payslips/{run_id}/{employee_id}"),
+    ("GET", "/payroll-liabilities"),
+    ("GET", "/employee-loans"),
+    ("GET", "/expense-categories"),
+    ("GET", "/expense-claims"),
+    ("POST", "/expense-claims"),
+    ("GET", "/expense-claims/{claim_id}"),
+    ("PUT", "/expense-claims/{claim_id}"),
+    ("POST", "/expense-claims/{claim_id}/submit"),
+    ("POST", "/expense-claims/{claim_id}/manager-approve"),
+    ("POST", "/expense-claims/{claim_id}/finance-approve"),
+    ("POST", "/expense-claims/{claim_id}/reject"),
+    ("GET", "/expense-reimbursements"),
+    ("POST", "/expense-reimbursements"),
+    ("GET", "/expense-reimbursements/{batch_id}"),
+    ("POST", "/expense-reimbursements/{batch_id}/approve"),
+    ("POST", "/expense-reimbursements/{batch_id}/reject"),
+    ("GET", "/expense-balances"),
+    ("GET", "/timesheets/{timesheet_id}/cost-flow"),
+    ("GET", "/purchase-requisitions"),
+    ("POST", "/purchase-requisitions"),
+    ("GET", "/purchase-requisitions/{requisition_id}"),
+    ("PUT", "/purchase-requisitions/{requisition_id}"),
+    ("POST", "/purchase-requisitions/{requisition_id}/submit"),
+    ("POST", "/purchase-requisitions/{requisition_id}/approve"),
+    ("POST", "/purchase-requisitions/{requisition_id}/reject"),
+    ("POST", "/purchase-requisitions/{requisition_id}/convert"),
+}
+
+
 def seeded_template(directory: Path) -> Path:
     """A migrated database with the real seed (every demo actor, empty of transactions)."""
     from app.demo_data.seed import run_seed
@@ -712,6 +763,23 @@ def make_user(env: GlEnv, username: str, roles: list[tuple[str, str | None]]) ->
             )
         db.commit()
         env.user_ids[username] = user.id
+
+
+def add_role(env: GlEnv, username: str, role_code: str, company_code: str | None) -> None:
+    """Give an existing user one more role (a test setup, not an API call)."""
+    with env.session() as db:
+        company_ids = dict(db.execute(select(Company.code, Company.id)).all())
+        role_id = db.scalar(select(Role.id).where(Role.code == role_code))
+        user_id = db.scalar(select(User.id).where(User.username == username))
+        db.add(
+            UserRole(
+                user_id=user_id,
+                role_id=role_id,
+                company_id=company_ids[company_code] if company_code else None,
+                valid_from=today() - timedelta(days=400),
+            )
+        )
+        db.commit()
 
 
 class D3Api:
@@ -1109,6 +1177,52 @@ def d6_ledger_template(d5_ledger_template, tmp_path_factory) -> Path:
 @pytest.fixture
 def d6_ledger_env(d6_ledger_template, tmp_path):
     env = open_env(d6_ledger_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+# --- Day 7 worlds -----------------------------------------------------------------------
+# Scenario G adopts Day 4's L5 and its bank line carries the Day 4 match (BT-1007; B-J2's BT-1008),
+# so the Day 7 world is built on the Day 4 world WITH the reconciliation closed (the order of the
+# shared e2e database: Day 4's match before Days 5, 6 and 7). `d6_matched_template` adds the Day 5
+# and Day 6 walks; `d7_ledger_template` adds, through the API, scenario G (the run
+# PAYROLL-UK-2026-10 prepared by lauren.nicholls and approved by richard.ashworth: G-J1 posted; L5
+# adopted as the net pay, never re-posted) and the read of scenario B's cost-flow view. Tests copy
+# these databases (`open_env`); nobody changes the templates. The non-bar expense and requisition
+# demos are NOT in them (they post in November in the tests that need them).
+
+
+@pytest.fixture(scope="session")
+def d6_matched_template(d4_closed_template, tmp_path_factory) -> Path:
+    import bar_journeys
+
+    env = open_env(d4_closed_template, tmp_path_factory.mktemp("d6m_env"))
+    try:
+        ctx = d4_context(env)
+        bar_journeys.walk_day5(ctx)
+        bar_journeys.walk_day6(ctx)
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture(scope="session")
+def d7_ledger_template(d6_matched_template, tmp_path_factory) -> Path:
+    import bar_journeys
+
+    env = open_env(d6_matched_template, tmp_path_factory.mktemp("d7_ledger_env"))
+    try:
+        bar_journeys.walk_day7(d4_context(env))
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture
+def d7_ledger_env(d7_ledger_template, tmp_path):
+    env = open_env(d7_ledger_template, tmp_path)
     yield env
     close_env(env)
 

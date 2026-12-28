@@ -40,8 +40,8 @@ Bar: `CONVENTIONS.md` §3, §4, §6, §8 and `scenario-day2-materials-journal.*`
 - **Trial balance and ledger** come from posted ledger entries only, cumulative to the as-at date; drafts and
   rejected journals never count. Day 2 does not yet roll income and expense into retained earnings at year end
   (Day 9).
-- **Not yet in force:** foreign-currency manual journals (Day 5); sub-ledger postings from bank and payroll
-  (Days 4 and 7). AP/AR postings and the rounding-residue rule arrived on Day 3 (below).
+- **Not yet in force on Day 2:** foreign-currency manual journals (Day 5); sub-ledger postings from bank and payroll
+  (Days 4 and 7, below). AP/AR postings and the rounding-residue rule arrived on Day 3 (below).
 
 ## Rules in force from Day 3 (AP, AR and contractors)
 Bar: `scenario-A`, `scenario-B`, `scenario-C` (`.md`/`.yaml`), `CONVENTIONS.md` §3-§7. Engines:
@@ -172,5 +172,42 @@ Engines: `backend/app/engines/fx/`, `engines/treasury/`, `engines/settlement.py`
 - **Workflows.** Budgets, take-ons, forecasts, variations, WIP valuations and retention releases are prepared and then
   approved by a different user; approved records are immutable.
 
+## Rules in force from Day 7 (workforce finance)
+- **Payroll rules are illustrative** (CONVENTIONS §7): the stored rule set `UK-ILLUSTRATIVE-2026` carries scenario G's
+  inputs; engines read the stored rule set, never constants. Payroll runs are per company, pay group and month (one
+  live run per company + pay group + period); built for MCUK only.
+- **Calculation** (per employee, `Decimal` only, each component rounded once `HALF_UP` to the minor unit; a rounded
+  component feeds later components at its rounded value — CONVENTIONS §3):
+  salary = annual ÷ 12; overtime = hours × multiplier × (annual ÷ hours divisor), the hourly rate not rounded;
+  gross = salary + overtime + allowances; employee pension = gross × rate; income tax = rate × max(0, gross − rounded
+  employee pension − threshold); employee NIC = rate × max(0, gross − threshold); net pay = gross − pension − tax − NIC
+  − post-tax deductions (a negative net pay refuses the run, naming the employee); employer NIC = rate × max(0, gross
+  − threshold); employer pension = gross × rate; employer cost = gross + employer NIC + employer pension.
+- **Payroll journal** (bar G-J1): posted when the run is approved by a user other than the preparer; aggregated by
+  account with no dimensions: Dr 6000 salaries, 6010 overtime, 6020 allowances, 6100 employer NIC, 6110 employer
+  pension / Cr 2210 PAYE and NIC (tax + both NICs), 2220 pension (both), each post-tax deduction's account
+  (season-ticket loan repayment → 1190), 2230 net wages. Source `payroll`, series PY; not reversible manually.
+- **Net pay** (bar G-J2): Dr 2230 / Cr the bank GL of the run's bank account, dated the pay date. Where a matching
+  posted stand-in exists (same company, reference = run number, GL date = pay date, exactly Dr 2230 / Cr bank net pay,
+  no other lines, not linked) the run adopts it and refuses to post a second one; any difference → 409
+  `net_pay_journal_mismatch`. A journal can be adopted by one run only.
+- **Liabilities and loans.** 2210/2220/2230 per run and as balances at a date, reconciled to the ledger; employee loan
+  balance = brought-forward balance − payroll repayments; Σ loans = 1190 ledger balance.
+- **Cost allocation** = `HALF_UP`(employer cost × share) per allocation line, residue to the largest share so each
+  employee ties to the minor unit. A memo: never posted, never in project actual cost.
+- **Expense claims.** Category → GL account; mileage = miles × illustrative rate; lines over the illustrative policy
+  limit need a justification. Manager approval by the claimant's line manager (≠ claimant); finance approval (≠
+  claimant, ≠ manager approver) posts Dr expense account per line (project, cost centre on the line) / Cr 2240
+  Employee expenses payable (counterparty `employee`). Lines with a project reach Day 6 project actuals through the
+  ledger (category from the account).
+- **Reimbursement.** A batch of approved unpaid claims, prepared and approved by different users, posts Dr 2240 per
+  employee / Cr the bank GL of the chosen bank account. 2240 lines must carry an `employee` counterparty (database
+  trigger); `employee` is allowed only on 2240 and 1190.
+- **Requisitions** post nothing and are not commitments; approved by a budget holder (≠ requester) and converted to a
+  Day 3 draft PO, which becomes a commitment only when approved (Day 6 rule).
+- **Contractor hours (bar B).** Approved hours × rate = self-bill = B-J1 5200 line = project actual cost from the
+  timesheet = amount paid. Disputed hours create no journal, payable or accrual: they are a contingent liability,
+  disclosed and not provided (IAS 37.86).
+
 ## Added by later stages
-payroll (Day 7), reporting (Day 8), close (Day 9).
+reporting (Day 8), close (Day 9).

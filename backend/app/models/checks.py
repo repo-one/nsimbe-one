@@ -65,3 +65,16 @@ def exactly_one(first: str, second: str) -> str:
 def line_value(quantity: str, price: str, amount: str) -> str:
     """amount = HALF_UP(quantity_centi x unit_price_minor / 100) in integer arithmetic."""
     return f"{amount} = ({quantity} * {price} + 50) / 100"
+
+
+def positive_decimal_text(column: str, maximum: int) -> str:
+    """A positive decimal text with any decimals ('1.5', '2', '1.50'), at most `maximum`."""
+    return (
+        f"{column} GLOB '[0-9]*' AND {column} NOT GLOB '*[^0-9.]*' "
+        f"AND {column} NOT GLOB '*.*.*' AND {column} NOT GLOB '*.' "
+        f"AND CAST({column} AS REAL) > 0 AND CAST({column} AS REAL) <= {maximum}"
+    )
+
+
+def not_blank(column: str) -> str:
+    return f"length(trim({column})) > 0"

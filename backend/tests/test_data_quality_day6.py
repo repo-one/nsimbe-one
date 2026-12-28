@@ -428,7 +428,7 @@ def test_integrity_checks_are_not_applicable_on_the_fresh_seed_never_pass(fresh)
         assert results[name].status == NOT_APPLICABLE, name
         assert results[name].checked == 0
         assert results[name].note.startswith("no ")
-    assert report.summary == "27 PASS, 0 FAIL, 23 NOT APPLICABLE"
+    assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
     assert report.ok
 
 

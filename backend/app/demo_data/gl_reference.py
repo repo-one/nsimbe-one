@@ -4,7 +4,8 @@ All data is fictional. The chart holds the 33 bar accounts (`BAR_CHART_OF_ACCOUN
 text before any parenthetical in the bar table and the parenthetical, where useful, is the
 description) plus the 7 bank GL accounts Day 4 adds (`DAY4_BANK_ACCOUNTS`; CONVENTIONS s.8 allows
 new accounts but never a change to a bar code) and the 2 intercompany accounts Day 5 adds
-(`DAY5_INTERCOMPANY_ACCOUNTS`): 42 in all (`CHART_OF_ACCOUNTS`, sorted by code).
+(`DAY5_INTERCOMPANY_ACCOUNTS`) and the 4 workforce accounts Day 7 adds (`DAY7_ACCOUNTS`): 46 in
+all (`CHART_OF_ACCOUNTS`, sorted by code).
 """
 
 from sqlalchemy import select
@@ -89,9 +90,31 @@ DAY5_INTERCOMPANY_ACCOUNTS = (
     _account("2300", "Intercompany payable", "liability", "Cr"),
 )
 
+# Day 7 (docs/architecture/day-07-plan.md, "Fixed decisions" and "Phase B adjustments"): 2240 is the
+# employee control account for expense claims. `chart_of_accounts.control_type` allows only
+# 'customer' and 'supplier' (CHECK), so 2240 keeps control_type NULL; migration 0007 instead has a
+# trigger that requires every 2240 journal line to carry counterparty type 'employee'.
+DAY7_ACCOUNTS = (
+    _account(
+        "2240",
+        "Employee expenses payable",
+        "liability",
+        "Cr",
+        description="approved expense claims not yet reimbursed; every line carries an employee",
+    ),
+    _account("6200", "Travel and subsistence", "expense", "Dr"),
+    _account("6210", "Mileage", "expense", "Dr"),
+    _account("6220", "Tools, PPE and site sundries", "expense", "Dr"),
+)
+
 CHART_OF_ACCOUNTS = tuple(
     sorted(
-        (*BAR_CHART_OF_ACCOUNTS, *DAY4_BANK_ACCOUNTS, *DAY5_INTERCOMPANY_ACCOUNTS),
+        (
+            *BAR_CHART_OF_ACCOUNTS,
+            *DAY4_BANK_ACCOUNTS,
+            *DAY5_INTERCOMPANY_ACCOUNTS,
+            *DAY7_ACCOUNTS,
+        ),
         key=lambda row: row["code"],
     )
 )

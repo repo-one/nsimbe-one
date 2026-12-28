@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.engines.contractors.timesheets import value_of_hours
 from app.engines.fx.revaluation import MONTH_NAMES
@@ -20,12 +20,16 @@ from app.models import (
     Customer,
     CustomerInvoice,
     CustomerReceipt,
+    Employee,
+    ExpenseReimbursementBatch,
+    ExpenseReport,
     FinancialPeriod,
     FxRevaluation,
     FxTransaction,
     IntercompanyTransaction,
     JournalHeader,
     PaymentBatch,
+    PayrollRun,
     Project,
     ProjectBudget,
     ProjectCost,
@@ -35,6 +39,7 @@ from app.models import (
     ProjectTakeOn,
     ProjectVariation,
     PurchaseOrder,
+    PurchaseRequisition,
     ReconciliationAdjustment,
     ReconciliationSession,
     Supplier,
@@ -42,6 +47,7 @@ from app.models import (
     SupplierInvoice,
     SuspenseItem,
     Timesheet,
+    User,
     WorkInProgress,
 )
 from app.permissions import codes
@@ -325,6 +331,126 @@ def _project_items(db: Session, access: AccessContext, company_id: int, add) -> 
         put("retention_release", release, release.certificate_number, release.release_minor)
 
 
+def _workforce_items(db: Session, access: AccessContext, company_id: int, add) -> None:
+    """Day 7: payroll runs, expense claims (manager and finance stages), reimbursement batches and
+    purchase requisitions awaiting the caller (never their own)."""
+    held = access.permissions_for(company_id)
+    me = access.user.id
+    currency = db.get(Company, company_id).functional_currency_code
+    if codes.PAYROLL_APPROVE in held:
+        for run in db.scalars(
+            select(PayrollRun).where(
+                PayrollRun.company_id == company_id,
+                PayrollRun.status == "pending_approval",
+                PayrollRun.prepared_by_user_id != me,
+            )
+        ):
+            add(
+                "payroll_run",
+                run,
+                run.run_number,
+                f"{run.pay_group}: {run.employee_count} employees",
+                run.total_employer_cost_minor,
+                currency,
+                run.submitted_at,
+            )
+    people = {
+        e.id: e for e in db.scalars(select(Employee).where(Employee.company_id == company_id))
+    }
+
+    def name(employee_id: int) -> str:
+        return f"{people[employee_id].first_name} {people[employee_id].last_name}"
+
+    # Manager stage: the claimant's line manager's user, never the claimant.
+    manager = aliased(Employee)
+    for claim in db.scalars(
+        select(ExpenseReport)
+        .join(Employee, Employee.id == ExpenseReport.employee_id)
+        .join(manager, manager.id == Employee.line_manager_employee_id)
+        .where(
+            ExpenseReport.company_id == company_id,
+            ExpenseReport.status == "submitted",
+            manager.user_id == me,
+            ExpenseReport.claimant_user_id.is_distinct_from(me),
+        )
+    ):
+        add(
+            "expense_claim",
+            claim,
+            claim.claim_number,
+            name(claim.employee_id),
+            claim.total_minor,
+            currency,
+            claim.submitted_at,
+            "manager_approve",
+        )
+    if codes.EXPENSES_FINANCE_APPROVE in held:
+        for claim in db.scalars(
+            select(ExpenseReport).where(
+                ExpenseReport.company_id == company_id,
+                ExpenseReport.status == "manager_approved",
+                ExpenseReport.claimant_user_id.is_distinct_from(me),
+                ExpenseReport.manager_approved_by_user_id != me,
+            )
+        ):
+            add(
+                "expense_claim",
+                claim,
+                claim.claim_number,
+                name(claim.employee_id),
+                claim.total_minor,
+                currency,
+                claim.manager_approved_at,
+                "finance_approve",
+            )
+    if codes.EXPENSES_REIMBURSE_APPROVE in held:
+        for batch in db.scalars(
+            select(ExpenseReimbursementBatch).where(
+                ExpenseReimbursementBatch.company_id == company_id,
+                ExpenseReimbursementBatch.status == "pending_approval",
+                ExpenseReimbursementBatch.prepared_by_user_id != me,
+            )
+        ):
+            claimants = set(
+                db.scalars(
+                    select(ExpenseReport.claimant_user_id).where(
+                        ExpenseReport.reimbursement_batch_id == batch.id
+                    )
+                )
+            )
+            if me in claimants:
+                continue
+            claims = db.scalar(
+                select(func.count()).where(ExpenseReport.reimbursement_batch_id == batch.id)
+            )
+            add(
+                "expense_reimbursement",
+                batch,
+                batch.batch_number,
+                f"{claims} claim{'' if claims == 1 else 's'}",
+                batch.total_minor,
+                currency,
+                batch.prepared_at,
+            )
+    if codes.PROCUREMENT_REQUISITIONS_APPROVE in held:
+        for req in db.scalars(
+            select(PurchaseRequisition).where(
+                PurchaseRequisition.company_id == company_id,
+                PurchaseRequisition.status == "pending_approval",
+                PurchaseRequisition.requested_by_user_id != me,
+            )
+        ):
+            add(
+                "purchase_requisition",
+                req,
+                req.requisition_number,
+                db.get(User, req.requested_by_user_id).full_name,
+                req.total_minor,
+                currency,
+                req.submitted_at,
+            )
+
+
 def approval_queue(db: Session, access: AccessContext, company_id: int) -> schemas.ApprovalQueue:
     """Documents in `company_id` that the caller may decide now (never their own)."""
     require_company(access, company_id)
@@ -495,5 +621,6 @@ def approval_queue(db: Session, access: AccessContext, company_id: int) -> schem
     _banking_items(db, held, me, company_id, add)
     _treasury_items(db, access, company_id, add)
     _project_items(db, access, company_id, add)
+    _workforce_items(db, access, company_id, add)
     items.sort(key=lambda item: (item.submitted_at or datetime.max, item.type, item.id))
     return schemas.ApprovalQueue(company_id=company_id, items=items, total=len(items))

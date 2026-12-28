@@ -127,15 +127,15 @@ def _holders(session: Session) -> dict[str, set[str]]:
 # --- version and counts -----------------------------------------
 
 
-def test_seed_version_is_day06_1(seeded):
-    assert SEED_VERSION == "day06.1"
+def test_seed_version_is_day07_1(seeded):
+    assert SEED_VERSION == "day07.1"
     value = seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-    assert value == "day06.1"
+    assert value == "day07.1"
 
 
 def test_day6_counts(seeded):
-    assert seeded.scalar(text("SELECT count(*) FROM permissions")) == 61  # 53 + 8
-    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == 269  # 247 + 22
+    assert seeded.scalar(text("SELECT count(*) FROM permissions")) == 74  # 61 + 13 (Day 7)
+    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == 326  # 269 + 57 (Day 7)
     assert seeded.scalar(text("SELECT count(*) FROM projects")) == 12
     assert seeded.scalar(text("SELECT count(*) FROM users")) == 37
 
@@ -263,7 +263,7 @@ def test_two_resets_give_identical_tables_by_sha256(engine):
     for reset in (False, True, True):
         report = run_seed(engine, DEMO_DATE, DEMO_PASSWORD, reset=reset)
         assert report.ok
-        assert report.summary == "27 PASS, 0 FAIL, 23 NOT APPLICABLE"
+        assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
         with SessionLocal(bind=engine) as session:
             digests.append(table_digest(session))
     assert len(set(digests)) == 1

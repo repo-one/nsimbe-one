@@ -1,11 +1,11 @@
-# API specification (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
+# API specification (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
 
 The machine-readable spec is [`docs/api/openapi.json`](docs/api/openapi.json), generated from the live
 app. A test (`backend/tests/test_docs_openapi.py`) fails if the committed file differs from
-`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 to Day 6 route lists. Regenerate after any
+`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 to Day 7 route lists. Regenerate after any
 API change, from the repo root (PowerShell):
 
 ```powershell
@@ -18,12 +18,12 @@ isolation). Everything here was checked against the routers in `backend/app/api/
 described in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) and
 [`docs/database/data-dictionary.md`](docs/database/data-dictionary.md).
 
-There are 195 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts) and the 33 of Day 6 (section 19: the project-finance portfolio and figures, budgets, the take-on, variations, forecasts, work in progress and retention). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34, the 28 and the 33 were counted from the committed `docs/api/openapi.json`, which has 195 operations. Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
+There are 242 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts) the 33 of Day 6 (section 19: the project-finance portfolio and figures, budgets, the take-on, variations, forecasts, work in progress and retention) and the 47 of Day 7 (section 22: employees and the workforce overview, payroll runs, payslips, liabilities and loans, expense claims and reimbursements, purchase requisitions and the timesheet cost flow). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34, the 28, the 33 and the 47 were counted from the committed `docs/api/openapi.json`, which has 242 operations. Day 7 also changes 10 existing operations (the approval queue and the nine journal endpoints: new journal sources, the `employee` counterparty type and the `source_document` link; see 22.9). Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
 only writes are the ones login and logout make to `user_sessions`, `users.last_login_at` and
 `audit_logs`. Day 2 adds the journal workflow: seven endpoints that create, change and post journals
 and write audit rows (sections 8 and 9). Day 2 documents all nine PART 13 headings for every
 endpoint (method, purpose, request schema, response schema, validation, permissions, error handling,
-database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, Day 5 for its 28 endpoints and the 50 changed ones in section 16, and Day 6 for its 33 endpoints and the 7 changed ones in section 19. Endpoints for the remaining PART 13 resources (employees, payroll, expenses, reports, budgets, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
+database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, Day 5 for its 28 endpoints and the 50 changed ones in section 16, Day 6 for its 33 endpoints and the 7 changed ones in section 19, and Day 7 for its 47 endpoints and the 10 changed ones in section 22. Endpoints for the remaining PART 13 resources (reports, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
 
 ## 1. Authentication
 
@@ -517,9 +517,11 @@ Day 5 adds the 28 rows above that follow the Day 4 rows (details in section 16, 
 
 Day 6 adds the 33 rows that follow the Day 5 rows in this table (details in section 19, where each row is expanded under the nine PART 13 headings) and changes 7 existing operations listed in 19.11: `GET /projects` carries the project master data, `POST /contracts` and the two contract reads carry the billing basis and retention terms, `GET /approvals` lists six more item types, and `GET /debtor-ageing` and `GET /customers/{customer_id}/statement` reduce retention held by a retention release.
 
+Day 7 adds 47 rows (details in section 22, where each row is expanded under the nine PART 13 headings): `/employees` (6) and `/workforce`, `/payroll-rule-sets`, `/payroll-runs` (12), `/payslips/{run_id}/{employee_id}`, `/payroll-liabilities`, `/employee-loans`, `/expense-categories`, `/expense-claims` (8), `/expense-reimbursements` (5), `/expense-balances`, `/purchase-requisitions` (8) and `GET /timesheets/{timesheet_id}/cost-flow`. It changes 10 existing operations listed in 22.9: `GET /approvals` lists four more item types and the nine journal endpoints carry the new sources, the `employee` counterparty type and the `source_document` link.
+
 ## 7. Known limitations and open issues
 
-Day 3 limits are listed in section 12, Day 4 limits in section 15, Day 5 limits in section 18 and Day 6 limits in section 21; the items below are from Days 1 and 2 and still stand unless section 12, 15, 18 or 21 says otherwise.
+Day 3 limits are listed in section 12, Day 4 limits in section 15, Day 5 limits in section 18, Day 6 limits in section 21 and Day 7 limits in section 24; the items below are from Days 1 and 2 and still stand unless section 12, 15, 18, 21 or 24 says otherwise.
 
 - `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults: served at the application root (not
   under `/api/v1`) and unauthenticated. Acceptable for local development on synthetic data; they should
@@ -5808,3 +5810,1525 @@ Where the code differs from `docs/architecture/day-06-plan.md`, the code is desc
 - **The portfolio is computed whole and sliced.** `GET /project-finance` and `GET /retention` compute every row and apply `limit` and `offset` afterwards; `total` is the full count. With MCUK's 5 projects (MIEG has 4, MPME 3; 12 is the group) this is not an issue; it would be at the volume of an enterprise portfolio.
 - **Rates for foreign-currency purchase orders.** A commitment in a currency with no exact-date rate for the as-at date is listed with a flag, left out of every total and counted in `excluded_count`; the figure endpoints do not fail.
 - **Future periods.** Releases 2 and the receipts of scenario C fall in periods that are not open in the shared demonstration database. They are exercised through the engines and these endpoints in isolated databases whose periods are opened by a test helper, and in the browser on a second database seeded with a later demonstration date; no Day 6 code opens a period in the shared databases.
+
+## 22. Day 7 endpoints: workforce, payroll, expenses and requisitions
+
+47 new endpoints under `/api/v1`, all requiring the session cookie: 8 for employees, the workforce overview and the rule sets, 15 for payroll runs, payslips, liabilities and loans, 15 for expenses, 8 for purchase requisitions and 1 for the timesheet cost flow (21 that only read and 26 that write). Day 7 also changes 10 existing operations (22.9): the approval queue and the nine journal endpoints. The numbers are counted from the committed `docs/api/openapi.json`, which has 242 operations.
+
+**Nothing in this section is simulated: every figure is computed by the engines from the stored rule set, the employee master data and the posted ledger, and every state change is a database write inside one transaction.** Statements that apply to the whole section and to every screen that shows these figures (PART 8):
+
+1. **Payroll rules are illustrative, not HMRC.** The scope warning is returned verbatim on every payroll run and payslip response and shown on every payroll screen that shows a figure: *"Statutory payroll is outside the validated scope of this demonstration. The tax, NIC and pension rules are illustrative flat rules, not HMRC tax tables."* Statutory payroll, RTI and HMRC filing are not built.
+2. **The cost allocation of payroll to cost centres and projects is a memo, not posted.** The payroll journal is aggregated by account with no dimensions (scenario G); the allocation is labelled "Memo allocation - not posted to the ledger; not in project actual cost" and changes no Day 6 figure. Costs that do reach Day 6 project actuals do so through the ledger: contractor self-bills (scenario B) and approved expense claim lines.
+3. **The demonstration payroll processes three employees.** 250 employees are seeded; only the three scenario-G employees (pay group `UK-MONTHLY-DEMO`) are on the processed October payroll. The other 247 are master data, labelled "not processed in the demo". Payroll is built for the UK entity (MCUK) only; MIEG and MPME employees can claim expenses.
+4. **Where the demonstration posts.** In the shared demonstration database the only MCUK October journal Day 7 posts is G-J1 (the payroll run). Day 4's manual stand-in L5 is adopted as the run's net-pay journal G-J2, never re-posted. Expense claims, reimbursements and requisitions are MCUK November 2026, project MRD, paid from bank account `BA-UK-GBP-02` (GL 1011).
+
+What is not built is listed in section 24.
+
+### 22.1 Conventions shared by every Day 7 endpoint
+
+**Order of checks.** The first failing check decides the response: 1. no valid session: 401 `not_authenticated`, before request validation; 2. request validation by the schema (types, bounds; unknown fields refused on the request bodies): 422 with FastAPI's list body (section 2); 3. company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`; 4. segregation of duties, before the permission check on a decision: 403 `segregation_of_duties`; 5. the engine: status (409 `invalid_status`), then the rules (the codes under each endpoint).
+
+**Per-company permissions.** As Days 2 to 6: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment. The thirteen Day 7 permissions are in 22.2. `SYS_ADMIN` holds none; `AUDITOR` reads and changes nothing. Employees with the role `EMPLOYEE` see **only their own** claims, requisitions and payslips (a payslip or claim that is not theirs is 404). Salaries and payslips are visible only to the holders of `payroll.read` (`GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR`) and, for their own record, to the employee.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any error rolls back everything, so a refused action leaves the data as it was. A posting (payroll approval and net pay, expense finance approval, reimbursement approval) inserts the journal, its lines and ledger entries inside the same transaction as the change to the workflow record: a run, claim or batch is never `approved` without its posted journal, and the journal never posts without it (database triggers back this). A database IntegrityError that slips past the engine returns 409 `conflict` ("The change conflicts with existing data; reload and try again.").
+
+**Statuses.**
+
+| Record | Statuses | Moves |
+|---|---|---|
+| Payroll run | `draft`, `calculated`, `pending_approval`, `approved`, `paid` | create gives `draft`; inputs and calculate give `calculated` (changing inputs returns to `draft`); submit gives `pending_approval`; approve posts the run journal and gives `approved`; pay (post net pay) or adopt-net-pay gives `paid`. Reject returns the run to `draft` with who, when and why kept. `paid` is final; a posted run is immutable and **reversal is not built** (correction would be a reversal of the run's journals). |
+| Expense claim | `draft`, `submitted`, `manager_approved`, `approved`, `rejected`, `paid` | submit; manager approval; finance approval posts and gives `approved`; either stage may reject with a reason (a rejected claim reopens to `draft` when edited); a reimbursement batch's approval gives `paid`. |
+| Reimbursement batch | `pending_approval`, `approved`, `rejected` | prepare creates `pending_approval`; approval posts the payment and marks its claims paid; reject releases the claims. `approved` and `rejected` are final. |
+| Purchase requisition | `draft`, `pending_approval`, `approved`, `rejected`, `converted`, `cancelled` | submit; approve or reject; convert (approved only) creates the Day 3 draft purchase order and gives `converted`. Cancellation exists in the engine and the database; no Day 7 endpoint cancels a requisition. |
+
+**Segregation of duties** (engine, API and database): the approver of a payroll run or a reimbursement batch is never its preparer; a claim's manager approver and finance approver are never the claimant and never the same user; a requisition's approver is never its requester. Each is a CHECK constraint (`DATABASE_DESIGN.md` 13.7) and is also checked by the engine and the API (403 `segregation_of_duties`); the approval queue and `allowed_actions` hide what the caller may not do, and the endpoints re-check everything.
+
+**`allowed_actions`.** Every Day 7 record carries `allowed_actions`, computed on the server for the caller from status, per-company permission and segregation of duties. Payroll run: `set_inputs`, `calculate`, `submit` (with `payroll.prepare`); `approve`, `reject`, `pay`, `adopt_net_pay` (with `payroll.approve`, never for the preparer). Claim: `edit`, `submit`, `manager_approve`, `finance_approve`, `reject`. Batch: `approve`, `reject`. Requisition: `edit`, `submit`, `approve`, `reject`, `convert`. Employee: `edit`, `change_salary`. The UI shows only these.
+
+**Money, hours and percentages.** Amounts are integer `*_minor`, never floats, in the company's functional currency (every response says which in `currency_code`). Overtime hours are integer centi-hours (hundredths of an hour) in requests (`overtime_hours_centi`); requisition quantities are centi-units. Percentages and shares are text with two decimals. Every payslip component is computed per employee, rounded once `HALF_UP` to the minor unit, and a rounded component feeds later components at its rounded value (`CONVENTIONS.md` section 3). `as_at` is `YYYY-MM-DD` only and defaults to the demonstration date.
+
+**Lists.** Employees, runs, claims, batches and requisitions take `limit` (1 to 200, default 50) and `offset`; the response is `{items, total}` (employees add `pay_visible`; batches add `unpaid_claims`). Figure endpoints (liabilities, loans, balances, allocation, cost flow) are reports, not lists.
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: `detail.candidates` on `net_pay_journal_exists`; `detail.field` and `detail.differences` on `net_pay_journal_mismatch`; `detail.run_id` and `detail.run_number` on `run_exists`; `detail.employee_number` on `negative_net_pay`, `no_salary`, `loan_overpaid` and `allocation_shares_invalid`; `detail.status` on `invalid_status`.
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company |
+| 404 | `not_found` | the record or company does not exist or is not accessible (including another person's payslip or claim) |
+| 403 | `segregation_of_duties` | the preparer, requester, claimant or manager approver tries to decide a record they may not |
+| 409 | `invalid_status` | the action does not fit the record's status |
+| 409 | `period_not_open` | the GL date (or the pay date for net pay) is in a closed or future period |
+| 409 | `net_pay_journal_exists` | a posted journal already references the run: adopt it instead of posting a second net pay |
+| 409 | `net_pay_journal_mismatch` | the journal offered for adoption differs from the run's net pay (the field is named) |
+| 422 | `invalid_reason` | a rejection reason shorter than 5 or longer than 500 characters |
+| 422 | `journal_invalid` | the ledger engine refused the journal; nothing was saved |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | `list body` | request-schema violation |
+
+### 22.2 Day 7 permission catalogue
+
+Thirteen permissions added by `backend/app/demo_data/day7_access.py` (seed `day07.1`: 74 permissions and 326 role grants at head, 13 and 57 added), judged per company. The grants below were read from a temporary database seeded at head.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `workforce.employees.read` | View employees: name, job title, department, cost centre and line manager (pay fields need `payroll.read`). | `GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `AUDITOR`, `PROJECT_MANAGER`, `PROJECT_ACCOUNTANT` |
+| `workforce.employees.manage` | Create and edit employees, salary history, standard pay elements and allocation shares. | `HR_PAYROLL` |
+| `payroll.read` | View payroll runs, payslips, employee pay, liabilities, loans and the cost allocation. | `GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR` |
+| `payroll.prepare` | Create, calculate and submit a payroll run. | `HR_PAYROLL` |
+| `payroll.approve` | Approve or reject a payroll run prepared by someone else, which posts it, post the net pay and adopt the net pay journal. | `GROUP_FD`, `FD`, `FC` |
+| `expenses.claim` | Create and submit expense claims for yourself (a linked employee is needed). | `GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `PROJECT_MANAGER`, `PROJECT_ACCOUNTANT`, `AP_OFFICER`, `AR_OFFICER`, `TREASURY_ANALYST`, `EMPLOYEE` |
+| `expenses.read` | View all expense claims and reimbursement batches of the company. | `GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `AUDITOR`, `AP_OFFICER` |
+| `expenses.manager.approve` | Approve or reject an expense claim as the line manager (also judged by the line-manager link), never your own claim. | `FM`, `PROJECT_MANAGER` |
+| `expenses.finance.approve` | Give the finance approval of an expense claim, which posts it; not your own claim and not as the manager approver of the same claim. | `FC`, `FM` |
+| `expenses.reimburse.prepare` | Prepare an expense reimbursement batch from approved, unpaid claims. | `AP_OFFICER` |
+| `expenses.reimburse.approve` | Approve or reject a reimbursement batch prepared by someone else, which posts the payment. | `FC`, `FM` |
+| `procurement.requisitions.create` | Raise and submit a purchase requisition. | `GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `PROJECT_MANAGER`, `PROJECT_ACCOUNTANT`, `AP_OFFICER`, `AR_OFFICER`, `TREASURY_ANALYST`, `EMPLOYEE` |
+| `procurement.requisitions.approve` | Approve or reject a purchase requisition raised by someone else (budget holder). | `FC`, `FM`, `PROJECT_MANAGER` |
+
+In the demonstration data (MCUK) the Day 7 journeys use: `lauren.nicholls` (HR/Payroll Officer) to create, calculate and submit the October run `PAYROLL-UK-2026-10`, with `richard.ashworth` (Financial Controller) approving it and adopting the stand-in L5; `callum.reid` (Employee) to claim, `michael.brennan` (Project Manager, the line manager) to approve at the manager stage, `james.holloway` (Financial Manager) at the finance stage, `sophie.hartley` (AP officer) to prepare the reimbursement batch and `richard.ashworth` to approve it; `rachel.stanton` (Project Manager) to raise a requisition, `james.holloway` to approve it and `hannah.doyle` to convert it; `hannah.doyle` to read the timesheet cost flow; `samuel.fenwick` (Auditor) reads everything and changes nothing. These are the actors of the plan; the permissions above are what the code checks.
+
+### 22.3 Day 7 schemas
+
+Generated from the live OpenAPI components: 98 schema names are new (the 17 request schemas first, then the 81 response schemas; two of the 81 are Day 3 and Day 4 schemas that FastAPI renamed, see below). The Day 7 request schemas refuse unknown fields (422). Bounds are those of the schema; the engine may be stricter (stated per endpoint). `RejectBody` is Day 3's existing schema (`reason`). Amounts are integer `*_minor` in the company's functional currency. `UserRef`, `JournalLink`, `DimensionRef` and `Page` shapes are as on Days 2 to 6. Two schema names collide with Day 7 names and FastAPI renames them in `openapi.json`, with no change of shape: Day 4's `BankAccountRef` is now `app__schemas__bank__BankAccountRef` and Day 3's `ContractorSummary` is now `app__schemas__parties__ContractorSummary`; the Day 7 `BankAccountRef` and `ContractorSummary` are `app__schemas__payroll__BankAccountRef` and `app__schemas__workforce__ContractorSummary`.
+
+**Request schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `AdoptBody` | `journal_id` | integer (min 1; max 2147483647) | yes |
+| `BatchCreate` | `bank_account_code` | string (min length 0; max length 30) or null | no |
+| `BatchCreate` | `bank_account_id` | integer (min 1; max 2147483647) or null | no |
+| `BatchCreate` | `claim_ids` | array of integer (min 1; max 2147483647) or null | no |
+| `BatchCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `BatchCreate` | `payment_date` | date | yes |
+| `ClaimCreate` | `claim_date` | date or null | no |
+| `ClaimCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `ClaimCreate` | `employee_id` | integer (min 1; max 2147483647) or null | no |
+| `ClaimCreate` | `lines` | array of ClaimLineInput | no |
+| `ClaimCreate` | `purpose` | string (min length 0; max length 200) | yes |
+| `ClaimLineInput` | `amount_minor` | integer (min 1; max 10000000000000) or null | no |
+| `ClaimLineInput` | `category_code` | string (min length 0; max length 30) or null | no |
+| `ClaimLineInput` | `category_id` | integer (min 1; max 2147483647) or null | no |
+| `ClaimLineInput` | `cost_centre_code` | string (min length 0; max length 30) or null | no |
+| `ClaimLineInput` | `cost_centre_id` | integer (min 1; max 2147483647) or null | no |
+| `ClaimLineInput` | `description` | string (min length 0; max length 200) | yes |
+| `ClaimLineInput` | `expense_date` | date | yes |
+| `ClaimLineInput` | `justification` | string (min length 0; max length 500) or null | no |
+| `ClaimLineInput` | `miles_centi` | integer (min 1; max 10000000) or null | no |
+| `ClaimLineInput` | `project_code` | string (min length 0; max length 30) or null | no |
+| `ClaimLineInput` | `project_id` | integer (min 1; max 2147483647) or null | no |
+| `ClaimLineInput` | `receipt_reference` | string (min length 0; max length 100) or null | no |
+| `ClaimReject` | `reason` | string (min length 3; max length 500) | yes |
+| `ClaimReject` | `stage` | string (one of `manager`, `finance`) | yes |
+| `ClaimUpdate` | `lines` | array of ClaimLineInput or null | no |
+| `ClaimUpdate` | `purpose` | string (min length 0; max length 200) or null | no |
+| `ConvertBody` | `order_date` | date or null | no |
+| `ConvertBody` | `supplier_code` | string (min length 0; max length 50) or null | no |
+| `EmployeeCreate` | `annual_salary_minor` | integer (min 1; max 10000000000000) or null | no |
+| `EmployeeCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `EmployeeCreate` | `cost_centre_id` | integer (min 1; max 2147483647) | yes |
+| `EmployeeCreate` | `department_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeCreate` | `employment_type` | string (one of `permanent`, `fixed_term`) | yes |
+| `EmployeeCreate` | `first_name` | string (min length 0; max length 100) | yes |
+| `EmployeeCreate` | `job_title` | string (min length 0; max length 100) | yes |
+| `EmployeeCreate` | `last_name` | string (min length 0; max length 100) | yes |
+| `EmployeeCreate` | `line_manager_employee_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeCreate` | `pay_group` | string (min length 0; max length 30) | yes |
+| `EmployeeCreate` | `salary_effective_from` | date or null | no |
+| `EmployeeCreate` | `start_date` | date | yes |
+| `EmployeeCreate` | `user_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeUpdate` | `cost_centre_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeUpdate` | `department_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeUpdate` | `employment_type` | string (one of `permanent`, `fixed_term`) or null | no |
+| `EmployeeUpdate` | `first_name` | string (min length 0; max length 100) or null | no |
+| `EmployeeUpdate` | `job_title` | string (min length 0; max length 100) or null | no |
+| `EmployeeUpdate` | `last_name` | string (min length 0; max length 100) or null | no |
+| `EmployeeUpdate` | `leave_date` | date or null | no |
+| `EmployeeUpdate` | `line_manager_employee_id` | integer (min 1; max 2147483647) or null | no |
+| `EmployeeUpdate` | `pay_group` | string (min length 0; max length 30) or null | no |
+| `EmployeeUpdate` | `start_date` | date or null | no |
+| `EmployeeUpdate` | `status` | string (one of `active`, `leaver`) or null | no |
+| `EmployeeUpdate` | `user_id` | integer (min 1; max 2147483647) or null | no |
+| `FinanceApproveBody` | `gl_date` | date or null | no |
+| `OvertimeInput` | `employee_id` | integer (min 1; max 2147483647) or null | no |
+| `OvertimeInput` | `employee_number` | string (min length 0; max length 30) or null | no |
+| `OvertimeInput` | `overtime_hours_centi` | integer | yes |
+| `RequisitionCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `RequisitionCreate` | `description` | string (min length 0; max length 500) or null | no |
+| `RequisitionCreate` | `lines` | array of RequisitionLineInput | yes |
+| `RequisitionCreate` | `needed_by` | date or null | no |
+| `RequisitionCreate` | `requisition_date` | date or null | no |
+| `RequisitionLineInput` | `account_code` | string (min length 0; max length 30) | yes |
+| `RequisitionLineInput` | `description` | string (min length 0; max length 200) | yes |
+| `RequisitionLineInput` | `project_code` | string (min length 0; max length 30) or null | no |
+| `RequisitionLineInput` | `quantity_centi` | integer (min 1; max 10000000000) | yes |
+| `RequisitionLineInput` | `suggested_supplier_code` | string (min length 0; max length 50) or null | no |
+| `RequisitionLineInput` | `unit` | string (min length 0; max length 50) | yes |
+| `RequisitionLineInput` | `unit_price_minor` | integer (min 1; max 10000000000000) | yes |
+| `RequisitionUpdate` | `description` | string (min length 0; max length 500) or null | no |
+| `RequisitionUpdate` | `lines` | array of RequisitionLineInput or null | no |
+| `RequisitionUpdate` | `needed_by` | date or null | no |
+| `RunCreate` | `bank_account_code` | string (min length 0; max length 30) or null | no |
+| `RunCreate` | `bank_account_id` | integer (min 1; max 2147483647) or null | no |
+| `RunCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `RunCreate` | `gl_date` | date | yes |
+| `RunCreate` | `pay_date` | date | yes |
+| `RunCreate` | `pay_group` | string (min length 0; max length 30) | yes |
+| `RunCreate` | `pay_period_end` | date | yes |
+| `RunCreate` | `pay_period_start` | date | yes |
+| `RunCreate` | `rule_set_code` | string (min length 0; max length 30) or null | no |
+| `RunCreate` | `run_number` | string (min length 0; max length 100) or null | no |
+| `RunInputs` | `items` | array of OvertimeInput | yes |
+| `SalaryChange` | `annual_salary_minor` | integer (min 1; max 10000000000000) | yes |
+| `SalaryChange` | `effective_from` | date | yes |
+
+**Response schemas (new)**
+
+| Schema | Field | Type | Required |
+|---|---|---|---|
+| `Allocation` | `by_cost_centre` | array of AllocationByCostCentre | yes |
+| `Allocation` | `by_project` | array of AllocationByProject | yes |
+| `Allocation` | `difference_minor` | integer | yes |
+| `Allocation` | `employer_cost_minor` | integer | yes |
+| `Allocation` | `label` | string | yes |
+| `Allocation` | `lines` | array of AllocationLine | yes |
+| `Allocation` | `posted` | boolean | yes |
+| `Allocation` | `run_id` | integer | yes |
+| `Allocation` | `run_number` | string | yes |
+| `Allocation` | `scope_warning` | string | yes |
+| `Allocation` | `ties_to_employer_cost` | boolean | yes |
+| `Allocation` | `total_minor` | integer | yes |
+| `AllocationByCostCentre` | `amount_minor` | integer | yes |
+| `AllocationByCostCentre` | `code` | string | yes |
+| `AllocationByCostCentre` | `cost_centre_id` | integer | yes |
+| `AllocationByProject` | `amount_minor` | integer | yes |
+| `AllocationByProject` | `code` | string | yes |
+| `AllocationByProject` | `project_id` | integer | yes |
+| `AllocationLine` | `amount_minor` | integer | yes |
+| `AllocationLine` | `cost_centre_code` | string | yes |
+| `AllocationLine` | `cost_centre_id` | integer | yes |
+| `AllocationLine` | `cost_centre_name` | string | yes |
+| `AllocationLine` | `employee_id` | integer | yes |
+| `AllocationLine` | `employee_number` | string | yes |
+| `AllocationLine` | `project_code` | string or null | yes |
+| `AllocationLine` | `project_id` | integer or null | yes |
+| `AllocationLine` | `share` | string | yes |
+| `AllocationShare` | `cost_centre` | DimensionRef | yes |
+| `AllocationShare` | `effective_from` | date | yes |
+| `AllocationShare` | `project` | DimensionRef or null | yes |
+| `AllocationShare` | `share` | string | yes |
+| `BalanceRow` | `claimed_minor` | integer | yes |
+| `BalanceRow` | `difference_minor` | integer | yes |
+| `BalanceRow` | `employee_name` | string or null | yes |
+| `BalanceRow` | `employee_number` | string or null | yes |
+| `BalanceRow` | `ledger_minor` | integer | yes |
+| `BalanceRow` | `reimbursed_minor` | integer | yes |
+| `BalanceRow` | `subledger_minor` | integer | yes |
+| `Balances` | `account` | string | yes |
+| `Balances` | `as_at` | date | yes |
+| `Balances` | `company_id` | integer | yes |
+| `Balances` | `currency_code` | string | yes |
+| `Balances` | `difference_total_minor` | integer | yes |
+| `Balances` | `ledger_total_minor` | integer | yes |
+| `Balances` | `note` | string | yes |
+| `Balances` | `rows` | array of BalanceRow | yes |
+| `Balances` | `subledger_total_minor` | integer | yes |
+| `Batch` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `Batch` | `approved_at` | date-time or null | yes |
+| `Batch` | `approved_by` | UserRef or null | yes |
+| `Batch` | `bank_account` | BatchBank | yes |
+| `Batch` | `batch_number` | string | yes |
+| `Batch` | `claim_count` | integer | yes |
+| `Batch` | `claims` | array of BatchClaim | yes |
+| `Batch` | `company_id` | integer | yes |
+| `Batch` | `currency_code` | string | yes |
+| `Batch` | `id` | integer | yes |
+| `Batch` | `journal` | JournalLink or null | yes |
+| `Batch` | `payment_date` | date | yes |
+| `Batch` | `prepared_at` | date-time | yes |
+| `Batch` | `prepared_by` | UserRef | yes |
+| `Batch` | `rejected_at` | date-time or null | yes |
+| `Batch` | `rejected_by` | UserRef or null | yes |
+| `Batch` | `rejection_reason` | string or null | yes |
+| `Batch` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `Batch` | `total_minor` | integer | yes |
+| `BatchBank` | `code` | string | yes |
+| `BatchBank` | `gl_account_code` | string | yes |
+| `BatchBank` | `id` | integer | yes |
+| `BatchBank` | `name` | string | yes |
+| `BatchClaim` | `claim_number` | string | yes |
+| `BatchClaim` | `employee` | EmployeeRef | yes |
+| `BatchClaim` | `id` | integer | yes |
+| `BatchClaim` | `status` | string | yes |
+| `BatchClaim` | `total_minor` | integer | yes |
+| `BatchPage` | `items` | array of BatchSummary | yes |
+| `BatchPage` | `total` | integer | yes |
+| `BatchPage` | `unpaid_claims` | array of UnpaidClaim | yes |
+| `BatchRef` | `batch_number` | string | yes |
+| `BatchRef` | `id` | integer | yes |
+| `BatchRef` | `status` | string | yes |
+| `BatchSummary` | `allowed_actions` | array of string (one of `approve`, `reject`) | yes |
+| `BatchSummary` | `bank_account` | BatchBank | yes |
+| `BatchSummary` | `batch_number` | string | yes |
+| `BatchSummary` | `claim_count` | integer | yes |
+| `BatchSummary` | `company_id` | integer | yes |
+| `BatchSummary` | `currency_code` | string | yes |
+| `BatchSummary` | `id` | integer | yes |
+| `BatchSummary` | `payment_date` | date | yes |
+| `BatchSummary` | `prepared_at` | date-time | yes |
+| `BatchSummary` | `prepared_by` | UserRef | yes |
+| `BatchSummary` | `status` | string (one of `pending_approval`, `approved`, `rejected`) | yes |
+| `BatchSummary` | `total_minor` | integer | yes |
+| `Candidate` | `adoptable` | boolean | yes |
+| `Candidate` | `blocks_posting` | boolean | yes |
+| `Candidate` | `description` | string | yes |
+| `Candidate` | `differences` | array of object | yes |
+| `Candidate` | `gl_date` | date | yes |
+| `Candidate` | `journal_id` | integer | yes |
+| `Candidate` | `journal_number` | string or null | yes |
+| `Candidate` | `lines` | array of JournalLineView | yes |
+| `Candidate` | `reference` | string or null | yes |
+| `CandidatePage` | `items` | array of Candidate | yes |
+| `CandidatePage` | `net_pay_minor` | integer | yes |
+| `CandidatePage` | `net_pay_preview` | JournalPreview or null | yes |
+| `CandidatePage` | `run_id` | integer | yes |
+| `CandidatePage` | `run_number` | string | yes |
+| `CandidatePage` | `scope_warning` | string | yes |
+| `CandidatePage` | `status` | string | yes |
+| `CandidatePage` | `total` | integer | yes |
+| `CategoryPage` | `items` | array of ExpenseCategory | yes |
+| `CategoryPage` | `policy_label` | string | yes |
+| `CategoryPage` | `total` | integer | yes |
+| `Claim` | `allowed_actions` | array of string (one of `edit`, `submit`, `manager_approve`, `finance_approve`, `reject`) | yes |
+| `Claim` | `approvals` | array of ClaimApprovalRow | yes |
+| `Claim` | `approved_at` | date-time or null | yes |
+| `Claim` | `claim_number` | string | yes |
+| `Claim` | `claimant` | UserRef or null | yes |
+| `Claim` | `company_id` | integer | yes |
+| `Claim` | `created_by` | UserRef | yes |
+| `Claim` | `currency_code` | string | yes |
+| `Claim` | `employee` | EmployeeRef | yes |
+| `Claim` | `finance_approver` | UserRef or null | yes |
+| `Claim` | `id` | integer | yes |
+| `Claim` | `journal` | JournalLink or null | yes |
+| `Claim` | `line_count` | integer | yes |
+| `Claim` | `line_manager` | EmployeeRef or null | yes |
+| `Claim` | `lines` | array of ClaimLine | yes |
+| `Claim` | `manager_approved_at` | date-time or null | yes |
+| `Claim` | `manager_approver` | UserRef or null | yes |
+| `Claim` | `over_policy_lines` | integer | yes |
+| `Claim` | `policy_label` | string | yes |
+| `Claim` | `project_actual_lines` | array of ProjectActualLine | yes |
+| `Claim` | `purpose` | string | yes |
+| `Claim` | `reimbursement_batch` | BatchRef or null | yes |
+| `Claim` | `rejected_at` | date-time or null | yes |
+| `Claim` | `rejected_by` | UserRef or null | yes |
+| `Claim` | `rejection_reason` | string or null | yes |
+| `Claim` | `status` | string (one of `draft`, `submitted`, `manager_approved`, `approved`, `rejected`, `paid`) | yes |
+| `Claim` | `submitted_at` | date-time or null | yes |
+| `Claim` | `total_minor` | integer | yes |
+| `ClaimApprovalRow` | `at` | date-time | yes |
+| `ClaimApprovalRow` | `by` | UserRef | yes |
+| `ClaimApprovalRow` | `decision` | string (one of `approved`, `rejected`) | yes |
+| `ClaimApprovalRow` | `reason` | string or null | yes |
+| `ClaimApprovalRow` | `stage` | string (one of `manager`, `finance`) | yes |
+| `ClaimLine` | `amount_minor` | integer | yes |
+| `ClaimLine` | `category` | DimensionRef | yes |
+| `ClaimLine` | `category_per` | string (one of `item`, `day`, `mile`) | yes |
+| `ClaimLine` | `cost_centre` | DimensionRef | yes |
+| `ClaimLine` | `description` | string | yes |
+| `ClaimLine` | `expense_date` | date | yes |
+| `ClaimLine` | `justification` | string or null | yes |
+| `ClaimLine` | `line_number` | integer | yes |
+| `ClaimLine` | `miles_centi` | integer or null | yes |
+| `ClaimLine` | `over_policy` | boolean | yes |
+| `ClaimLine` | `policy_limit_minor` | integer or null | yes |
+| `ClaimLine` | `project` | DimensionRef or null | yes |
+| `ClaimLine` | `receipt_reference` | string or null | yes |
+| `ClaimPage` | `items` | array of ClaimSummary | yes |
+| `ClaimPage` | `total` | integer | yes |
+| `ClaimSummary` | `allowed_actions` | array of string (one of `edit`, `submit`, `manager_approve`, `finance_approve`, `reject`) | yes |
+| `ClaimSummary` | `claim_number` | string | yes |
+| `ClaimSummary` | `claimant` | UserRef or null | yes |
+| `ClaimSummary` | `company_id` | integer | yes |
+| `ClaimSummary` | `created_by` | UserRef | yes |
+| `ClaimSummary` | `currency_code` | string | yes |
+| `ClaimSummary` | `employee` | EmployeeRef | yes |
+| `ClaimSummary` | `id` | integer | yes |
+| `ClaimSummary` | `line_count` | integer | yes |
+| `ClaimSummary` | `over_policy_lines` | integer | yes |
+| `ClaimSummary` | `purpose` | string | yes |
+| `ClaimSummary` | `reimbursement_batch` | BatchRef or null | yes |
+| `ClaimSummary` | `status` | string (one of `draft`, `submitted`, `manager_approved`, `approved`, `rejected`, `paid`) | yes |
+| `ClaimSummary` | `submitted_at` | date-time or null | yes |
+| `ClaimSummary` | `total_minor` | integer | yes |
+| `Components` | `allowances_minor` | integer or null | no |
+| `Components` | `employee_nic_minor` | integer or null | no |
+| `Components` | `employee_pension_minor` | integer or null | no |
+| `Components` | `employer_cost_minor` | integer or null | no |
+| `Components` | `employer_nic_minor` | integer or null | no |
+| `Components` | `employer_pension_minor` | integer or null | no |
+| `Components` | `gross_pay_minor` | integer or null | no |
+| `Components` | `income_tax_minor` | integer or null | no |
+| `Components` | `net_pay_minor` | integer or null | no |
+| `Components` | `other_deductions_minor` | integer or null | no |
+| `Components` | `overtime_minor` | integer or null | no |
+| `Components` | `salary_minor` | integer or null | no |
+| `ContingentLiability` | `amount_minor` | integer | yes |
+| `ContingentLiability` | `currency_code` | string | yes |
+| `ContingentLiability` | `dispute_reason` | string or null | yes |
+| `ContingentLiability` | `hours_disputed` | string | yes |
+| `ContingentLiability` | `recognition` | string (one of `disclosed_not_provided`) | yes |
+| `ContingentLiability` | `standard` | string | yes |
+| `ContingentLiability` | `statement` | string | yes |
+| `ContractorRow` | `code` | string | yes |
+| `ContractorRow` | `engagement_type` | string | yes |
+| `ContractorRow` | `id` | integer | yes |
+| `ContractorRow` | `is_active` | boolean | yes |
+| `ContractorRow` | `name` | string | yes |
+| `CostFlow` | `allowed_actions` | array of string (one of `approve`, `reject`, `self_bill`) | yes |
+| `CostFlow` | `b_j1` | CostFlowJournal or null | yes |
+| `CostFlow` | `b_j2` | CostFlowJournal or null | yes |
+| `CostFlow` | `disputed` | CostFlowDisputed | yes |
+| `CostFlow` | `figures` | CostFlowFigures | yes |
+| `CostFlow` | `hours` | CostFlowHours | yes |
+| `CostFlow` | `journals_referencing` | JournalsReferencing | yes |
+| `CostFlow` | `links` | CostFlowLinks | yes |
+| `CostFlow` | `note` | string | yes |
+| `CostFlow` | `payment` | CostFlowPayment or null | yes |
+| `CostFlow` | `project_actual` | CostFlowProjectActual | yes |
+| `CostFlow` | `reconciliation` | CostFlowReconciliation | yes |
+| `CostFlow` | `self_bill` | CostFlowSelfBill or null | yes |
+| `CostFlow` | `timesheet` | CostFlowTimesheet | yes |
+| `CostFlow` | `values` | CostFlowValues | yes |
+| `CostFlowActualLine` | `account_code` | string or null | yes |
+| `CostFlowActualLine` | `amount_minor` | integer | yes |
+| `CostFlowActualLine` | `category` | string | yes |
+| `CostFlowActualLine` | `counterparty_code` | string or null | yes |
+| `CostFlowActualLine` | `description` | string | yes |
+| `CostFlowActualLine` | `gl_date` | date or null | yes |
+| `CostFlowActualLine` | `journal_id` | integer or null | yes |
+| `CostFlowActualLine` | `journal_number` | string or null | yes |
+| `CostFlowActualLine` | `line_number` | integer or null | yes |
+| `CostFlowActualLine` | `project_code` | string | yes |
+| `CostFlowActualLine` | `reference` | string or null | yes |
+| `CostFlowActualLine` | `source` | string | yes |
+| `CostFlowDisputed` | `accrual_2150_entries` | integer | yes |
+| `CostFlowDisputed` | `contingent_liability` | ContingentLiability or null | yes |
+| `CostFlowDisputed` | `has_no_books_effect` | boolean | yes |
+| `CostFlowDisputed` | `paid_over_approved_minor` | integer | yes |
+| `CostFlowDisputed` | `payable_2100_over_approved_minor` | integer | yes |
+| `CostFlowDisputed` | `posted_5200_minor` | integer | yes |
+| `CostFlowDisputed` | `posted_5200_over_approved_minor` | integer | yes |
+| `CostFlowFigures` | `amount_paid_minor` | integer | yes |
+| `CostFlowFigures` | `approved_hours_payable_minor` | integer | yes |
+| `CostFlowFigures` | `contractor_balance_after_payment_minor` | integer or null | yes |
+| `CostFlowFigures` | `disputed_value_not_posted_minor` | integer | yes |
+| `CostFlowFigures` | `hours_approved` | string | yes |
+| `CostFlowFigures` | `hours_disputed` | string | yes |
+| `CostFlowFigures` | `hours_submitted` | string | yes |
+| `CostFlowFigures` | `project_lct_subcontractor_cost_minor` | integer | yes |
+| `CostFlowFigures` | `submitted_value_not_posted_minor` | integer | yes |
+| `CostFlowFigures` | `timesheet_status` | string | yes |
+| `CostFlowHours` | `approved` | string | yes |
+| `CostFlowHours` | `approved_centi` | integer | yes |
+| `CostFlowHours` | `disputed` | string | yes |
+| `CostFlowHours` | `disputed_centi` | integer | yes |
+| `CostFlowHours` | `submitted` | string | yes |
+| `CostFlowHours` | `submitted_centi` | integer | yes |
+| `CostFlowJournal` | `description` | string | yes |
+| `CostFlowJournal` | `gl_date` | date | yes |
+| `CostFlowJournal` | `journal_id` | integer | yes |
+| `CostFlowJournal` | `journal_number` | string or null | yes |
+| `CostFlowJournal` | `lines` | array of CostFlowJournalLine | yes |
+| `CostFlowJournal` | `source` | string | yes |
+| `CostFlowJournal` | `source_reference` | string or null | yes |
+| `CostFlowJournal` | `status` | string | yes |
+| `CostFlowJournal` | `total_credit_minor` | integer | yes |
+| `CostFlowJournal` | `total_debit_minor` | integer | yes |
+| `CostFlowJournalLine` | `account` | string | yes |
+| `CostFlowJournalLine` | `bank_ref` | string or null | yes |
+| `CostFlowJournalLine` | `counterparty_code` | string or null | yes |
+| `CostFlowJournalLine` | `counterparty_type` | string or null | yes |
+| `CostFlowJournalLine` | `currency_code` | string | yes |
+| `CostFlowJournalLine` | `exchange_rate` | string | yes |
+| `CostFlowJournalLine` | `functional_amount_minor` | integer | yes |
+| `CostFlowJournalLine` | `line` | integer | yes |
+| `CostFlowJournalLine` | `project` | string or null | yes |
+| `CostFlowJournalLine` | `side` | string (one of `Dr`, `Cr`) | yes |
+| `CostFlowJournalLine` | `transaction_amount_minor` | integer | yes |
+| `CostFlowLink` | `id` | integer | yes |
+| `CostFlowLink` | `number` | string or null | yes |
+| `CostFlowLink` | `type` | string (one of `timesheet`, `supplier_invoice`, `journal`, `project`, `supplier_payment`) | yes |
+| `CostFlowLinks` | `b_j1` | CostFlowLink or null | yes |
+| `CostFlowLinks` | `b_j2` | CostFlowLink or null | yes |
+| `CostFlowLinks` | `payment` | CostFlowLink or null | yes |
+| `CostFlowLinks` | `project_actual_costs` | CostFlowLink or null | yes |
+| `CostFlowLinks` | `self_bill` | CostFlowLink or null | yes |
+| `CostFlowLinks` | `timesheet` | CostFlowLink | yes |
+| `CostFlowPayment` | `amount_minor` | integer | yes |
+| `CostFlowPayment` | `batch_number` | string or null | yes |
+| `CostFlowPayment` | `batch_status` | string or null | yes |
+| `CostFlowPayment` | `currency_code` | string | yes |
+| `CostFlowPayment` | `id` | integer | yes |
+| `CostFlowPayment` | `journal_id` | integer or null | yes |
+| `CostFlowPayment` | `number` | string | yes |
+| `CostFlowPayment` | `payment_date` | date or null | yes |
+| `CostFlowProjectActual` | `as_at` | date | yes |
+| `CostFlowProjectActual` | `category` | string or null | yes |
+| `CostFlowProjectActual` | `from_this_timesheet_minor` | integer | yes |
+| `CostFlowProjectActual` | `lines` | array of CostFlowActualLine | yes |
+| `CostFlowProjectActual` | `project_code` | string | yes |
+| `CostFlowReconciliation` | `amount_paid_minor` | integer or null | yes |
+| `CostFlowReconciliation` | `approved_hours_x_rate_minor` | integer | yes |
+| `CostFlowReconciliation` | `difference_minor` | integer | yes |
+| `CostFlowReconciliation` | `journal_5200_line_minor` | integer or null | yes |
+| `CostFlowReconciliation` | `missing` | array of string | yes |
+| `CostFlowReconciliation` | `project_actual_from_timesheet_minor` | integer or null | yes |
+| `CostFlowReconciliation` | `reconciled` | boolean | yes |
+| `CostFlowReconciliation` | `self_bill_total_minor` | integer or null | yes |
+| `CostFlowSelfBill` | `id` | integer | yes |
+| `CostFlowSelfBill` | `invoice_date` | date | yes |
+| `CostFlowSelfBill` | `journal_id` | integer or null | yes |
+| `CostFlowSelfBill` | `number` | string | yes |
+| `CostFlowSelfBill` | `status` | string | yes |
+| `CostFlowSelfBill` | `total_minor` | integer | yes |
+| `CostFlowTimesheet` | `approved_at` | date-time or null | yes |
+| `CostFlowTimesheet` | `approved_by_user_id` | integer or null | yes |
+| `CostFlowTimesheet` | `assignment_number` | string | yes |
+| `CostFlowTimesheet` | `contractor_code` | string | yes |
+| `CostFlowTimesheet` | `contractor_name` | string | yes |
+| `CostFlowTimesheet` | `currency_code` | string | yes |
+| `CostFlowTimesheet` | `dispute_reason` | string or null | yes |
+| `CostFlowTimesheet` | `hourly_rate_minor` | integer | yes |
+| `CostFlowTimesheet` | `id` | integer | yes |
+| `CostFlowTimesheet` | `number` | string | yes |
+| `CostFlowTimesheet` | `period_end` | date | yes |
+| `CostFlowTimesheet` | `period_start` | date | yes |
+| `CostFlowTimesheet` | `project_code` | string | yes |
+| `CostFlowTimesheet` | `status` | string (one of `submitted`, `approved`, `partially_approved`, `rejected`) | yes |
+| `CostFlowTimesheet` | `status_text` | string | yes |
+| `CostFlowTimesheet` | `submitted_date` | date | yes |
+| `CostFlowValues` | `approved_hours_payable_minor` | integer | yes |
+| `CostFlowValues` | `disputed_value_not_posted_minor` | integer | yes |
+| `CostFlowValues` | `submitted_value_not_posted_minor` | integer | yes |
+| `Employee` | `allowed_actions` | array of string (one of `edit`, `change_salary`) | yes |
+| `Employee` | `annual_salary_minor` | integer or null | yes |
+| `Employee` | `company_id` | integer | yes |
+| `Employee` | `cost_centre` | DimensionRef | yes |
+| `Employee` | `currency_code` | string | yes |
+| `Employee` | `department` | DimensionRef | yes |
+| `Employee` | `employee_number` | string | yes |
+| `Employee` | `employment_type` | string (one of `permanent`, `fixed_term`) | yes |
+| `Employee` | `first_name` | string | yes |
+| `Employee` | `full_name` | string | yes |
+| `Employee` | `has_linked_user` | boolean | yes |
+| `Employee` | `id` | integer | yes |
+| `Employee` | `job_title` | string | yes |
+| `Employee` | `last_name` | string | yes |
+| `Employee` | `leave_date` | date or null | yes |
+| `Employee` | `line_manager` | EmployeeRef or null | yes |
+| `Employee` | `pay` | EmployeePay or null | yes |
+| `Employee` | `pay_group` | string | yes |
+| `Employee` | `pay_group_note` | string or null | yes |
+| `Employee` | `pay_group_processed` | boolean | yes |
+| `Employee` | `pay_visible` | boolean | yes |
+| `Employee` | `scope_warning` | string or null | no |
+| `Employee` | `start_date` | date | yes |
+| `Employee` | `status` | string (one of `active`, `leaver`) | yes |
+| `EmployeeCounts` | `active` | integer | yes |
+| `EmployeeCounts` | `by_pay_group` | array of PayGroupRow | yes |
+| `EmployeeCounts` | `leavers` | integer | yes |
+| `EmployeeCounts` | `total` | integer | yes |
+| `EmployeePage` | `items` | array of EmployeeSummary | yes |
+| `EmployeePage` | `pay_visible` | boolean | yes |
+| `EmployeePage` | `total` | integer | yes |
+| `EmployeePay` | `allocation_label` | string | yes |
+| `EmployeePay` | `allocations` | array of AllocationShare | yes |
+| `EmployeePay` | `pay_elements` | array of PayElementRow | yes |
+| `EmployeePay` | `payslips` | array of PayslipRef | yes |
+| `EmployeePay` | `salary_history` | array of SalaryRow | yes |
+| `EmployeeRef` | `employee_number` | string | yes |
+| `EmployeeRef` | `full_name` | string | yes |
+| `EmployeeRef` | `id` | integer | yes |
+| `EmployeeRef` | `job_title` | string | yes |
+| `EmployeeSummary` | `allowed_actions` | array of string (one of `edit`, `change_salary`) | yes |
+| `EmployeeSummary` | `annual_salary_minor` | integer or null | yes |
+| `EmployeeSummary` | `company_id` | integer | yes |
+| `EmployeeSummary` | `cost_centre` | DimensionRef | yes |
+| `EmployeeSummary` | `currency_code` | string | yes |
+| `EmployeeSummary` | `department` | DimensionRef | yes |
+| `EmployeeSummary` | `employee_number` | string | yes |
+| `EmployeeSummary` | `employment_type` | string (one of `permanent`, `fixed_term`) | yes |
+| `EmployeeSummary` | `first_name` | string | yes |
+| `EmployeeSummary` | `full_name` | string | yes |
+| `EmployeeSummary` | `has_linked_user` | boolean | yes |
+| `EmployeeSummary` | `id` | integer | yes |
+| `EmployeeSummary` | `job_title` | string | yes |
+| `EmployeeSummary` | `last_name` | string | yes |
+| `EmployeeSummary` | `leave_date` | date or null | yes |
+| `EmployeeSummary` | `line_manager` | EmployeeRef or null | yes |
+| `EmployeeSummary` | `pay_group` | string | yes |
+| `EmployeeSummary` | `pay_group_note` | string or null | yes |
+| `EmployeeSummary` | `pay_group_processed` | boolean | yes |
+| `EmployeeSummary` | `pay_visible` | boolean | yes |
+| `EmployeeSummary` | `start_date` | date | yes |
+| `EmployeeSummary` | `status` | string (one of `active`, `leaver`) | yes |
+| `ExpenseCategory` | `account_code` | string | yes |
+| `ExpenseCategory` | `account_name` | string | yes |
+| `ExpenseCategory` | `code` | string | yes |
+| `ExpenseCategory` | `company_id` | integer | yes |
+| `ExpenseCategory` | `id` | integer | yes |
+| `ExpenseCategory` | `is_active` | boolean | yes |
+| `ExpenseCategory` | `is_illustrative` | boolean | yes |
+| `ExpenseCategory` | `mileage_rate_minor` | integer or null | yes |
+| `ExpenseCategory` | `name` | string | yes |
+| `ExpenseCategory` | `per` | string (one of `item`, `day`, `mile`) | yes |
+| `ExpenseCategory` | `policy_limit_minor` | integer or null | yes |
+| `Figures` | `allowances_minor` | integer | yes |
+| `Figures` | `employer_nic_minor` | integer | yes |
+| `Figures` | `employer_pension_minor` | integer | yes |
+| `Figures` | `gross_pay_minor` | integer | yes |
+| `Figures` | `net_pay_minor` | integer | yes |
+| `Figures` | `net_wages_payable_after_payment_minor` | integer | yes |
+| `Figures` | `overtime_minor` | integer | yes |
+| `Figures` | `paye_and_nic_payable_minor` | integer | yes |
+| `Figures` | `pension_payable_minor` | integer | yes |
+| `Figures` | `total_employee_deductions_minor` | integer | yes |
+| `Figures` | `total_employer_cost_minor` | integer | yes |
+| `JournalLineView` | `account` | string | yes |
+| `JournalLineView` | `dimensions` | object | yes |
+| `JournalLineView` | `functional_amount_minor` | integer | yes |
+| `JournalLineView` | `line` | integer | yes |
+| `JournalLineView` | `rate` | string | yes |
+| `JournalLineView` | `side` | string (one of `Dr`, `Cr`) | yes |
+| `JournalLineView` | `txn_amount_minor` | integer | yes |
+| `JournalLineView` | `txn_currency` | string | yes |
+| `JournalPreview` | `company_id` | integer | yes |
+| `JournalPreview` | `description` | string | yes |
+| `JournalPreview` | `gl_date` | date | yes |
+| `JournalPreview` | `lines` | array of JournalLineView | yes |
+| `JournalPreview` | `run_number` | string | yes |
+| `JournalPreview` | `source` | string | yes |
+| `JournalPreview` | `totals` | JournalTotals | yes |
+| `JournalTotals` | `cr_functional_minor` | integer | yes |
+| `JournalTotals` | `dr_functional_minor` | integer | yes |
+| `JournalsReferencing` | `count` | integer | yes |
+| `JournalsReferencing` | `journal_ids` | array of integer | yes |
+| `LastRejection` | `at` | date-time | yes |
+| `LastRejection` | `by` | UserRef | yes |
+| `LastRejection` | `reason` | string | yes |
+| `Liabilities` | `accounts` | array of LiabilityAccount | yes |
+| `Liabilities` | `as_at` | date | yes |
+| `Liabilities` | `company_id` | integer | yes |
+| `Liabilities` | `currency_code` | string | yes |
+| `Liabilities` | `loans` | LoanRegister | yes |
+| `Liabilities` | `note` | string | yes |
+| `Liabilities` | `runs` | array of LiabilityRun | yes |
+| `Liabilities` | `scope_warning` | string or null | yes |
+| `LiabilityAccount` | `account` | string | yes |
+| `LiabilityAccount` | `difference_minor` | integer | yes |
+| `LiabilityAccount` | `ledger_minor` | integer | yes |
+| `LiabilityAccount` | `name` | string | yes |
+| `LiabilityAccount` | `subledger_minor` | integer | yes |
+| `LiabilityRun` | `gl_date` | date | yes |
+| `LiabilityRun` | `net_wages_minor` | integer | yes |
+| `LiabilityRun` | `net_wages_paid_minor` | integer | yes |
+| `LiabilityRun` | `net_wages_unpaid_minor` | integer | yes |
+| `LiabilityRun` | `paye_nic_minor` | integer | yes |
+| `LiabilityRun` | `pension_minor` | integer | yes |
+| `LiabilityRun` | `run_id` | integer | yes |
+| `LiabilityRun` | `run_number` | string | yes |
+| `LiabilityRun` | `status` | string | yes |
+| `Loan` | `balance_bf_minor` | integer | yes |
+| `Loan` | `balance_minor` | integer | yes |
+| `Loan` | `bf_date` | date | yes |
+| `Loan` | `description` | string | yes |
+| `Loan` | `employee_id` | integer | yes |
+| `Loan` | `employee_number` | string | yes |
+| `Loan` | `loan_id` | integer | yes |
+| `Loan` | `repaid_minor` | integer | yes |
+| `Loan` | `repayments` | array of LoanRepayment | yes |
+| `LoanRegister` | `as_at` | date | yes |
+| `LoanRegister` | `company_id` | integer | yes |
+| `LoanRegister` | `currency_code` | string | yes |
+| `LoanRegister` | `difference_minor` | integer | yes |
+| `LoanRegister` | `ledger_1190_minor` | integer | yes |
+| `LoanRegister` | `loans` | array of Loan | yes |
+| `LoanRegister` | `scope_warning` | string or null | yes |
+| `LoanRegister` | `total_balance_minor` | integer | yes |
+| `LoanRepayment` | `amount_minor` | integer | yes |
+| `LoanRepayment` | `gl_date` | date | yes |
+| `LoanRepayment` | `run_id` | integer | yes |
+| `LoanRepayment` | `run_number` | string | yes |
+| `PayElementRow` | `account_code` | string | yes |
+| `PayElementRow` | `effective_from` | date | yes |
+| `PayElementRow` | `effective_to` | date or null | yes |
+| `PayElementRow` | `employee_loan_id` | integer or null | yes |
+| `PayElementRow` | `id` | integer | yes |
+| `PayElementRow` | `kind` | string (one of `allowance`, `post_tax_deduction`) | yes |
+| `PayElementRow` | `monthly_minor` | integer | yes |
+| `PayElementRow` | `name` | string | yes |
+| `PayGroupRow` | `employees` | integer | yes |
+| `PayGroupRow` | `note` | string | yes |
+| `PayGroupRow` | `pay_group` | string | yes |
+| `PayGroupRow` | `processed_in_demo` | boolean | yes |
+| `Payslip` | `components` | Components | yes |
+| `Payslip` | `cost_centre_id` | integer | yes |
+| `Payslip` | `employee_id` | integer | yes |
+| `Payslip` | `employee_name` | string | yes |
+| `Payslip` | `employee_number` | string | yes |
+| `Payslip` | `job_title` | string | yes |
+| `Payslip` | `overtime_hours_centi` | integer | yes |
+| `Payslip` | `run_id` | integer | yes |
+| `Payslip` | `run_number` | string | yes |
+| `Payslip` | `scope_warning` | string | yes |
+| `PayslipDetail` | `components` | Components | yes |
+| `PayslipDetail` | `cost_centre` | DimensionRef | yes |
+| `PayslipDetail` | `cost_centre_id` | integer | yes |
+| `PayslipDetail` | `currency_code` | string | yes |
+| `PayslipDetail` | `employee_id` | integer | yes |
+| `PayslipDetail` | `employee_name` | string | yes |
+| `PayslipDetail` | `employee_number` | string | yes |
+| `PayslipDetail` | `job_title` | string | yes |
+| `PayslipDetail` | `overtime_hours_centi` | integer | yes |
+| `PayslipDetail` | `pay_date` | date | yes |
+| `PayslipDetail` | `pay_period_end` | date | yes |
+| `PayslipDetail` | `pay_period_start` | date | yes |
+| `PayslipDetail` | `run_id` | integer | yes |
+| `PayslipDetail` | `run_number` | string | yes |
+| `PayslipDetail` | `run_status` | string | yes |
+| `PayslipDetail` | `scope_warning` | string | yes |
+| `PayslipRef` | `pay_date` | date | yes |
+| `PayslipRef` | `run_id` | integer | yes |
+| `PayslipRef` | `run_number` | string | yes |
+| `PayslipRef` | `status` | string | yes |
+| `ProjectActualLine` | `account_code` | string or null | yes |
+| `ProjectActualLine` | `amount_minor` | integer | yes |
+| `ProjectActualLine` | `category` | string | yes |
+| `ProjectActualLine` | `counterparty_code` | string or null | yes |
+| `ProjectActualLine` | `description` | string | yes |
+| `ProjectActualLine` | `gl_date` | date or null | yes |
+| `ProjectActualLine` | `journal_id` | integer or null | yes |
+| `ProjectActualLine` | `journal_number` | string or null | yes |
+| `ProjectActualLine` | `line_number` | integer or null | yes |
+| `ProjectActualLine` | `project_code` | string | yes |
+| `ProjectActualLine` | `reference` | string or null | yes |
+| `ProjectActualLine` | `source` | string | yes |
+| `Requisition` | `allowed_actions` | array of string (one of `edit`, `submit`, `approve`, `reject`, `convert`) | yes |
+| `Requisition` | `approved_at` | date-time or null | yes |
+| `Requisition` | `approved_by` | UserRef or null | yes |
+| `Requisition` | `company_id` | integer | yes |
+| `Requisition` | `converted_at` | date-time or null | yes |
+| `Requisition` | `converted_by` | UserRef or null | yes |
+| `Requisition` | `created_at` | date-time | yes |
+| `Requisition` | `currency_code` | string | yes |
+| `Requisition` | `description` | string or null | yes |
+| `Requisition` | `id` | integer | yes |
+| `Requisition` | `lines` | array of RequisitionLine | yes |
+| `Requisition` | `needed_by` | date or null | yes |
+| `Requisition` | `purchase_order` | DocRef or null | yes |
+| `Requisition` | `rejected_at` | date-time or null | yes |
+| `Requisition` | `rejected_by` | UserRef or null | yes |
+| `Requisition` | `rejection_reason` | string or null | yes |
+| `Requisition` | `requested_by` | UserRef | yes |
+| `Requisition` | `requisition_number` | string | yes |
+| `Requisition` | `status` | string (one of `draft`, `pending_approval`, `approved`, `rejected`, `converted`, `cancelled`) | yes |
+| `Requisition` | `submitted_at` | date-time or null | yes |
+| `Requisition` | `total_minor` | integer | yes |
+| `RequisitionLine` | `account` | DimensionRef | yes |
+| `RequisitionLine` | `amount_minor` | integer | yes |
+| `RequisitionLine` | `description` | string | yes |
+| `RequisitionLine` | `line_number` | integer | yes |
+| `RequisitionLine` | `project` | DimensionRef or null | yes |
+| `RequisitionLine` | `quantity` | string | yes |
+| `RequisitionLine` | `quantity_centi` | integer | yes |
+| `RequisitionLine` | `suggested_supplier` | DimensionRef or null | yes |
+| `RequisitionLine` | `unit` | string | yes |
+| `RequisitionLine` | `unit_price_minor` | integer | yes |
+| `RequisitionPage` | `items` | array of RequisitionSummary | yes |
+| `RequisitionPage` | `total` | integer | yes |
+| `RequisitionSummary` | `allowed_actions` | array of string (one of `edit`, `submit`, `approve`, `reject`, `convert`) | yes |
+| `RequisitionSummary` | `company_id` | integer | yes |
+| `RequisitionSummary` | `created_at` | date-time | yes |
+| `RequisitionSummary` | `currency_code` | string | yes |
+| `RequisitionSummary` | `description` | string or null | yes |
+| `RequisitionSummary` | `id` | integer | yes |
+| `RequisitionSummary` | `needed_by` | date or null | yes |
+| `RequisitionSummary` | `purchase_order` | DocRef or null | yes |
+| `RequisitionSummary` | `requested_by` | UserRef | yes |
+| `RequisitionSummary` | `requisition_number` | string | yes |
+| `RequisitionSummary` | `status` | string (one of `draft`, `pending_approval`, `approved`, `rejected`, `converted`, `cancelled`) | yes |
+| `RequisitionSummary` | `total_minor` | integer | yes |
+| `RuleSet` | `code` | string | yes |
+| `RuleSet` | `company_id` | integer | yes |
+| `RuleSet` | `effective_from` | date | yes |
+| `RuleSet` | `employee_nic_pct` | string | yes |
+| `RuleSet` | `employee_nic_threshold_minor` | integer | yes |
+| `RuleSet` | `employee_pension_pct` | string | yes |
+| `RuleSet` | `employer_nic_pct` | string | yes |
+| `RuleSet` | `employer_nic_threshold_minor` | integer | yes |
+| `RuleSet` | `employer_pension_pct` | string | yes |
+| `RuleSet` | `hours_divisor` | integer | yes |
+| `RuleSet` | `id` | integer | yes |
+| `RuleSet` | `in_use` | boolean | yes |
+| `RuleSet` | `income_tax_pct` | string | yes |
+| `RuleSet` | `income_tax_threshold_minor` | integer | yes |
+| `RuleSet` | `is_illustrative` | boolean | yes |
+| `RuleSet` | `label` | string | yes |
+| `RuleSet` | `overtime_multiplier` | string | yes |
+| `RuleSet` | `scope_warning` | string | yes |
+| `RuleSetPage` | `items` | array of RuleSet | yes |
+| `RuleSetPage` | `scope_warning` | string or null | yes |
+| `RuleSetPage` | `total` | integer | yes |
+| `Run` | `adopted_by` | UserRef or null | yes |
+| `Run` | `allocation` | Allocation | yes |
+| `Run` | `allowed_actions` | array of string (one of `set_inputs`, `calculate`, `submit`, `approve`, `reject`, `pay`, `adopt_net_pay`) | yes |
+| `Run` | `approved_by` | UserRef or null | yes |
+| `Run` | `bank_account` | app__schemas__payroll__BankAccountRef | yes |
+| `Run` | `company_id` | integer | yes |
+| `Run` | `currency_code` | string | yes |
+| `Run` | `employee_count` | integer | yes |
+| `Run` | `figures` | Figures | yes |
+| `Run` | `figures_as_at` | date | yes |
+| `Run` | `gl_date` | date | yes |
+| `Run` | `id` | integer | yes |
+| `Run` | `journal` | JournalLink or null | yes |
+| `Run` | `journal_preview` | JournalPreview or null | yes |
+| `Run` | `last_rejection` | LastRejection or null | yes |
+| `Run` | `loan_repayments` | array of object | yes |
+| `Run` | `net_pay_candidates` | array of Candidate | yes |
+| `Run` | `net_pay_journal` | JournalLink or null | yes |
+| `Run` | `net_pay_mode` | string (one of `posted`, `adopted`) or null | yes |
+| `Run` | `net_pay_preview` | JournalPreview or null | yes |
+| `Run` | `pay_date` | date | yes |
+| `Run` | `pay_group` | string | yes |
+| `Run` | `pay_period_end` | date | yes |
+| `Run` | `pay_period_start` | date | yes |
+| `Run` | `payslips` | array of Payslip | yes |
+| `Run` | `period_id` | integer | yes |
+| `Run` | `prepared_by` | UserRef | yes |
+| `Run` | `rule_set` | RuleSet | yes |
+| `Run` | `rule_set_code` | string | yes |
+| `Run` | `run_number` | string | yes |
+| `Run` | `scope_warning` | string | yes |
+| `Run` | `status` | string (one of `draft`, `calculated`, `pending_approval`, `approved`, `paid`) | yes |
+| `Run` | `submitted_by` | UserRef or null | yes |
+| `Run` | `total_employer_cost_minor` | integer | yes |
+| `Run` | `total_net_pay_minor` | integer | yes |
+| `Run` | `totals` | Totals | yes |
+| `RunPage` | `items` | array of RunSummary | yes |
+| `RunPage` | `total` | integer | yes |
+| `RunSummary` | `allowed_actions` | array of string (one of `set_inputs`, `calculate`, `submit`, `approve`, `reject`, `pay`, `adopt_net_pay`) | yes |
+| `RunSummary` | `company_id` | integer | yes |
+| `RunSummary` | `currency_code` | string | yes |
+| `RunSummary` | `employee_count` | integer | yes |
+| `RunSummary` | `gl_date` | date | yes |
+| `RunSummary` | `id` | integer | yes |
+| `RunSummary` | `pay_date` | date | yes |
+| `RunSummary` | `pay_group` | string | yes |
+| `RunSummary` | `pay_period_end` | date | yes |
+| `RunSummary` | `pay_period_start` | date | yes |
+| `RunSummary` | `rule_set_code` | string | yes |
+| `RunSummary` | `run_number` | string | yes |
+| `RunSummary` | `scope_warning` | string | yes |
+| `RunSummary` | `status` | string (one of `draft`, `calculated`, `pending_approval`, `approved`, `paid`) | yes |
+| `RunSummary` | `total_employer_cost_minor` | integer | yes |
+| `RunSummary` | `total_net_pay_minor` | integer | yes |
+| `SalaryRow` | `annual_salary_minor` | integer | yes |
+| `SalaryRow` | `effective_from` | date | yes |
+| `SalaryRow` | `id` | integer | yes |
+| `Totals` | `allowances_minor` | integer | yes |
+| `Totals` | `employee_nic_minor` | integer | yes |
+| `Totals` | `employee_pension_minor` | integer | yes |
+| `Totals` | `employer_cost_minor` | integer | yes |
+| `Totals` | `employer_nic_minor` | integer | yes |
+| `Totals` | `employer_pension_minor` | integer | yes |
+| `Totals` | `gross_pay_minor` | integer | yes |
+| `Totals` | `income_tax_minor` | integer | yes |
+| `Totals` | `net_pay_minor` | integer | yes |
+| `Totals` | `other_deductions_minor` | integer | yes |
+| `Totals` | `overtime_minor` | integer | yes |
+| `Totals` | `salary_minor` | integer | yes |
+| `UnpaidClaim` | `claim_number` | string | yes |
+| `UnpaidClaim` | `employee` | EmployeeRef | yes |
+| `UnpaidClaim` | `id` | integer | yes |
+| `UnpaidClaim` | `total_minor` | integer | yes |
+| `Workforce` | `company_id` | integer | yes |
+| `Workforce` | `contractors` | app__schemas__workforce__ContractorSummary or null | yes |
+| `Workforce` | `employees` | EmployeeCounts | yes |
+| `Workforce` | `note` | string | yes |
+| `app__schemas__bank__BankAccountRef` | `code` | string | yes |
+| `app__schemas__bank__BankAccountRef` | `currency_code` | string | yes |
+| `app__schemas__bank__BankAccountRef` | `gl_account` | GlAccountRef | yes |
+| `app__schemas__bank__BankAccountRef` | `id` | integer | yes |
+| `app__schemas__bank__BankAccountRef` | `name` | string | yes |
+| `app__schemas__parties__ContractorSummary` | `allowed_actions` | array of string (one of `edit`) | yes |
+| `app__schemas__parties__ContractorSummary` | `code` | string | yes |
+| `app__schemas__parties__ContractorSummary` | `company_id` | integer | yes |
+| `app__schemas__parties__ContractorSummary` | `contact_name` | string or null | yes |
+| `app__schemas__parties__ContractorSummary` | `created_at` | date-time | yes |
+| `app__schemas__parties__ContractorSummary` | `currency_code` | string | yes |
+| `app__schemas__parties__ContractorSummary` | `engagement_type` | string (one of `limited_company`, `umbrella`, `sole_trader`) | yes |
+| `app__schemas__parties__ContractorSummary` | `id` | integer | yes |
+| `app__schemas__parties__ContractorSummary` | `is_active` | boolean | yes |
+| `app__schemas__parties__ContractorSummary` | `name` | string | yes |
+| `app__schemas__parties__ContractorSummary` | `payment_terms_days` | integer | yes |
+| `app__schemas__parties__ContractorSummary` | `updated_at` | date-time | yes |
+| `app__schemas__payroll__BankAccountRef` | `code` | string | yes |
+| `app__schemas__payroll__BankAccountRef` | `gl_account_code` | string | yes |
+| `app__schemas__payroll__BankAccountRef` | `id` | integer | yes |
+| `app__schemas__payroll__BankAccountRef` | `name` | string | yes |
+| `app__schemas__workforce__ContractorSummary` | `active` | integer | yes |
+| `app__schemas__workforce__ContractorSummary` | `items` | array of ContractorRow | yes |
+| `app__schemas__workforce__ContractorSummary` | `total` | integer | yes |
+
+**Fields added to existing response schemas** (see 22.9): `ApprovalItem.type` gains `payroll_run`, `expense_claim`, `expense_reimbursement` and `purchase_requisition`, and `ApprovalItem.action` gains `manager_approve` and `finance_approve`; `Journal.source` and `JournalSummary.source` gain `payroll`, `expense_claim` and `expense_reimbursement`; `JournalLine.counterparty_type` gains `employee`; `SourceDocument.type` gains `payroll_run`, `expense_claim` and `expense_reimbursement`. No existing field is removed or renamed.
+
+### 22.4 Employees and the workforce overview
+
+Employees are master data owned by HR/Payroll. **Creating and editing an employee and changing a salary are API-only on Day 7: no screen does it** (the employee pages are read-only). `GET /employees/me` is the caller's own record, read by the self-service screen `/payroll/my-pay`. Salaries and payslips are visible only to `payroll.read` holders and to the employee for their own record. Contractors stay Day 3's records; the workforce view lists them beside employees.
+
+#### GET /api/v1/employees
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List employees. Employees of one company, by employee number (needs `workforce.employees.read` there). `q` matches the number, name or job title. Pay fields (`annual_salary_minor`) are null unless the caller holds `payroll.read` (`pay_visible`): project managers and project accountants see name, role and cost centre only. 250 employees are seeded; only pay groups with a payroll run are processed in the demo (`pay_group_processed`).
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `q`: string (max length 100) or null; `status`: string (one of `active`, `leaver`) or null; `pay_group`: string (max length 30) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `EmployeePage`.
+- **Validation:** `company_id` required; `q` (search the number, name or job title), `status` (`active` or `leaver`), `pay_group` (up to 30 characters); `limit` 1 to 200 (default 50), `offset` from 0.
+- **Permissions:** `workforce.employees.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `AUDITOR`; `PROJECT_MANAGER` and `PROJECT_ACCOUNTANT` see name, role and cost centre only). Pay fields (`annual_salary_minor`) are `null` unless the caller also holds `payroll.read` (`pay_visible`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `employees`, `employee_salaries`, `departments`, `cost_centres`, `payroll_runs` (to flag the pay groups that have a run).
+- **Audit effects:** None.
+
+#### POST /api/v1/employees
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Create an employee. Needs `workforce.employees.manage`. The number `EMP-{CC}-{NNNN}` is the next in the company's series. The cost centre must be the company's (the department is the cost centre's). An optional initial salary is dated `salary_effective_from` (default the start date). Audited.
+- **Request schema:** Body: `EmployeeCreate` (section 22.3).
+- **Response schema:** 201 `Employee`.
+- **Validation:** Body `EmployeeCreate` (22.3). The cost centre must be the company's (422 `invalid_cost_centre`); the department is the cost centre's; a line manager must be an employee of the company and not the employee (422 `invalid_line_manager`); a linked user must exist (422 `invalid_user`) and not already be linked to another employee (409 `user_already_linked`); `salary_effective_from` needs `annual_salary_minor` (422 `salary_required`; default the start date); text fields not blank (422 `invalid_text`). The number `EMP-{CC}-{NNNN}` is the next in the company's series.
+- **Permissions:** `workforce.employees.manage` in the company's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `user_already_linked`; 422 `invalid_cost_centre`, `invalid_line_manager`, `invalid_user`, `salary_required`, `invalid_text`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `employees` row (status `active`) and, when a salary is given, one `employee_salaries` row. The database CHECKs and triggers of `DATABASE_DESIGN.md` 13.4 apply (cost centre and manager in the company, number format).
+- **Audit effects:** `employee.created`, `detail_json` `{employee_number, salary_set}`.
+
+#### GET /api/v1/employees/me
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get my own employee record. The caller's own linked employee in the company, same shape as `GET /employees/{id}` (own pay, salary history and payslips included). Needs no workforce permission, only access to the company; 404 `not_found` when the caller has no linked employee there or the company is inaccessible. Never returns anyone else's record.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Employee`.
+- **Validation:** `company_id` required (422 without it).
+- **Permissions:** Access to the company only: no workforce permission is needed (a user with the role `EMPLOYEE` can call it). It returns the caller's own linked employee and never anyone else's.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (declared by the shared protected-route responses; this route itself returns 404, never 403, when the caller has no linked employee); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: as `GET /employees/{employee_id}` (`employees`, `employee_salaries`, `employee_pay_elements`, `employee_loans`, `employee_cost_allocations`, `payroll_runs`, `payroll_employees`). 404 `not_found` when the caller has no linked employee in the company or the company is inaccessible. The `id` it returns is the one to use for `GET /payslips/{run_id}/{employee_id}`; the self-service screen `/payroll/my-pay` reads it.
+- **Audit effects:** None.
+
+#### GET /api/v1/employees/{employee_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get an employee. Needs `workforce.employees.read`, or the employee is the caller's own record. `pay` (salary history, standard pay elements, memo allocation shares, payslips of approved and paid runs) is null unless the caller holds `payroll.read` or it is their own record.
+- **Request schema:** Path: `employee_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Employee`.
+- **Validation:** Path id only.
+- **Permissions:** `workforce.employees.read` in the company, or the employee is the caller's own record (their linked employee). `pay` (salary history, standard pay elements, memo allocation shares, payslips of approved and paid runs) is `null` unless the caller holds `payroll.read` or it is their own record; **when `pay` is present the response also carries `scope_warning`, verbatim from the stored rule set, and it is `null` when pay is hidden** (the same holds for `GET /employees/me` and the write responses).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `employees`, `employee_salaries`, `employee_pay_elements`, `employee_loans`, `employee_cost_allocations`, `payroll_runs`, `payroll_employees`.
+- **Audit effects:** None.
+
+#### PUT /api/v1/employees/{employee_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Edit an employee. Needs `workforce.employees.manage`. Only the fields sent change; the salary changes through `POST /employees/{id}/salary`. A leaver needs a leave date. Audited.
+- **Request schema:** Body: `EmployeeUpdate` (section 22.3). Path: `employee_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Employee`.
+- **Validation:** Body `EmployeeUpdate` (22.3): only the fields sent change; a non-nullable field sent as `null` is 422 `invalid_field`; a leaver needs a leave date (422 `leave_date_required`) not before the start date (422 `invalid_date`); the cost centre, line manager and linked user are checked as on create. The salary does not change here (`POST /employees/{id}/salary`); the number and company never change (trigger).
+- **Permissions:** `workforce.employees.manage` in the employee's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `user_already_linked`; 422 `invalid_field`, `leave_date_required`, `invalid_date`, `invalid_cost_centre`, `invalid_line_manager`, `invalid_user`, `invalid_text`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Updates the `employees` row.
+- **Audit effects:** `employee.updated`, `detail_json` `{employee_number, changed}` (the names of the changed fields).
+
+#### POST /api/v1/employees/{employee_id}/salary
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Change an employee's salary. Needs `workforce.employees.manage`. Adds a salary history row (insert-only) from `effective_from`; 409 `salary_exists` for a date already used. Audited with the old and new annual salary.
+- **Request schema:** Body: `SalaryChange` (section 22.3). Path: `employee_id`: integer (min 1; max 2147483647).
+- **Response schema:** 201 `Employee`.
+- **Validation:** Body `SalaryChange` (22.3): `annual_salary_minor` above 0 and `effective_from`. A date already holding a salary is 409 `salary_exists`; only an active employee's salary can change (409 `invalid_status`).
+- **Permissions:** `workforce.employees.manage` in the employee's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `salary_exists`, `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `employee_salaries` row (the history is insert-only: triggers refuse every UPDATE and DELETE).
+- **Audit effects:** `employee.salary_changed`, `detail_json` `{employee_number, from_minor, to_minor, effective_from}`.
+
+#### GET /api/v1/payroll-rule-sets
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Payroll rule sets. The stored, illustrative (not HMRC) rule sets of the company, read-only: the engine reads these, never constants. Needs `payroll.read`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `RuleSetPage`.
+- **Validation:** `company_id` required.
+- **Permissions:** `payroll.read` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_rule_sets`, `payroll_runs` (to say whether a rule set is in use). The rule set is read-only in the API and the UI: there is no endpoint to create or change one, and a used rule set is immutable by trigger.
+- **Audit effects:** None.
+
+#### GET /api/v1/workforce
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Workforce overview. Employees (counts, pay groups and whether each is processed in the demo) and contractors (Day 3 records; null without `contractors.read`) side by side. Needs `workforce.employees.read`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Workforce`.
+- **Validation:** `company_id` required.
+- **Permissions:** `workforce.employees.read` in the company. The contractor block is `null` unless the caller also holds `contractors.read` there.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `employees`, `payroll_runs`, `contractors`. Employees are counted by pay group with a note saying whether the group is processed in the demonstration ledger (only `UK-MONTHLY-DEMO`, the three scenario-G employees, is); contractors are the Day 3 records.
+- **Audit effects:** None.
+
+### 22.5 Payroll runs, payslips, liabilities and loans (scenario G)
+
+**Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set** (the scenario-G wording, 22.1).
+
+#### GET /api/v1/employee-loans
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Employee loans register. Loans brought forward, repayments from approved and paid runs, balances and the total against the 1190 ledger balance at `as_at`. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `as_at`: date or null.
+- **Response schema:** 200 `LoanRegister`.
+- **Validation:** `company_id` required; `as_at` (YYYY-MM-DD only, default the demonstration date).
+- **Permissions:** `payroll.read` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `employee_loans`, `employee_pay_elements`, `payroll_runs`, `payroll_components`, `ledger_entries`. The loan brought forward, repayments from approved and paid runs, the balance, the total and the 1190 ledger balance at `as_at` with the difference.
+- **Audit effects:** None.
+
+#### GET /api/v1/payroll-liabilities
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Payroll liabilities. PAYE and NIC (2210), pension (2220), net wages (2230) and employee loans (1190) at `as_at` from the payroll sub-ledger against the ledger, with the difference (0 for the bar data), per run and the loans register. Settlement to HMRC and the pension provider is not built. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `as_at`: date or null.
+- **Response schema:** 200 `Liabilities`.
+- **Validation:** `company_id` required; `as_at` (YYYY-MM-DD only, default the demonstration date).
+- **Permissions:** `payroll.read` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_runs`, `payroll_components`, `employee_loans`, `ledger_entries`. PAYE and NIC (2210), pension (2220), net wages (2230) and employee loans (1190) at `as_at` from the payroll sub-ledger against the ledger, with the difference (0 for the bar data), per run, plus the loans register. Settlement of 2210 and 2220 (the November payments) is not built.
+- **Audit effects:** None.
+
+#### GET /api/v1/payroll-runs
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List payroll runs. Runs of the company, newest period first, `{items, total}`. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `status`: string (one of `draft`, `calculated`, `pending_approval`, `approved`, `paid`) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `RunPage`.
+- **Validation:** `company_id` required; `status` (`draft`, `calculated`, `pending_approval`, `approved`, `paid`); `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `payroll.read` in the run's company (`GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_runs`, `payroll_rule_sets`, `companies`.
+- **Audit effects:** None.
+
+#### POST /api/v1/payroll-runs
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Create a payroll run. Needs `payroll.prepare`. Company, pay group, pay period, pay date, GL date in an OPEN period (409 `period_not_open`) and the pay-from bank account (`bank_account_id` or `bank_account_code`, BA-UK-GBP-01 style). Every eligible employee of the pay group joins with 0 overtime hours. One live run per company, pay group and period (409 `run_exists`); no rule set in force is 422 `no_rule_set`. Status `draft`.
+- **Request schema:** Body: `RunCreate` (section 22.3).
+- **Response schema:** 201 `Run`.
+- **Validation:** Body `RunCreate` (22.3). The pay period must not end before it starts (422 `invalid_period`); the GL date must be in an OPEN period of the company (409 `period_not_open`); the bank account (`bank_account_id` or `bank_account_code`) must belong to the company and be in its currency (422 `invalid_bank_account`); one live (not rejected) run per company, pay group and period (409 `run_exists`, with the existing run in the body); a given `run_number` must be unused (409 `run_number_exists`; default `PAYROLL-{CC}-{YYYY}-{MM}`); the stored rule set in force at the period end (422 `no_rule_set`); at least one active employee in the pay group (422 `no_employees`). Every eligible employee (active in the company and pay group, started by the period end, not left before the period start) joins with 0 overtime hours.
+- **Permissions:** `payroll.prepare` in the run's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `period_not_open`, `run_exists`, `run_number_exists`; 422 `invalid_period`, `invalid_bank_account`, `no_rule_set`, `no_employees`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `payroll_runs` row (`draft`, with the period of the GL date and the rule set) and one `payroll_employees` row per eligible employee. Posts nothing.
+- **Audit effects:** `payroll_run.created`, `detail_json` `{run_number, pay_group, employees, rule_set}`.
+
+#### GET /api/v1/payroll-runs/{run_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get a payroll run. Totals and `figures` (scenario-G key names), per-employee payslip components, the journal preview (before approval) or the posted journal link, the net pay journal (posted by the run or an adopted stand-in) and, once approved, the net pay preview side by side with the `net_pay_candidates` (adoptable stand-ins), the memo allocation (not posted) and `allowed_actions` for the caller. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Path id only.
+- **Permissions:** `payroll.read` in the run's company (`GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`, `employees`, `journal_headers`, `journal_lines`, `bank_accounts`, `payroll_rule_sets`, `users`, and the ledger for the liabilities. Before approval the response carries `journal_preview` (the lines the approval will post); once approved it carries `net_pay_preview` and `net_pay_candidates`. `figures` use the scenario-G key names; the three ledger figures are as at `figures_as_at`. Every response carries `scope_warning`, verbatim from the stored rule set.
+- **Audit effects:** None.
+
+#### POST /api/v1/payroll-runs/{run_id}/adopt-net-pay
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Adopt an existing journal as the net pay. Needs `payroll.approve`, never the preparer. Links a posted stand-in journal as the run's net pay journal (no posting; audited) and the run becomes `paid`. Any difference from the run's net pay (amount, accounts, date, reference, extra line, dimension, status) is 409 `net_pay_journal_mismatch` naming the field. A journal belongs to one run only.
+- **Request schema:** Body: `AdoptBody` (section 22.3). Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Body `AdoptBody` (`journal_id`). Status `approved` (409 `invalid_status`). The journal must be posted, in the run's company, dated the pay date, referenced by the run number, with exactly the lines Dr 2230 / Cr the bank account's GL account for the run's net pay and no other line or dimension; **any difference is 409 `net_pay_journal_mismatch` naming the field and listing every difference**. A journal can be adopted by one run only (the same code, `already_adopted`). An unknown journal is 404.
+- **Permissions:** `payroll.approve` in the run's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_payroll_runs_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `net_pay_journal_mismatch`; 404 `not_found` (unknown journal); 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. **Posts nothing.** Sets `net_pay_journal_id` to the existing journal, `net_pay_mode` = `adopted`, `adopted_by_user_id`, `adopted_at`, `paid_at` and status `paid`. The journal is untouched (its lines, including a `bank_ref` from a bank match, are the stand-in's own); the journal detail then links back to the run through `source_document`. `UNIQUE` (`net_pay_journal_id`) makes a second adoption of the same journal impossible.
+- **Audit effects:** `payroll_run.net_pay_adopted`, `detail_json` `{run_number, journal_id, journal_number, net_pay_minor}`.
+
+#### GET /api/v1/payroll-runs/{run_id}/allocation
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Memo cost allocation of a run. Employer cost by cost centre and by project (HALF_UP, residue to the largest share, ties to the employer cost to the minor unit). A MEMO ALLOCATION: not posted to the ledger and not in project actual cost. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Allocation`.
+- **Validation:** Path id only.
+- **Permissions:** `payroll.read` in the run's company (`GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_cost_allocations`, `cost_centres`, `projects`. **A memo allocation, not posted to the ledger and not in project actual cost**: employer cost by cost centre and by project (HALF_UP of employer cost times share, the residue to the largest share so every employee ties to the minor unit); `ties_to_employer_cost` and `difference_minor` show the tie to the run's employer cost. Project rows carry the project code for the link to the Day 6 project page.
+- **Audit effects:** None.
+
+#### POST /api/v1/payroll-runs/{run_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a payroll run (posts the payroll journal). Needs `payroll.approve`, never the preparer (403 `segregation_of_duties`). Posts the run journal (G-J1 shape: aggregated by account, no dimensions; source `payroll`) dated the GL date; 409 `period_not_open` when its period is not open.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Path id only. The preparer is refused first (403 `segregation_of_duties`), then the permission. Status `pending_approval` (409 `invalid_status`). The bank account must still belong to the company and be in its currency (409 `invalid_bank_account`), the GL date must be in an OPEN period (409 `period_not_open`) and in the run's period (409 `period_mismatch`). The journal lines are aggregated by account with no dimensions, in this order: expense debits 6000 salaries, 6010 overtime, 6020 allowances, 6100 employer NIC, 6110 employer pension; then credits 2210 PAYE and NIC payable, 2220 pension payable, the post-tax deduction accounts by code (1190 for the season-ticket loan) and 2230 net wages payable; zero lines are omitted and total Dr = total Cr = total employer cost.
+- **Permissions:** `payroll.approve` in the run's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_payroll_runs_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`, `period_mismatch`, `invalid_bank_account`; 422 `journal_invalid` (the ledger engine refused the journal; nothing is saved); 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Posts one journal through the one sub-ledger posting path (`post_subledger_journal`): inserts `journal_headers` (source `payroll`, series `PY`, status posted), `journal_lines` and `ledger_entries`, and increments `journal_sequences`; sets the run `approved` with `journal_id`, `approved_by_user_id` and `approved_at`. The run is then frozen except for the net-pay link and the paid step (triggers). A database trigger refuses `approved` without a posted `payroll` journal of the company.
+- **Audit effects:** `payroll_run.approved`, `detail_json` `{run_number, journal_id, journal_number, employer_cost_minor}`; and the ledger rows `journal.created`, `journal.approved`, `journal.posted` for the run journal.
+
+#### POST /api/v1/payroll-runs/{run_id}/calculate
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Calculate a payroll run. Needs `payroll.prepare`. Stores the twelve payslip components per employee from the stored rule set, the totals and the memo allocation; recalculation is allowed until submitted. A negative net pay refuses the run naming the employee (422).
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Path id only. Status `draft` or `calculated` (409 `invalid_status`). Every member needs a salary in force at the period end (422 `no_salary`, naming the employee); a negative net pay refuses the run, naming the employee (422 `negative_net_pay`); the run needs employees (422 `no_employees`); a loan repayment may not exceed the outstanding loan (422 `loan_overpaid`); an employee whose latest allocation shares do not add up to 100.00 refuses the run (422 `allocation_shares_invalid`); an employee with no shares is allocated 100.00 % to their own cost centre.
+- **Permissions:** `payroll.prepare` in the run's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `no_salary`, `negative_net_pay`, `no_employees`, `loan_overpaid`, `allocation_shares_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Replaces the run's `payroll_components` (twelve per employee, each rounded once HALF_UP, chained at the rounded value) and `payroll_cost_allocations`, writes the totals on `payroll_runs`, sets `calculated` and `calculated_at`. Posts nothing: the engine is a pure function of the employee inputs and the stored rule set.
+- **Audit effects:** `payroll_run.calculated`, `detail_json` `{run_number, employees, net_pay_minor, employer_cost_minor, rule_set}`.
+
+#### PUT /api/v1/payroll-runs/{run_id}/inputs
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Enter overtime hours. Needs `payroll.prepare`. Overtime hours in centi-hours per employee (`employee_id` or `employee_number`; 0 to 74400). Changing a calculated run returns it to draft: recalculate before submitting. Run status `draft` or `calculated` only (409 `invalid_status`). One-off adjustments are not built.
+- **Request schema:** Body: `RunInputs` (section 22.3). Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Body `RunInputs` (22.3): one or more `OvertimeInput` items, each with `employee_id` or `employee_number` and `overtime_hours_centi` (0 to 74400). An employee must be on the run (422 `not_in_run`) and appear once (422 `duplicate_input`); the list must not be empty (422 `invalid_inputs`). Run status `draft` or `calculated` only (409 `invalid_status`). One-off adjustments are not built.
+- **Permissions:** `payroll.prepare` in the run's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `invalid_inputs`, `duplicate_input`, `not_in_run`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Updates `payroll_employees.overtime_hours_centi`; a calculated run returns to `draft` and its `payroll_components` and `payroll_cost_allocations` are deleted (recalculate before submitting). Posts nothing.
+- **Audit effects:** `payroll_run.inputs_set`, `detail_json` `{run_number, overtime_hours_centi}` (by employee id).
+
+#### GET /api/v1/payroll-runs/{run_id}/net-pay-candidates
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Net pay stand-in candidates. Posted manual journals of the company whose reference is the run number, each with its lines and its `differences` from the run's net pay (none = `adoptable`), and the run's net pay preview. Needs `payroll.read`. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `CandidatePage`.
+- **Validation:** Path id only.
+- **Permissions:** `payroll.read` in the run's company (`GROUP_FD`, `FD`, `FC`, `HR_PAYROLL`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `journal_headers`, `journal_lines`, `payroll_runs`. Lists the posted manual journals of the company whose reference is the run number, each with its lines and its `differences` from the run's net pay (none = `adoptable`; `blocks_posting` says it would refuse `pay`), and the run's `net_pay_preview` side by side.
+- **Audit effects:** None.
+
+#### POST /api/v1/payroll-runs/{run_id}/pay
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Post net pay. Needs `payroll.approve`, never the preparer. Posts the net pay journal (G-J2 shape, dated the pay date) through the run and the run becomes `paid`. Refused with 409 `net_pay_journal_exists` when a posted journal already references the run (a stand-in such as Day 4's L5): the engine never posts a second net pay; adopt the stand-in instead.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Path id only. Status `approved` (409 `invalid_status`). **Refused with 409 `net_pay_journal_exists` when a posted journal of the company already carries the run number as its reference and is not linked** (a stand-in such as Day 4's L5), with the candidates in the body: the engine never posts a second net pay; adopt the stand-in instead. Net pay must be above 0 (409 `nothing_to_pay`); the pay date must be in an OPEN period (409 `period_not_open`).
+- **Permissions:** `payroll.approve` in the run's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_payroll_runs_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `net_pay_journal_exists`, `nothing_to_pay`, `period_not_open`, `invalid_bank_account`; 422 `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Posts one net-pay journal through the one sub-ledger posting path (`post_subledger_journal`): inserts `journal_headers` (source `payroll`, series `PY`, status posted), `journal_lines` and `ledger_entries`, and increments `journal_sequences` (G-J2 shape: Dr 2230 / Cr the bank account's GL account, no dimensions, dated the pay date); sets `net_pay_journal_id`, `net_pay_mode` = `posted`, `paid_at` and status `paid`.
+- **Audit effects:** `payroll_run.net_pay_posted`, `detail_json` `{run_number, journal_id, journal_number, net_pay_minor}`; and the ledger rows `journal.created`, `journal.approved`, `journal.posted`.
+
+#### POST /api/v1/payroll-runs/{run_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a payroll run. Needs `payroll.approve`, never the preparer, and a reason. The run returns to `draft` and keeps who, when and why (`last_rejection`).
+- **Request schema:** Body: `RejectBody` (existing schema, section 5). Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Body `RejectBody` (`reason`); the engine requires 5 to 500 characters after trimming (422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the preparer cannot reject their own run (403 `segregation_of_duties`).
+- **Permissions:** `payroll.approve` in the run's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_payroll_runs_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. The run takes `rejected_by_user_id`, `rejected_at` and `rejection_reason` and returns to `draft` (the CHECK `rejected_has_who_and_why` is satisfied while it passes through `rejected`; the row does not stay in `rejected`), so the preparer can correct and resubmit. The response carries `last_rejection` (who, when, why). Posts nothing.
+- **Audit effects:** `payroll_run.rejected`, `detail_json` `{run_number, reason, returned_to}`.
+
+#### POST /api/v1/payroll-runs/{run_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Submit a payroll run for approval. Needs `payroll.prepare`. `calculated` to `pending_approval`.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Run`.
+- **Validation:** Path id only. Status `calculated` (409 `invalid_status`).
+- **Permissions:** `payroll.prepare` in the run's company (`HR_PAYROLL`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `pending_approval` with `submitted_by_user_id` and `submitted_at`; the payslip components, inputs and allocation are frozen (triggers).
+- **Audit effects:** `payroll_run.submitted`, `detail_json` `{run_number, net_pay_minor}`.
+
+#### GET /api/v1/payslips/{run_id}/{employee_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get a payslip. The twelve components keyed by the scenario-G names. Needs `payroll.read` in the run's company, or the payslip is the caller's own (their linked employee) and the run is approved or paid; any other payslip is 404. Every response that shows a figure carries `scope_warning`, verbatim from the stored rule set: statutory payroll is outside the validated scope; the rules are illustrative.
+- **Request schema:** Path: `run_id`: integer (min 1; max 2147483647); `employee_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `PayslipDetail`.
+- **Validation:** Path ids only.
+- **Permissions:** `payroll.read` in the run's company, **or** the payslip is the caller's own (their linked employee) and the run is `approved` or `paid`. Any other payslip is 404 (an employee never learns that another payslip exists).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `payroll_components`, `payroll_employees`, `employees`, `payroll_runs`. The twelve components are keyed by the scenario-G names; the response carries `scope_warning`.
+- **Audit effects:** None.
+
+### 22.6 Expenses
+
+Claims, the two approval stages, reimbursement batches and the 2240 balances. The policy limits and the mileage rate are illustrative, not company policy; amounts are in the company's currency (multi-currency claims are not built); no receipt image is stored.
+
+#### GET /api/v1/expense-balances
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Employee expenses payable (2240) balances. The expense sub-ledger per employee against the 2240 ledger balance at `as_at`, with the difference (0 for consistent data). Positive = owed to the employee. Needs `expenses.read`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `as_at`: date or null.
+- **Response schema:** 200 `Balances`.
+- **Validation:** `company_id` required; `as_at` (YYYY-MM-DD only, default the demonstration date).
+- **Permissions:** `expenses.read` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_reports`, `expense_reimbursement_batches`, `ledger_entries`. Per employee: claimed (approved claims), reimbursed, the sub-ledger balance and the 2240 ledger balance at `as_at`, with the difference (0 for consistent data). Positive = owed to the employee.
+- **Audit effects:** None.
+
+#### GET /api/v1/expense-categories
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List expense categories. Categories of the company with their GL account, limit and mileage rate. Policy limits and the mileage rate are illustrative, not company policy. Needs `expenses.claim` or `expenses.read`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `CategoryPage`.
+- **Validation:** `company_id` required.
+- **Permissions:** `expenses.claim` or `expenses.read` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_categories`, `chart_of_accounts`. The policy limits and the mileage rate are illustrative, not company policy (`policy_label`).
+- **Audit effects:** None.
+
+#### GET /api/v1/expense-claims
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List expense claims. Newest first, `{items, total}`. `mine=true` lists the caller's own claims. Holders of `expenses.read` see every claim of the company; anyone else sees only their own claims and those of the people they manage (an EMPLOYEE sees only their own).
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `mine`: boolean (default False); `status`: string (one of `draft`, `submitted`, `manager_approved`, `approved`, `rejected`, `paid`) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `ClaimPage`.
+- **Validation:** `company_id` required; `mine` (boolean), `status`; `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `expenses.claim` or `expenses.read` in the company. Holders of `expenses.read` see every claim of the company; anyone else sees their own claims and those of the people they manage; an `EMPLOYEE` sees only their own.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_reports`, `expense_lines`, `employees`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/expense-claims
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Create an expense claim. A draft `EXP-{CC}-{YYYY}-{NNNN}`. Needs `expenses.claim`; the claimant is the caller's own employee record in the company, or `employee_id` for HR creating on behalf (needs `workforce.employees.manage`). Lines: date, category, description, amount (or miles on a mileage category: miles x the category's illustrative rate), optional project and cost centre (default the employee's), receipt reference (text only, no image storage). A line over its illustrative policy limit needs a `justification` (422 `justification_required`). Amounts are in the company's currency. Policy limits and the mileage rate are illustrative, not company policy.
+- **Request schema:** Body: `ClaimCreate` (section 22.3).
+- **Response schema:** 201 `Claim`.
+- **Validation:** Body `ClaimCreate` (22.3) with 1 to 100 `ClaimLineInput` lines (422 `invalid_lines` above 100). The claimant is the caller's own employee record in the company (422 `no_linked_employee` when there is none), or `employee_id` for HR creating on behalf (needs `workforce.employees.manage`); the employee must be active (409 `employee_not_active`). Each line: a category of the company that is active (422 `unknown_category`, `category_inactive`), a project and cost centre of the company when given (422 `unknown_project`, `project_wrong_company`, `unknown_cost_centre`), `amount_minor` above 0 in the company's currency, or on a mileage category `miles_centi` (miles x the category's illustrative rate; `miles_required`, `miles_not_allowed`, `mileage_amount_mismatch` otherwise). A line over its illustrative policy limit needs a `justification` (422 `justification_required`). No receipt image is stored: `receipt_reference` is text.
+- **Permissions:** `expenses.claim` in the company (every role with a linked employee, including `EMPLOYEE`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `employee_not_active`; 422 `no_linked_employee`, `unknown_category`, `category_inactive`, `unknown_project`, `project_wrong_company`, `unknown_cost_centre`, `justification_required`, `miles_required`, `miles_not_allowed`, `mileage_amount_mismatch`, `invalid_amount`, `empty_document`, `invalid_lines` (more than 100 lines; the request schema sets no maximum); 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `expense_reports` row (`draft`, number `EXP-{CC}-{YYYY}-{NNNN}`, the claimant's linked user) and its `expense_lines`. Posts nothing.
+- **Audit effects:** `expense_claim.created`, `detail_json` `{claim_number, employee, total_minor}`.
+
+#### GET /api/v1/expense-claims/{claim_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get an expense claim. Lines with policy flags, the approval history, the journal link and, once approved, the project actual-cost lines the journal produced. A claim the caller may not see is 404.
+- **Request schema:** Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Path id only.
+- **Permissions:** Anyone who may see the claim (list rule above); a claim the caller may not see is 404.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_reports`, `expense_lines`, `expense_approvals`, `employees`, `users`, `journal_headers`, `journal_lines`, and (once approved) the Day 6 project actual-cost lines the claim's journal produced.
+- **Audit effects:** None.
+
+#### PUT /api/v1/expense-claims/{claim_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Edit an expense claim. The claimant (or whoever created it) changes the purpose and/or replaces the lines of a draft. Editing a REJECTED claim reopens it to draft first so it can be corrected and resubmitted.
+- **Request schema:** Body: `ClaimUpdate` (section 22.3). Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Body `ClaimUpdate` (22.3): the purpose and/or the replacement set of lines (validated as on create). Status `draft`, or `rejected`, which is reopened to `draft` first so it can be corrected and resubmitted (409 `invalid_status` otherwise).
+- **Permissions:** `expenses.claim` in the company, by the claimant or whoever created the claim.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 as on create; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Updates the purpose and replaces the `expense_lines` (triggers allow line changes only while the claim is a draft).
+- **Audit effects:** `expense_claim.updated`; and `expense_claim.reopened` first when a rejected claim is reopened.
+
+#### POST /api/v1/expense-claims/{claim_id}/finance-approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Finance approval of a claim (posts it). `manager_approved` to `approved`, POSTING Dr the category expense account per line (project and cost centre on the line) / Cr 2240 Employee expenses payable (counterparty the employee). Needs `expenses.finance.approve`; not the claimant and not the manager approver (403 `segregation_of_duties`). The GL date defaults to the claim's latest line date (`gl_date` in the optional body overrides it) and must be in an open period (409 `period_not_open`).
+- **Request schema:** Body: optional `FinanceApproveBody` (section 22.3). Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Optional body `FinanceApproveBody` (`gl_date`; default the latest line date of the claim). The claimant and the manager approver are refused (403 `segregation_of_duties`). Status `manager_approved` (409 `invalid_status`). The GL date must be in an OPEN period (409 `period_not_open`). Lines are posted per claim line: Dr the category's expense account with the line's project and cost centre; one Cr 2240 Employee expenses payable with counterparty type `employee` and the employee number.
+- **Permissions:** `expenses.finance.approve` in the company (`FC`, `FM`); not the claimant and not the manager approver of the same claim (CHECKs `ck_expense_reports_finance_not_claimant` and `finance_not_manager`, triggers on `expense_approvals`, engine and API).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`; 422 `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Posts one `expense_claim` journal (series `EX`) through the sub-ledger posting path (`journal_headers`, `journal_lines`, `ledger_entries`, `journal_sequences`); sets the claim `approved` with `journal_id`, `approved_by_user_id` and `approved_at`; inserts an `expense_approvals` row (stage `finance`). Claim lines with a project reach the Day 6 project actual cost through the ledger (the category comes from the account). A trigger refuses `approved` without the posted journal.
+- **Audit effects:** `expense_claim.finance_approved`, `detail_json` `{claim_number, journal_number, total_minor}`; and the ledger rows `journal.created`, `journal.approved`, `journal.posted`.
+
+#### POST /api/v1/expense-claims/{claim_id}/manager-approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Manager approval of a claim. `submitted` to `manager_approved`, by the claimant's line manager's user (also judged by `expenses.manager.approve`), never the claimant (403 `segregation_of_duties`).
+- **Request schema:** Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Path id only. The claimant is refused (403 `segregation_of_duties`). Status `submitted` (409 `invalid_status`).
+- **Permissions:** The claimant's line manager's linked user, or `expenses.manager.approve` in the company (`FM`, `PROJECT_MANAGER`); never the claimant (CHECK `ck_expense_reports_manager_not_claimant`, trigger on `expense_approvals`, engine and API).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `manager_approved` with `manager_approved_by_user_id` and `manager_approved_at`; inserts an `expense_approvals` row (stage `manager`, decision `approved`). Posts nothing.
+- **Audit effects:** `expense_claim.manager_approved`.
+
+#### POST /api/v1/expense-claims/{claim_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject an expense claim. At `stage` `manager` (a submitted claim) or `finance` (a manager-approved one) with a reason, by the same people who may approve at that stage. Nothing is posted.
+- **Request schema:** Body: `ClaimReject` (section 22.3). Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Body `ClaimReject` (22.3): `stage` (`manager` for a submitted claim, `finance` for a manager-approved one; 422 `invalid_stage` otherwise) and `reason`. Status must match the stage (409 `invalid_status`).
+- **Permissions:** The same people as the approval at that stage (the manager stage: the line manager's user or `expenses.manager.approve`; the finance stage: `expenses.finance.approve`), never the claimant (403 `segregation_of_duties`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_stage`, `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`; inserts an `expense_approvals` row (decision `rejected`). Nothing is posted. The claimant can edit it (it reopens to draft) and resubmit.
+- **Audit effects:** `expense_claim.rejected`, `detail_json` `{stage, reason}`.
+
+#### POST /api/v1/expense-claims/{claim_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Submit an expense claim. `draft` to `submitted`. Needs at least one line, every over-limit line justified and a line manager with a user account (422 `no_manager_approver`).
+- **Request schema:** Path: `claim_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Claim`.
+- **Validation:** Path id only. Status `draft` (409 `invalid_status`). At least one line (422 `empty_document`), every over-limit line justified and the employee needs a line manager with a user account (422 `no_manager_approver`).
+- **Permissions:** `expenses.claim` in the company (the claimant or creator).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `empty_document`, `no_manager_approver`, `justification_required`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `submitted` with `submitted_by_user_id` and `submitted_at`; the total equals the lines (trigger); the claim is frozen.
+- **Audit effects:** `expense_claim.submitted`, `detail_json` `{claim_number, total_minor}`.
+
+#### GET /api/v1/expense-reimbursements
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List reimbursement batches. Batches of the company, newest payment date first, plus `unpaid_claims` (approved claims in no batch). Needs `expenses.read` (or the reimbursement permissions).
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `status`: string (one of `pending_approval`, `approved`, `rejected`) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `BatchPage`.
+- **Validation:** `company_id` required; `status` (`pending_approval`, `approved`, `rejected`); `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `expenses.read`, `expenses.reimburse.prepare` or `expenses.reimburse.approve` in the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_reimbursement_batches`, `expense_reports`, `bank_accounts`. `unpaid_claims` lists approved claims that are in no batch.
+- **Audit effects:** None.
+
+#### POST /api/v1/expense-reimbursements
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Prepare a reimbursement batch. Needs `expenses.reimburse.prepare`. Approved, unpaid claims (all of them, or `claim_ids`) paid from one bank account (`bank_account_id` or `bank_account_code`) on `payment_date`. Status `pending_approval`; nothing is posted yet.
+- **Request schema:** Body: `BatchCreate` (section 22.3).
+- **Response schema:** 201 `Batch`.
+- **Validation:** Body `BatchCreate` (22.3): `bank_account_id` or `bank_account_code`, `payment_date`, optional `claim_ids` (default every approved unpaid claim). The bank account must exist (422 `unknown_bank_account`), be active (422 `bank_account_inactive`) and be in the company's currency (422 `currency_mismatch`); each claim must be approved, unpaid and of the company (409 `claim_not_payable`), and appear once (422 `duplicate_claim`); at least one claim (409 `nothing_to_pay`).
+- **Permissions:** `expenses.reimburse.prepare` in the company (`AP_OFFICER`). The caller becomes the preparer and can never approve it.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `claim_not_payable`, `nothing_to_pay`, `number_in_use`; 422 `unknown_bank_account`, `bank_account_inactive`, `currency_mismatch`, `duplicate_claim`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `expense_reimbursement_batches` row (`pending_approval`, total = the claims) and attaches the claims (`expense_reports.reimbursement_batch_id`). Posts nothing yet.
+- **Audit effects:** `expense_reimbursement.prepared`, `detail_json` `{batch_number, claims, total_minor}`.
+
+#### GET /api/v1/expense-reimbursements/{batch_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get a reimbursement batch. The batch with its claims, bank account, audit and journal link.
+- **Request schema:** Path: `batch_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Batch`.
+- **Validation:** Path id only.
+- **Permissions:** As the list.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `expense_reimbursement_batches`, `expense_reports`, `bank_accounts`, `journal_headers`.
+- **Audit effects:** None.
+
+#### POST /api/v1/expense-reimbursements/{batch_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a reimbursement batch (posts the payment). Needs `expenses.reimburse.approve`, never the preparer or a claimant in the batch (403 `segregation_of_duties`). Posts Dr 2240 (employee) per claim / Cr the bank GL account on the payment date (409 `period_not_open`) and marks the claims paid.
+- **Request schema:** Path: `batch_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Batch`.
+- **Validation:** Path id only. The preparer, and a claimant in the batch, are refused (403 `segregation_of_duties`). Status `pending_approval` (409 `invalid_status`). The payment date must be in an OPEN period (409 `period_not_open`). Posted: Dr 2240 (counterparty the employee) per claim / Cr the bank account's GL account.
+- **Permissions:** `expenses.reimburse.approve` in the company (`FC`, `FM`), not the preparer (CHECK `ck_expense_reimbursement_batches_approver_not_preparer`) and not a claimant in the batch.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `period_not_open`; 422 `journal_invalid`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Posts one `expense_reimbursement` journal (series `EX`) through the sub-ledger posting path; sets the batch `approved` with `journal_id`; sets the claims `paid`. The total equals the claims (trigger).
+- **Audit effects:** `expense_reimbursement.approved`, `detail_json` `{batch_number, journal_number, total_minor}`; and the ledger rows `journal.created`, `journal.approved`, `journal.posted`.
+
+#### POST /api/v1/expense-reimbursements/{batch_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a reimbursement batch. Needs `expenses.reimburse.approve`, never the preparer, and a reason. The claims are released to be batched again.
+- **Request schema:** Body: `RejectBody` (existing schema, section 5). Path: `batch_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Batch`.
+- **Validation:** Body `RejectBody` (`reason`, 5 to 500 characters after trimming: 422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`).
+- **Permissions:** `expenses.reimburse.approve` in the company, not the preparer (403 `segregation_of_duties`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets the batch `rejected` with who, when and why; the claims are released from the batch to be batched again. Nothing is posted.
+- **Audit effects:** `expense_reimbursement.rejected`, `detail_json` `{batch_number, reason, claims}`.
+
+### 22.7 Purchase requisitions
+
+An employee's request, approved by a budget holder and converted into a Day 3 draft purchase order. A requisition posts nothing and is not a commitment until its purchase order is approved.
+
+#### GET /api/v1/purchase-requisitions
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** List purchase requisitions. Newest first, `{items, total}`. The requester sees their own; holders of `procurement.requisitions.approve`, `procurement.po.prepare` or `ap.read` see every requisition of the company. `mine=true` lists only the caller's own.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `mine`: boolean (default False); `status`: string (one of `draft`, `pending_approval`, `approved`, `rejected`, `converted`, `cancelled`) or null; `limit`: integer (min 1; max 200) (default 50); `offset`: integer (min 0; max 10000000) (default 0).
+- **Response schema:** 200 `RequisitionPage`.
+- **Validation:** `company_id` required; `mine` (boolean), `status`; `limit` 1 to 200 (default 50), `offset`.
+- **Permissions:** `procurement.requisitions.create`, `procurement.requisitions.approve`, `procurement.po.prepare` or `ap.read` in the company. The requester sees their own; the holders of the approve, PO-prepare or `ap.read` permissions see every requisition of the company.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `purchase_requisitions`, `purchase_requisition_lines`, `purchase_orders`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/purchase-requisitions
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Raise a purchase requisition. A draft `REQ-{CC}-{YYYY}-{NNNN}`. Needs `procurement.requisitions.create`. Lines (description, expense account, optional project, quantity in hundredths, unit, unit price, suggested supplier) are validated as purchase order lines. A requisition posts nothing and is not a commitment.
+- **Request schema:** Body: `RequisitionCreate` (section 22.3).
+- **Response schema:** 201 `Requisition`.
+- **Validation:** Body `RequisitionCreate` (22.3) with 1 or more `RequisitionLineInput` lines, validated as purchase-order lines (an expense account of the company, a project of the company when given, quantity in centi-units above 0, a Day 3 unit, unit price above 0, an optional suggested supplier of the company).
+- **Permissions:** `procurement.requisitions.create` in the company (every role except `AUDITOR` and `SYS_ADMIN`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `unknown_counterparty`, `empty_document`, `invalid_amount`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `purchase_requisitions` row (`draft`, number `REQ-{CC}-{YYYY}-{NNNN}`) and its `purchase_requisition_lines`. **Posts nothing and is not a commitment** (a Day 6 commitment is an approved purchase order line).
+- **Audit effects:** `purchase_requisition.created`, `detail_json` `{requisition_number, total_minor}`.
+
+#### GET /api/v1/purchase-requisitions/{requisition_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Get a purchase requisition. Lines, approval trail and the converted purchase order link. A requisition the caller may not see is 404.
+- **Request schema:** Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Requisition`.
+- **Validation:** Path id only.
+- **Permissions:** Anyone who may see the requisition (list rule above); otherwise 404.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `purchase_requisitions`, `purchase_requisition_lines`, `purchase_orders`, `users`, `suppliers`.
+- **Audit effects:** None.
+
+#### PUT /api/v1/purchase-requisitions/{requisition_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Edit a purchase requisition. The requester changes a draft (needed by, description, lines).
+- **Request schema:** Body: `RequisitionUpdate` (section 22.3). Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Requisition`.
+- **Validation:** Body `RequisitionUpdate` (22.3): needed-by date, description and/or the replacement set of lines. Status `draft` only (409 `invalid_status`).
+- **Permissions:** `procurement.requisitions.create` in the company, by the requester.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 as on create, `immutable_field`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Updates the requisition and replaces its lines (triggers allow line changes only while it is a draft).
+- **Audit effects:** `purchase_requisition.updated`.
+
+#### POST /api/v1/purchase-requisitions/{requisition_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Approve a purchase requisition. Needs `procurement.requisitions.approve` (a budget holder), never the requester (403 `segregation_of_duties`). Posts nothing.
+- **Request schema:** Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Requisition`.
+- **Validation:** Path id only. The requester is refused (403 `segregation_of_duties`). Status `pending_approval` (409 `invalid_status`).
+- **Permissions:** `procurement.requisitions.approve` in the company (a budget holder: `FC`, `FM`, `PROJECT_MANAGER`), not the requester (CHECK `ck_purchase_requisitions_approver_not_requester`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `approved` with `approved_by_user_id` and `approved_at`. Posts nothing.
+- **Audit effects:** `purchase_requisition.approved`.
+
+#### POST /api/v1/purchase-requisitions/{requisition_id}/convert
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Convert a requisition into a draft purchase order. Needs `procurement.po.prepare`. An approved requisition becomes ONE Day 3 draft purchase order (the caller is its preparer) which then follows the Day 3 workflow unchanged. The supplier is `supplier_code`, else the one suggested on every line (422 `supplier_required`); a supplier in another currency is 422 `currency_mismatch`. The requisition becomes `converted`.
+- **Request schema:** Body: optional `ConvertBody` (section 22.3). Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 201 `PurchaseOrder` (existing schema).
+- **Validation:** Optional body `ConvertBody` (`supplier_code`, `order_date`, default today). Status `approved` (409 `invalid_status`). The supplier is `supplier_code`, else the one suggested on every line (422 `supplier_required`); it must be a supplier of the company and in the company's currency (422 `currency_mismatch`, `unknown_counterparty`). Success status 201 with the new Day 3 purchase order.
+- **Permissions:** `procurement.po.prepare` in the company (`hannah.doyle` in the demonstration data). The caller becomes the purchase order's preparer, so Day 3's approver rule applies to the order.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `supplier_required`, `currency_mismatch`, `unknown_counterparty`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts ONE Day 3 `purchase_orders` draft (with `requisition_id`) and its `purchase_order_lines`, which then follows the Day 3 purchase-order workflow unchanged; sets the requisition `converted` with `converted_by_user_id` and `converted_at`. The order becomes a Day 6 commitment only when it is approved. A second conversion is refused (status) and by the unique index on `purchase_orders.requisition_id`.
+- **Audit effects:** `purchase_requisition.converted`, `detail_json` `{purchase_order, purchase_order_id}`; and the Day 3 `created` audit row of the draft purchase order (`purchase_order.created`).
+
+#### POST /api/v1/purchase-requisitions/{requisition_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Reject a purchase requisition. Same people as approve, with a reason.
+- **Request schema:** Body: `RejectBody` (existing schema, section 5). Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Requisition`.
+- **Validation:** Body `RejectBody` (`reason`, 5 to 500 characters after trimming: 422 `invalid_reason`). Status `pending_approval` (409 `invalid_status`); the requester cannot reject their own requisition (403 `segregation_of_duties`).
+- **Permissions:** `procurement.requisitions.approve` in the company, not the requester.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `rejected` with who, when and why (CHECK `rejected_has_who_and_why`).
+- **Audit effects:** `purchase_requisition.rejected`, `detail_json` `{reason}`.
+
+#### POST /api/v1/purchase-requisitions/{requisition_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Submit a purchase requisition. The requester sends a draft with at least one line for approval.
+- **Request schema:** Path: `requisition_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Requisition`.
+- **Validation:** Path id only. Status `draft` (409 `invalid_status`) with at least one line (422 `empty_document`).
+- **Permissions:** `procurement.requisitions.create` in the company, by the requester.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `empty_document`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Sets `pending_approval` and `submitted_at`; the total equals the lines (trigger).
+- **Audit effects:** `purchase_requisition.submitted`.
+
+### 22.8 Timesheet cost flow (scenario B)
+
+A read-only view over Day 3 and Day 6 data: it posts and re-posts nothing.
+
+#### GET /api/v1/timesheets/{timesheet_id}/cost-flow
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Timesheet cost flow (hours to ledger and project cost). Day 7, scenario B: the timesheet's hours and values, its self-billed invoice, the B-J1 journal, the Day 6 project actual-cost line it produced, the payment and the B-J2 journal, every step linked, with the reconciliation (approved hours x rate = self-bill total = the 5200 line = project actual cost = amount paid), `figures` named as the scenario-B `expected.figures` keys, and the disputed hours as a contingent liability, disclosed and not provided (IAS 37.86). Read-only: nothing is posted. Needs `contractors.read`.
+- **Request schema:** Path: `timesheet_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `CostFlow`.
+- **Validation:** Path id only.
+- **Permissions:** `contractors.read` in the timesheet's company (the same as `GET /timesheets/{id}`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** **Read-only; posts nothing and re-posts nothing** (the number of journals referencing the timesheet and its self-bill, `journals_referencing`, is unchanged by any Day 7 action). Reads `timesheets`, `timesheet_lines`, `supplier_invoices`, `supplier_payments`, `payment_batches`, `journal_headers`, `journal_lines`, `ledger_entries` and calls Day 6's `calculate_project_actuals` read-only. The chain: timesheet -> self-billed invoice -> its journal (B-J1) -> the Day 6 project actual-cost line it produced (project, category `subcontract`, journal number and line) -> payment -> its journal (B-J2). `reconciliation` ties approved hours x rate = self-bill total = the 5200 line = project actual from this timesheet = amount paid (`reconciled`, `missing`, `difference_minor`). The disputed hours appear only as `disputed.contingent_liability` (`recognition` = `disclosed_not_provided`): no journal line, ledger entry, accrual, payable or payment exists for them. `figures` are named as the scenario-B `expected.figures` keys; `links` give the type, id and number of each step.
+- **Audit effects:** None.
+
+### 22.9 Changed Day 2 to Day 6 endpoints
+
+10 existing operations behave differently on Day 7: the approval queue and the nine journal endpoints. Their paths are unchanged and are described in sections 5, 8, 10 and 19; this section is the whole of what changes, under the nine headings. Where a field says "As Day 6" the Day 6 description applies unchanged. No Day 1 to Day 6 route changes path, method or status; the timesheet endpoints of Day 3 are unchanged (the cost flow is a new route).
+
+#### GET /api/v1/approvals (new item types)
+
+- **Method:** `GET /api/v1/approvals`.
+- **Purpose:** The caller's approval queue. New on Day 7: four more item types, never the caller's own: `payroll_run` (`number` the run number, `counterparty` the pay group, amount the employer cost the approval posts; needs `payroll.approve`), `expense_claim` (`number` the claim number, `counterparty` the employee, amount the claim total; **two stages**: `action` `manager_approve` for the claimant's line manager's user while the claim is `submitted`, and `action` `finance_approve` for a holder of `expenses.finance.approve` while it is `manager_approved`, not the manager approver), `expense_reimbursement` (`number` the batch number, amount the batch total; needs `expenses.reimburse.approve`, not the preparer and not a claimant in the batch) and `purchase_requisition` (`number` the requisition number, `counterparty` the requester; needs `procurement.requisitions.approve`). `currency_code` is the company's functional currency.
+- **Request schema:** As Day 6.
+- **Response schema:** 200 `ApprovalQueue`; `ApprovalItem.type` gains the four values and `ApprovalItem.action` gains `manager_approve` and `finance_approve`.
+- **Validation:** `company_id` required, as before.
+- **Permissions:** Company access only; the items need the permissions above. A caller with no approving permission gets 200 with `items` empty.
+- **Error handling:** As Day 6.
+- **Database effects:** Read-only: `payroll_runs`, `expense_reports`, `expense_reimbursement_batches`, `purchase_requisitions`, `employees`, `users`, `companies`.
+- **Audit effects:** None.
+
+#### The journal endpoints: GET /api/v1/journals, POST /api/v1/journals, GET, PUT /api/v1/journals/{journal_id}, and POST .../submit, .../approve, .../reject, .../post, .../reverse
+
+- **Method:** the nine operations above.
+- **Purpose:** The journal responses (`Journal`, `JournalSummary`, `JournalLine`, `SourceDocument`) widen three value lists. `source` gains `payroll` (the payroll run journal and the run's own net-pay journal), `expense_claim` (finance approval of a claim) and `expense_reimbursement` (a reimbursement batch); `counterparty_type` on a line gains `employee` (the counterparty code is the employee number, on accounts 2240 and 1190 only); `source_document` gains the types `payroll_run`, `expense_claim` and `expense_reimbursement` (`{type, id, number}`), which is the link from a journal back to its run, claim or batch. **An adopted manual net-pay stand-in (Day 4's L5) is linked to its run through `source_document` too**, although its `source` stays `manual`. The three new sources are posted only by their engines: like every sub-ledger source they are refused by the journal approve, reject and post endpoints and cannot be reversed through the reverse endpoint (409 `subledger_journal`); the correction goes through the source process (payroll reversal is not built).
+- **Request schema:** As Day 6. A manual journal line (`POST` and `PUT /journals`) may carry counterparty type `employee` with an employee number of the journal's company on accounts 2240 and 1190; any other account is refused (422 reason `counterparty_type_mismatch`), and a line on 2240 without an employee counterparty is refused (422 reason `counterparty_required`) (the database triggers `trg_journal_lines_employee_control_*` back the same rule). An unknown employee number or another company's is 422 `unknown_counterparty`.
+- **Response schema:** As Day 6, with the widened values.
+- **Validation:** As Day 6, plus the employee counterparty rule above.
+- **Permissions:** As Day 6 (`gl.*` permissions).
+- **Error handling:** As Day 6, plus 422 `counterparty_required`, `counterparty_type_mismatch` and `unknown_counterparty` for the employee rule.
+- **Database effects:** As Day 6; `journal_headers.source` and `journal_lines.counterparty_type` accept the new values (migration 0007 rebuilds the three ledger tables and recreates every trigger verbatim).
+- **Audit effects:** As Day 6.
+
+## 23. Day 7 audit actions
+
+Every create, submit, approve, reject, post, adopt and salary change writes to `audit_logs` in the same transaction as the change: `entity_type` is the record type, `action` is `{entity_type}.{verb}`, `entity_id` the record id as text, `company_id` the record's company, `detail_json` a JSON object with sorted keys. Reads and refused actions are not audited.
+
+| `entity_type` | Verbs written | Typical `detail_json` keys |
+|---|---|---|
+| `employee` | `created`, `updated`, `salary_changed` | `employee_number`, `salary_set` on `created`; `employee_number`, `changed` on `updated`; `employee_number`, `from_minor`, `to_minor`, `effective_from` on `salary_changed` |
+| `payroll_run` | `created`, `inputs_set`, `calculated`, `submitted`, `approved`, `rejected`, `net_pay_posted`, `net_pay_adopted` | `run_number`, `pay_group`, `employees`, `rule_set` on `created`; `overtime_hours_centi` on `inputs_set`; `net_pay_minor`, `employer_cost_minor` on `calculated`; `net_pay_minor` on `submitted`; `journal_id`, `journal_number`, `employer_cost_minor` on `approved`; `reason`, `returned_to` on `rejected`; `journal_id`, `journal_number`, `net_pay_minor` on `net_pay_posted` and `net_pay_adopted` |
+| `expense_claim` | `created`, `updated`, `reopened`, `submitted`, `manager_approved`, `finance_approved`, `rejected` | `claim_number`, `employee`, `total_minor` on `created`; `claim_number`, `total_minor` on `submitted`; `claim_number`, `journal_number`, `total_minor` on `finance_approved`; `stage`, `reason` on `rejected` |
+| `expense_reimbursement` | `prepared`, `approved`, `rejected` | `batch_number`, `claims`, `total_minor` on `prepared`; `batch_number`, `journal_number`, `total_minor` on `approved`; `batch_number`, `reason`, `claims` on `rejected` |
+| `purchase_requisition` | `created`, `updated`, `submitted`, `approved`, `rejected`, `converted` | `requisition_number`, `total_minor` on `created`; `reason` on `rejected`; `purchase_order`, `purchase_order_id` on `converted` |
+| `journal` | `created`, `approved`, `posted` (the Day 3 rows) | written for each journal a payroll approval, a net pay posting, a claim's finance approval or a reimbursement approval posts |
+| `purchase_order` | `created` (the Day 3 row) | written for the draft order a requisition conversion creates |
+
+A payroll approval therefore writes `payroll_run.approved` plus the three Day 3 journal rows; adopting a stand-in writes only `payroll_run.net_pay_adopted` (nothing is posted). Reading the timesheet cost flow, a payslip, the liabilities and every other `GET` writes nothing. The audit table is not append-only (`DATABASE_DESIGN.md` 2.8).
+
+## 24. Day 7 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-07-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` by `backend/tests/test_docs_openapi.py` and has 242 operations; every Day 7 operation in this document was compared with the file for method, path, success status, request and response schema and parameters while this section was written, and every schema field row in 22.3 was compared with the file.
+- **The plan's endpoint table is built as listed, with additions.** All 47 routes exist; the plan's `GET /payroll-rule-sets` is tagged `payroll`. Beyond the plan's text: `GET /employees` takes `pay_group` and returns `pay_visible`; `GET /expense-claims` and `GET /purchase-requisitions` take `mine`; `POST .../finance-approve` takes an optional `gl_date`; `POST .../convert` takes an optional `supplier_code` and `order_date`; the expense claim and requisition `PUT` endpoints exist (the plan lists `GET/PUT`). The plan's `employees.salary` route is `POST /employees/{id}/salary` and returns 201.
+- **A rejected payroll run returns to `draft`.** The `rejected` status exists in the CHECK and the trigger chain, but the engine moves the run on to `draft` inside the same transaction so the preparer can correct it; `last_rejection` keeps who, when and why. The partial unique index on live runs (`status <> 'rejected'`) therefore keeps a rejected-and-corrected run as the one live run.
+- **Statutory payroll is not built.** The rules are the illustrative flat rules of scenario G (the scope warning above). RTI and HMRC filing, statutory pay (sick, maternity), student loans, tax codes, pension auto-enrolment, benefits in kind and year-end returns are not built, and nothing is pro-rated: a starter or leaver is paid a whole month (`engines/payroll/inputs.py`).
+- **Liability payments are not built.** The November settlement of PAYE and NIC (2210) and pension (2220) is outside the demonstration; the balances at 31 October are shown and reconciled to the ledger.
+- **Not built:** holiday pay and accruals (`CONVENTIONS.md` section 9), payroll reversal, one-off payroll adjustments (bonuses, deductions), payslip documents or e-mail, multi-currency expense claims and per-diem rules, receipt images (the receipt reference is text), employee-entered timesheets (the plan's `timesheet_approvals` table is not built: Day 3's timesheet row already holds the decision and approver, and overtime hours are payroll inputs), contractor purchase orders, and requisition cancellation or amendment after submission.
+- **The payroll population.** 250 employees are seeded (MCUK 150, MIEG 62, MPME 38); payroll runs are per company, pay group and month and are built for MCUK only. The pay group `UK-MONTHLY` (147 MCUK employees) and the MIEG and MPME pay groups are **not processed in the demo ledger**, so processing them would add October payroll journals and break scenario H; `GET /employees` and `GET /workforce` say so in `pay_group_note` and `processed_in_demo`.
+- **Memo allocation.** `GET /payroll-runs/{id}/allocation` is a management allocation, never posted and never in project actual cost; an employee with no shares is allocated 100 % to their own cost centre; the demonstration shares (EMP-UK-0012 100 % Operations and project LCT, EMP-UK-0047 100 % Commercial, EMP-UK-0103 100 % Finance) are non-bar demo inputs.
+- **Where the stand-in comes from.** In the shared demonstration database the run's net pay is adopted from Day 4's manual journal L5 (reference `PAYROLL-UK-2026-10`); in an isolated database with no stand-in the run posts its own net-pay journal. Both paths are tested; `POST .../pay` refuses to post when a stand-in exists.
+- **The 2240 control account.** The chart's `control_type` allows only customer and supplier, so 2240 has `control_type` NULL and a database trigger (and the ledger engine) require every 2240 line to carry the `employee` counterparty.
+- **Policy limits and the mileage rate are illustrative.** They are seed data on `expense_categories`, labelled illustrative on every screen and in `GET /expense-categories` (`policy_label`).
+- **Reimbursement is one bank account per batch** in the company's currency, and approval needs someone other than the preparer and every claimant in the batch.

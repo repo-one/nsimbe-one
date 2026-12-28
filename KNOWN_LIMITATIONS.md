@@ -1,19 +1,19 @@
 # Known limitations
 
-Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it is expected.
+Updated: Day 7 (2026-11-28). Each entry says what is missing, why, and when it is expected.
 
 ## Simulated / synthetic
 - All company, user and organisation data is synthetic. Registration numbers carry a `SYN-` prefix; email addresses use the reserved `.example` domain. No real person or company is represented.
 
 ## Incomplete features
-- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3) Banking and Reconciliation (Day 4) FX and Treasury (Day 5) and Project Finance (Day 6). The other 5 destinations are shown disabled as "Not built yet".
+- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3), Banking and Reconciliation (Day 4), FX and Treasury (Day 5), Project Finance (Day 6), Payroll and Expenses (Day 7). The other 3 destinations (Reporting, FP&A, Audit and Controls) are shown disabled as "Not built yet".
 - No create/edit screens for users, roles, departments or periods on Day 1 (records come from the seed).
 - `subsidiaries` table not built; group facts are `system_settings` rows until consolidation work needs a table.
 - Exchange rates: exact date only, no inverse or cross-rate derivation; a missing pair/date is refused (`rate_not_found`). EURGBP has only the 8 bar rates (CONVENTIONS §4); other pairs have synthetic demo rates for 30 Sep – 30 Nov 2026; further rates are entered by hand (insert-only, no edit or delete). No live market data. Manual journals stay functional-currency only (`foreign_currency_not_supported`); sub-ledger documents may be in a foreign currency and apply the §6 rounding-residue rule.
 - General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are the 12 reference projects for the journal project dimension; Day 6 added project master data, budgets, costs, commitments, forecasts and contracts (see Project finance (Day 6)). From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is a Day 9 control), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
 - Trial balance and ledger are cumulative from the first ledger entry; income and expense are not yet rolled into retained earnings at year end (Day 9). No cached balances or reporting snapshots (Day 8). No pagination on journal, ledger or account lists.
 - Drafts cannot be deleted; a rejected journal is final (start a new one). No "copy journal" action.
-- AP and AR post through the ledger engine from Day 3, bank adjustments and suspense clearances from Day 4; payroll postings arrive on Day 7.
+- AP and AR post through the ledger engine from Day 3, bank adjustments and suspense clearances from Day 4, payroll runs, expense claims and expense reimbursements from Day 7.
 - Day 2 database hardening B2-P1-1..5 closed on Day 3 (P0). Remaining raw-SQL gaps: a ledger entry is tied to its line by account, side and functional amount but not by currency, transaction amount or dimensions; the database does not itself check that a journal balances before `posted`; documents and payment batches have no status-transition triggers (the engines own the transitions) (backlog B3-P0-1/2, B3-P1-1).
 - Financial periods: the financial year runs 1 October to 30 September (bar CONVENTIONS s.2). FY2025/26 is seeded `closed` (the 30 Sep 2026 year-end close is taken as done, not performed by the app) and Oct-Nov 2026 `open`; the period-close workflow arrives on Day 9.
 - `GET /health` on an existing but unmigrated database file returns 500 rather than a structured response (backlog B-P3-7).
@@ -60,8 +60,8 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
   creditors (Harbour, Kestrel, Northgate, Apex) and their October settlements L1/L2/L3/L8/L9 are manual journals on
   1100/2100, not sub-ledger documents.
 - **Payroll stand-in.** Scenario D's L5 (net pay PAYROLL-UK-2026-10, scenario G G-J2) is posted by the Day 4 bar
-  journeys as a manual journal with G-J2's exact lines, until payroll exists (Day 7). Day 7 must adopt it (post
-  G-J1, not G-J2 again) in the shared e2e database.
+  journeys as a manual journal with G-J2's exact lines, until payroll exists (Day 7). Day 7 adopts it: the run posts
+  G-J1 and links L5 as its net-pay journal (never re-posted); see Payroll limitations.
 - **Displayed reference.** A receipt's cash-book line shows its receipt number (e.g. RCT-UK-0001); matching also
   uses the invoice numbers on the same journal.
 - **Suspense clearing** works (preparer and approver) but the bar's clearance H-J5 is Day 9's; reopening a signed-off
@@ -140,7 +140,43 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
 - The Playwright e2e files are linted but not type-checked (B-P5-8).
 
 ## Payroll limitations
-- Not applicable at Day 1 (no payroll).
+- **Illustrative rules, not statutory payroll.** The rule set `UK-ILLUSTRATIVE-2026` holds exactly scenario G's
+  illustrative inputs (flat rates and thresholds, `HALF_UP` per component, CONVENTIONS §7). It is not HMRC PAYE or NIC:
+  no tax codes, cumulative tax, student loans, statutory pay, auto-enrolment rules or RTI/HMRC filing. G's
+  `scope_warning` is shown verbatim on every payroll screen that shows a figure.
+- **Who is paid.** Payroll is built for MCUK only. Of the 250 seeded employees, only the 3 scenario-G employees (pay
+  group `UK-MONTHLY-DEMO`) are on the processed October run; the other 147 MCUK employees (`UK-MONTHLY`) are labelled
+  "not processed in the demo", because any further October MCUK payroll journal would change scenario H. MIEG (62)
+  and MPME (38) employees are master data only (they can claim expenses); their salaries are shown to pay-visible
+  roles without a scope warning, as no rule set exists there (B7-P5-5).
+- **Inputs.** Overtime hours are the only run input; one-off adjustments, bonuses and back pay are not built. Pay
+  elements and allocation shares are not pro-rated for starters, leavers or mid-month changes (B7-P2-5).
+- **Not built:** reversal or correction of a posted run; settlement of PAYE/NIC (2210) and pension (2220) liabilities;
+  holiday pay accrual (CONVENTIONS §9); employee timesheets (overtime hours are entered on the run); employee
+  create/edit and salary-change screens (API only on Day 7); a bank-account picker on the new-run form (typed code,
+  B7-P6-1).
+- **Net pay.** Where Day 4's stand-in L5 exists (shared demo and e2e databases) the run adopts it as G-J2 and refuses
+  to post a second net-pay journal (409 `net_pay_journal_exists`); in a database with no stand-in the run posts G-J2
+  itself.
+- **Cost allocation is a memo.** Payroll cost by cost centre and project is a management allocation, not posted and
+  not in Day 6 project actual cost (G-J1 has no dimensions; CONVENTIONS §9). Project actual cost from people comes
+  through the ledger only: contractor self-bills (scenario B) and approved expense-claim lines with a project.
+
+## Expenses, requisitions and timesheet cost flow (Day 7)
+- **Expenses.** Claims are in the company's currency only; receipts are a text reference (no image storage); the
+  mileage rate and category policy limits are illustrative seed data. HR claiming on behalf of an employee is API
+  only. A claim's GL date defaults to its latest line date and nothing in the engine stops an October line posting
+  into an open MCUK October (the demos use November; B7-P3-1, B7-P5-1). A reimbursement batch's payment date is not
+  checked against its claims' GL dates (B7-P3-3).
+- **Volumes.** PART 4.1's 1,500 expense claims and 3,000 timesheets are not seeded on Day 7 (seeding them would move
+  scenario H); Day 10 loads them as a separate demo dataset (B7-L-1).
+- **Requisitions** convert into a Day 3 draft purchase order, which then follows the Day 3 PO workflow; a requisition
+  posts nothing and is not a commitment until its PO is approved (Day 6 rule). Contractor purchase orders are out of
+  scope.
+- **Timesheet cost flow** is a read-only view over Day 3, 4 and 6 records (it posts nothing); `timesheet_approvals`
+  is not a separate table (Day 3's timesheet row holds the decision). Disputed hours are shown as a contingent
+  liability, disclosed and not provided.
+- Further non-blocking items: `docs/stage-reports/day-07-backlog.md`.
 
 ## External integration limitations
 - None built. No external network calls are made by the application.

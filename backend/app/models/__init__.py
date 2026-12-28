@@ -15,6 +15,13 @@ from app.models.banking import (
     SuspenseItem,
 )
 from app.models.contractors import Contractor, ContractorAssignment, Timesheet, TimesheetLine
+from app.models.expenses import (
+    ExpenseApproval,
+    ExpenseCategory,
+    ExpenseLine,
+    ExpenseReimbursementBatch,
+    ExpenseReport,
+)
 from app.models.fx import ExchangeRate, FxRevaluation, FxRevaluationLine
 from app.models.ledger import (
     ChartOfAccount,
@@ -32,6 +39,13 @@ from app.models.payables import (
     SupplierInvoice,
     SupplierInvoiceLine,
     SupplierPayment,
+)
+from app.models.payroll import (
+    PayrollComponent,
+    PayrollCostAllocation,
+    PayrollEmployee,
+    PayrollRuleSet,
+    PayrollRun,
 )
 from app.models.procurement import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
 from app.models.project_finance import (
@@ -54,11 +68,19 @@ from app.models.receivables import (
     ReceiptAllocation,
 )
 from app.models.reference import Currency, SystemSetting
+from app.models.requisitions import PurchaseRequisition, PurchaseRequisitionLine
 from app.models.treasury import (
     Contract,
     ContractMilestone,
     FxTransaction,
     IntercompanyTransaction,
+)
+from app.models.workforce import (
+    Employee,
+    EmployeeCostAllocation,
+    EmployeeLoan,
+    EmployeePayElement,
+    EmployeeSalary,
 )
 
 __all__ = [
@@ -80,7 +102,17 @@ __all__ = [
     "CustomerInvoiceLine",
     "CustomerReceipt",
     "Department",
+    "Employee",
+    "EmployeeCostAllocation",
+    "EmployeeLoan",
+    "EmployeePayElement",
+    "EmployeeSalary",
     "ExchangeRate",
+    "ExpenseApproval",
+    "ExpenseCategory",
+    "ExpenseLine",
+    "ExpenseReimbursementBatch",
+    "ExpenseReport",
     "FinancialPeriod",
     "FxRevaluation",
     "FxRevaluationLine",
@@ -94,6 +126,11 @@ __all__ = [
     "LedgerEntry",
     "PaymentBatch",
     "PaymentBatchLine",
+    "PayrollComponent",
+    "PayrollCostAllocation",
+    "PayrollEmployee",
+    "PayrollRuleSet",
+    "PayrollRun",
     "Permission",
     "Project",
     "ProjectBudget",
@@ -107,6 +144,8 @@ __all__ = [
     "ProjectVariation",
     "PurchaseOrder",
     "PurchaseOrderLine",
+    "PurchaseRequisition",
+    "PurchaseRequisitionLine",
     "ReceiptAllocation",
     "ReconciliationAdjustment",
     "ReconciliationException",

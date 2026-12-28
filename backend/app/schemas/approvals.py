@@ -40,8 +40,19 @@ ApprovalType = Literal[
     "project_forecast",
     "work_in_progress",
     "retention_release",
+    # Day 7: `payroll_run` id = run id (number = run number, counterparty = pay group, amount = the
+    # employer cost the approval posts); `expense_claim` id = claim id (action `manager_approve`
+    # for the claimant's line manager, `finance_approve` for finance; counterparty = the
+    # employee); `expense_reimbursement` id = batch id; `purchase_requisition` id = requisition id
+    # (counterparty = the requester).
+    "payroll_run",
+    "expense_claim",
+    "expense_reimbursement",
+    "purchase_requisition",
 ]
-ApprovalAction = Literal["approve", "release", "sign_off", "review"]
+ApprovalAction = Literal[
+    "approve", "release", "sign_off", "review", "manager_approve", "finance_approve"
+]
 
 
 class ApprovalItem(BaseModel):

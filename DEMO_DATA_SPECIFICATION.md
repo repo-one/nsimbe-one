@@ -1,4 +1,4 @@
-# Demo data specification (Day 1 base, Day 2, Day 3, Day 4, Day 5 and Day 6 additions)
+# Demo data specification (Day 1 base, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7 additions)
 
 All data is **synthetic**: fictional companies, people, registration numbers and e-mail
 addresses (reserved domain `marrenby-construction.example`). Nothing is real, imported or
@@ -6,9 +6,9 @@ live. `system_settings` records `data.classification = synthetic`, and the data-
 report fails if that label, the synthetic e-mail domain or the `SYN-` registration-number
 prefix is missing.
 
-## What the seed creates (seed version `day06.1`)
+## What the seed creates (seed version `day07.1`)
 
-Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below) and `docs/architecture/day-06-plan.md` (Day 6 additions, marked below).
+Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below) and `docs/architecture/day-06-plan.md` (Day 6 additions, marked below) and `docs/architecture/day-07-plan.md` (Day 7 additions, marked below).
 
 | Table | Rows | Source module | Notes |
 |---|---:|---|---|
@@ -17,12 +17,12 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | departments | 15 | `companies.py` | one reporting tree rooted at EXE |
 | cost_centres | 39 | `companies.py` | MCUK 17, MIEG 12, MPME 10; 22 have an owner, 17 have none |
 | roles | 13 | `access.py` | 12 PART 12 roles + SYS_ADMIN |
-| permissions | 61 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 + 8 Day 6 (see below) |
-| role_permissions | 269 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 + 22 Day 6 grants |
+| permissions | 74 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py`, `day7_access.py` | 6 Day 1 (companies.read, org.read, periods.read, currencies.read, users.read, roles.read) + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 + 8 Day 6 + 13 Day 7 (see below) |
+| role_permissions | 326 | `access.py`, `gl_access.py`, `day3_access.py`, `day4_access.py`, `day5_access.py`, `day6_access.py`, `day7_access.py` | 62 Day 1 (4 read permissions x 13 roles + users.read/roles.read for 5 roles) + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 + 22 Day 6 + 57 Day 7 grants |
 | users | 37 | `people.py` | one role assignment each, `valid_from` 2025-01-01 |
 | user_roles | 37 | `people.py` | group scope (`company_id` NULL) only for GROUP_FD, AUDITOR, TREASURY_ANALYST, SYS_ADMIN |
 | financial_periods | 108 | `periods.py` | 3 companies x FY2025/26, FY2026/27, FY2027/28 x 12 months (`fiscal_year` = start year; period 01 = October) |
-| chart_of_accounts | 42 | `gl_reference.py` | Day 2: the 33 accounts of the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active. Day 4: plus 7 bank GL accounts (see "Day 4 bank accounts"). Day 5: plus 1300 Intercompany receivable and 2300 Intercompany payable (see "Day 5 additions"); the bar accounts are unchanged |
+| chart_of_accounts | 46 | `gl_reference.py` | Day 2: the 33 accounts of the group-wide chart of CONVENTIONS section 8, exactly (codes, names, types, normal sides, contra 1510, control accounts 1100 customer and 2100 supplier), all active. Day 4: plus 7 bank GL accounts (see "Day 4 bank accounts"). Day 5: plus 1300 Intercompany receivable and 2300 Intercompany payable (see "Day 5 additions"). Day 7: plus 2240 Employee expenses payable (liability, Cr, `control_type` NULL: the column's CHECK allows only customer and supplier, so a migration 0007 trigger requires every 2240 journal line to carry counterparty type `employee`) and 6200 Travel and subsistence, 6210 Mileage, 6220 Tools, PPE and site sundries (expense, Dr); the bar accounts are unchanged |
 | projects | 12 | `gl_reference.py`, `project_master.py` | Day 2: the 12 projects of PART 3.5, each with its company and currency (CBE has no single currency; RIC is USD in MPME). Day 6: plus start date, planned completion date, client customer, project manager and description for all 12 (demo master data, see "Day 6 additions") |
 | journal_headers, journal_lines, ledger_entries, journal_sequences | 0 | | Day 2: the ledger **starts empty**. The seed creates no journals; they are made through the app |
 | exchange_rates | 504 | `exchange_rates.py` | Day 3: exactly the 8 synthetic EURGBP rates of CONVENTIONS section 4 (GBP per 1 EUR, 4 dp; `closing` for 2026-09-30 and 2026-10-31, else `daily`; source `synthetic_bar`). Day 5: plus 496 **synthetic demo** rates (source `synthetic_demo`; see "Day 5 additions"). No other EURGBP row exists |
@@ -36,15 +36,24 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | statement_import_mappings | 15 | `banking.py` | Day 4: one per bank account, "Standard CSV (Transaction ID, Date, Reference, Amount)" |
 | bank_statements, bank_transactions, reconciliation_sessions, reconciliation_matches, reconciliation_match_items, reconciliation_adjustments, reconciliation_exceptions, suspense_items, balance_sheet_reconciliations | 0 | | Day 4: **no banking transactions are seeded** (see below) |
 | fx_revaluations, fx_revaluation_lines, contracts, contract_milestones, fx_transactions, intercompany_transactions | 0 | | Day 5: **no FX or treasury records are seeded** (see "Day 5 additions") |
-| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day06.1`, data.classification |
+| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day07.1`, data.classification |
 | project_budgets, project_budget_lines, project_take_ons, project_costs, project_revenue, project_variations, project_forecasts, project_forecast_lines, work_in_progress, project_retention | 0 | | Day 6: **no project-finance workflow records are seeded** (see "Day 6 additions") |
+| employees | 250 | `employees.py` | Day 7: the 3 scenario-G employees exactly (pay group `UK-MONTHLY-DEMO`) + 247 generated across MCUK 147, MIEG 62, MPME 38; see "Day 7 additions" |
+| employee_salaries | 478 | `employees.py` | Day 7: 250 current rows + 228 earlier rows (salary history for employees who started before April 2025) |
+| employee_pay_elements | 87 | `payroll.py` | Day 7: the G allowances (6020) and the EMP-UK-0047 loan repayment deduction (1190), plus demonstration allowances for site staff and managers |
+| employee_loans | 1 | `payroll.py` | Day 7: EMP-UK-0047 season ticket loan, brought forward = scenario H opening of 1190 |
+| employee_cost_allocations | 250 | `employees.py` | Day 7: one 100.00 % memo allocation per employee (not posted) |
+| payroll_rule_sets | 1 | `payroll.py` | Day 7: `UK-ILLUSTRATIVE-2026` for MCUK, equal to scenario G `inputs.illustrative_rules` |
+| expense_categories | 18 | `expenses.py` | Day 7: six categories per company mapped to 6200, 6210, 6220 |
+| payroll_runs, payroll_employees, payroll_components, payroll_cost_allocations, expense_reports, expense_lines, expense_approvals, expense_reimbursement_batches, purchase_requisitions, purchase_requisition_lines | 0 | | Day 7: **no payroll or expense workflow records are seeded** (see "Day 7 additions") |
 | user_sessions, audit_logs | 0 | | written by the API at run time, never seeded |
 
 Nothing else is seeded on purpose (no journals, statements, invoices, timesheets, contracts, revaluations): those arrive
 with the days that need them. Insert order is fixed: currencies, companies, departments, Day 1
-access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, Day 6 access, chart of accounts, projects, users, cost centres,
+access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, Day 6 access, Day 7 access, chart of accounts, projects, users, cost centres,
 periods, exchange rates, suppliers, customers, project master data (needs customers and users),
-contractors and assignments, bank accounts (with their rules and mappings), settings.
+contractors and assignments, bank accounts (with their rules and mappings), employees (with salaries and
+allocation shares), the payroll rule set and pay elements, expense categories, settings.
 
 Why: these are the reference and access records every later day builds on; they give the
 login, company selector, Finance Home and Administration screens real persisted data.
@@ -283,6 +292,81 @@ entries: the 10 new Day 6 tables (`project_budgets`, `project_budget_lines`, `pr
 disturb scenario H or the Day 4 opening balances. The data-quality report lists these tables as the
 Day 6 transaction tables, like Day 5's.
 
+### Day 7 additions (seed `day07.1`)
+
+Code: `day7_access.py` (permissions), `employees.py` (employees, salary history, allocation shares),
+`payroll.py` (rule set, pay elements, the loan), `expenses.py` (categories), `gl_reference.py` (4
+accounts). Contract: `docs/architecture/day-07-plan.md`.
+
+**Day 7 permissions.** Added by `day7_access.insert_day7_access`: 13 permissions (modules `workforce`,
+`payroll`, `expenses`, `procurement`) and 57 grants, exactly the table "Permissions added on Day 7" in
+the plan (the tests parse that table at run time). Judged per company by the API. SYS_ADMIN holds none;
+AUDITOR holds the three read permissions only. `expenses.claim` and `procurement.requisitions.create`
+go to every role that has a linked employee (all roles except AUDITOR and SYS_ADMIN, EMPLOYEE
+included); `expenses.manager.approve` is also judged by the line-manager link at run time.
+
+| Permission | Granted to |
+|---|---|
+| `workforce.employees.read` | GROUP_FD, FD, FC, FM, HR_PAYROLL, AUDITOR; PROJECT_MANAGER and PROJECT_ACCOUNTANT (name, role, cost centre only; pay needs `payroll.read`) |
+| `workforce.employees.manage` | HR_PAYROLL |
+| `payroll.read` | GROUP_FD, FD, FC, HR_PAYROLL, AUDITOR |
+| `payroll.prepare` | HR_PAYROLL |
+| `payroll.approve` | GROUP_FD, FD, FC |
+| `expenses.claim` | every role with a linked employee (11 roles) |
+| `expenses.read` | GROUP_FD, FD, FC, FM, AP_OFFICER, HR_PAYROLL, AUDITOR |
+| `expenses.manager.approve` | PROJECT_MANAGER, FM (and the line manager, judged at run time) |
+| `expenses.finance.approve` | FC, FM |
+| `expenses.reimburse.prepare` | AP_OFFICER |
+| `expenses.reimburse.approve` | FC, FM |
+| `procurement.requisitions.create` | every role with a linked employee (11 roles) |
+| `procurement.requisitions.approve` | FM, FC, PROJECT_MANAGER |
+
+**250 employees (decision D2, Q2).** `EMP-{CC}-{NNNN}` (CC = UK, DE, AE for MCUK, MIEG, MPME), unique.
+The three scenario-G employees come exactly from `scenario-G.yaml` `inputs.employees` (id, role,
+cost centre = department, annual salary; allowance and post-tax deduction in `payroll.py`): EMP-UK-0012
+Site Manager LCT (Operations), EMP-UK-0047 Quantity Surveyor (Commercial), EMP-UK-0103 Finance
+Assistant (Finance), pay group `UK-MONTHLY-DEMO`. Their names and start dates are invented demo
+values. The other 247 are generated deterministically (no random numbers, no clock): MCUK 147, MIEG
+62, MPME 38, spread over the 39 cost centres of their own company (every cost centre has people), with
+a cost centre manager each and the company's Managing Director at the top of the line-manager chain.
+34 of the 247 are the people behind the demo users (every user except the two auditors and the system
+administrator): same name, job title and department, and `user_id` set (a linked user for
+self-service). `callum.reid` is linked to a generated MCUK Engineering employee whose line manager is
+the employee linked to `michael.brennan`. A few generated employees are leavers (with a leave date;
+nobody reports to them) or fixed-term.
+
+**Pay groups, and what is NOT processed in the demo.** Only the three scenario-G employees are in the
+processed pay group `UK-MONTHLY-DEMO` (the October 2026 MCUK payroll). The other 147 MCUK employees are
+pay group `UK-MONTHLY`, MIEG `DE-MONTHLY` and MPME `AE-MONTHLY`: **not processed in the demo** (no
+payroll run exists for them, and payroll is built for MCUK only because the rule set is UK-flavoured;
+they are master data and can claim expenses). `employees.PAY_GROUPS` carries the label for the screens.
+
+**Salaries, pay elements, allocation shares.** Salaries are in the company's currency, demo values
+(MIEG at 105 %, MPME at 420 % of a GBP base, rounded to 500); employees who started before April 2025
+have two salary rows (the history), the G employees one row equal to the YAML salary. Pay elements:
+the G allowances (account 6020: Site allowance 0012, Car allowance 0047) and EMP-UK-0047's post-tax
+deduction "Season ticket loan repayment" on 1190, linked to its `employee_loans` row whose brought-
+forward balance is the scenario-H opening of 1190 (a test reads `scenario-H.yaml`); no other loan exists,
+so the loans register equals 1190. Demonstration allowances (site staff, managers) are demo values.
+Every employee has one 100.00 % allocation (decision D3, a management allocation, not posted): 0012 to
+Operations and project LCT, 0047 to Commercial, 0103 to Finance (fixture, not bar), the others to their
+own cost centre.
+
+**Payroll rule set.** `UK-ILLUSTRATIVE-2026` (MCUK, `is_illustrative` 1) carries the hours divisor,
+overtime multiplier, five percentages, three thresholds and the scope warning of `scenario-G.yaml`
+`inputs.illustrative_rules` and `inputs.scope_warning`, verbatim. The values are carried in `payroll.py`
+and `tests/test_seed_day7.py` asserts seeded == YAML for every rule value and the warning.
+
+**Expense categories.** Six per company (TRAVEL, ACCOMMODATION, SUBSISTENCE, PARKING on 6200; MILEAGE on
+6210; TOOLS on 6220), `is_illustrative` 1: the policy limits and the mileage rate are **illustrative
+demonstration values** (GBP base, scaled to EUR and AED), not a real policy and not HMRC rates.
+
+**The seed stays empty of transactions and of Day 7 workflow records.** No payroll runs, payslip
+components, payroll allocations, expense claims, lines, approvals, reimbursement batches or
+requisitions, no journals and no ledger entries (`DAY7_WORKFLOW_TABLES` pins the 10 tables at 0). The
+journeys create them through the app, so the seed cannot disturb scenario H (the loan b/f is not
+posted: the take-on journal is posted in the app).
+
 ### Day 3 master data
 
 Everything is fictional and deterministic (fixed pools, `random.Random` seeded with fixed strings,
@@ -406,11 +490,11 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Cost-centre owner rules | owner's home company equals the cost centre's company; owner role is not AUDITOR or EMPLOYEE |
 | Financial period consistency | every company's `fiscal_year_start_month` is 10 (fixed by the bar, not read from the database); per company and fiscal year exactly 12 contiguous monthly periods starting in October; each period's name matches its month; statuses follow the D rule; closed periods have `closed_at`; an open period contains D |
 | Department hierarchy | no cycles, every parent exists, single root EXE |
-| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 53 permissions, 247 role permissions, 37 users, 37 role assignments, 108 periods, 42 accounts, 12 projects, 180 suppliers, 35 customers, 120 contractors, 120 assignments, 504 exchange rates (8 bar + 496 demo), 15 bank accounts, 15 rules rows, 15 mappings, and 0 of every ledger, Day 3 transaction, Day 4 banking transaction and Day 5 FX/treasury table |
+| Record counts against plan | 3 companies, 4 currencies, 15 departments, 39 cost centres, 13 roles, 74 permissions, 326 role permissions, 37 users, 37 role assignments, 108 periods, 46 accounts, 12 projects, 180 suppliers, 35 customers, 120 contractors, 120 assignments, 504 exchange rates (8 bar + 496 demo), 15 bank accounts, 15 rules rows, 15 mappings, 250 employees, 1 loan, 1 rule set, 18 expense categories, and 0 of every ledger, Day 3 transaction, Day 4 banking transaction, Day 5 FX/treasury, Day 6 project-finance and Day 7 workflow table |
 | System settings and synthetic labelling | required settings present, seed version current, synthetic e-mail domain and registration prefix |
-| Chart of accounts | the 42 rows (33 bar accounts, the 7 bank GL accounts and 1300, 2300) equal `CHART_OF_ACCOUNTS` exactly: no missing or extra account; code, name, type, normal side, contra flag, control type, description and active flag all as defined |
+| Chart of accounts | the 46 rows (33 bar accounts, the 7 bank GL accounts, 1300, 2300, and 2240, 6200, 6210, 6220) equal `CHART_OF_ACCOUNTS` exactly: no missing or extra account; code, name, type, normal side, contra flag, control type, description and active flag all as defined |
 | Projects | the 12 rows equal `PROJECTS`: name, company, location, type, currency, status active |
-| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1 to 5 definitions (a moved grant is caught even when the counts still match) |
+| Permission grants | the permission catalogue (codes and modules), every role's `allows_group_scope` and every role's exact set of granted permissions equal the Day 1 to 7 definitions (a moved grant is caught even when the counts still match) |
 | One role per user | every user holds exactly one role assignment |
 | General ledger starts empty | no journal headers, lines, ledger entries or journal sequences exist after the seed |
 | Party codes valid and unique | Day 3: every supplier, customer and contractor code passes `validate_party_code` for its type; no code is used twice across the three tables |
@@ -447,6 +531,16 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Retention release integrity | Day 6: a posted release is tied to an approved `retention_release` invoice (same company, customer, project, number, amount and certificate date, no retention withheld) whose posted `ar_invoice` journal credits 1110 (with the project) and debits 1100 by the release amount; a release never exceeds the retention held. NOT APPLICABLE until one exists |
 | WIP valuation integrity | Day 6: a WIP row has no journal (Day 6 posts none), its position is earned revenue less billed, and its period is a period of the project's company containing the valuation date. NOT APPLICABLE until one exists |
 | Project finance segregation of duties | Day 6: on every budget, take-on, variation, forecast, WIP valuation and retention release the approver and the rejector differ from the preparer and an approved or posted record names its approver. NOT APPLICABLE until one exists |
+| Employee master integrity | Day 7: numbers are `EMP-{CC}-{NNNN}` with the company's country code and unique; the cost centre belongs to the employee's company and department; the line manager and linked user belong to the company; nobody is their own manager, in a manager loop or reports to a leaver; a leaver has a leave date; the seed holds 250 employees and exactly the three G employees in `UK-MONTHLY-DEMO`. Runs on the seed (PASS, 250 checked) |
+| Employee pay data | Day 7: every employee has positive salaries with unique effective dates starting no later than the start date; an allowance is on 6020, a deduction on 1190 or a 2xxx account, a loan repayment on 1190 and linked to a loan of the same employee; no negative loan b/f. PASS on the seed (338 checked) |
+| Payroll rule set | Day 7: every stored rule set is illustrative with a scope warning and valid divisor, multiplier and percentages; `UK-ILLUSTRATIVE-2026` equals its seed values (which a test compares with scenario G). PASS on the seed (1 checked) |
+| Allocation shares | Day 7: every employee's shares of one effective date add up to exactly 100.00, in cost centres and projects of the employee's company; every employee has an allocation. PASS on the seed (250 checked) |
+| Expense categories | Day 7: every company has the six categories mapped to 6200, 6210 or 6220, illustrative, with the seed limits; only a per-mile category has a rate. PASS on the seed (18 checked) |
+| Employee loans to ledger 1190 | Day 7: per company, loan register (b/f less repayments deducted in approved or paid runs) equals the ledger 1190 balance. NOT APPLICABLE while the ledger holds no 1190 entry (the take-on is posted in the app) |
+| Employee expenses payable to ledger 2240 | Day 7: per company and employee, approved unpaid claims equal the ledger 2240 credit balance; every approved or paid claim has its journal; every 2240 entry carries an employee. NOT APPLICABLE with no claims and no 2240 entries |
+| Payroll run journal ties | Day 7: every approved or paid run has a posted, balanced journal of its company, without dimensions, whose debits equal the run's employer cost and whose 2230 credit equals its net pay; a net pay journal debits 2230 by the net pay; a paid run has one. NOT APPLICABLE until a run is approved |
+| Workforce journal traceability | Day 7: every journal of source `payroll`, `expense_claim` or `expense_reimbursement` is claimed by exactly one payroll run (journal or net pay journal), expense claim or reimbursement batch of the same company, and every journal a record names exists with the right source (an adopted net pay stand-in is a manual journal and exempt). These sources are excluded from the Day 3 AP/AR traceability check, which would otherwise report them unclaimed. NOT APPLICABLE until one exists |
+| Workforce segregation of duties | Day 7: on payroll runs, expense claims and reimbursement batches the approver is not the preparer (or claimant), the finance approver is not the manager approver, an approved record names its approver. NOT APPLICABLE until one exists |
 | Scenario completeness | NOT APPLICABLE with the reason "no scenario records are seeded ...". Never reported as PASS (the former "Bank transaction integrity" placeholder is now the real Day 4 checks above) |
 
 The seven sub-ledger checks (Payment allocation to Journal balancing) are real functions that return
@@ -455,8 +549,8 @@ APPLICABLE, never PASS. The Day 3 checks live in `validation_day3.py` and are ex
 journeys written directly into a test database. The four Day 4 integrity checks (statements, bank
 journals, matches, opening balances) are real functions in `validation_day4.py` that behave the same
 way, and are exercised against a hand-built reconciliation world (statement, adjustments, suspense
-clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). The six Day 6 integrity checks (allocation, budgets, take-ons, retention releases, WIP, segregation of duties) are real functions in `validation_day6.py` that behave the same way and are exercised against a hand-built Day 6 world (a standard invoice withholding retention and a release on it, a budget, take-on, variation, forecast and WIP valuation); they stay correct when the bar journeys add Day 6 records to the e2e database, and the Day 3 retention reconciliation (1110) subtracts approved release invoices. A healthy `day06.1` seed reports **27 PASS, 0 FAIL, 23 NOT APPLICABLE**.
+clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). The six Day 6 integrity checks (allocation, budgets, take-ons, retention releases, WIP, segregation of duties) are real functions in `validation_day6.py` that behave the same way and are exercised against a hand-built Day 6 world (a standard invoice withholding retention and a release on it, a budget, take-on, variation, forecast and WIP valuation); they stay correct when the bar journeys add Day 6 records to the e2e database, and the Day 3 retention reconciliation (1110) subtracts approved release invoices. The five Day 7 master-data checks run on the seeded data (PASS); the five Day 7 integrity checks (1190 loans, 2240 sub-ledger, payroll run journals, workforce journal traceability, segregation of duties) are real functions in `validation_day7.py` that behave the same way and are exercised against a hand-built Day 7 world (a loan take-on, a paid payroll run with its two journals, an approved and a reimbursed claim with their journals and a reimbursement batch). A healthy `day07.1` seed reports **32 PASS, 0 FAIL, 28 NOT APPLICABLE**.
 
 Verified by `backend/tests/test_seed.py`, `test_seed_day3.py`, `test_seed_day4.py`,
 `test_data_quality.py`, `test_data_quality_day3.py`, `test_data_quality_day4.py`, `test_seed_day5.py`
-`test_data_quality_day5.py`, `test_seed_day6.py` and `test_data_quality_day6.py` (each check is shown to FAIL on deliberately corrupted data).
+`test_data_quality_day5.py`, `test_seed_day6.py`, `test_data_quality_day6.py`, `test_seed_day7.py` and `test_data_quality_day7.py` (each check is shown to FAIL on deliberately corrupted data).

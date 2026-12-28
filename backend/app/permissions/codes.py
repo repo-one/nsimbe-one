@@ -59,6 +59,22 @@ PROJECTS_WIP_PREPARE = "projects.wip.prepare"
 PROJECTS_RETENTION_PREPARE = "projects.retention.prepare"
 PROJECTS_FINANCE_APPROVE = "projects.finance.approve"
 
+# Day 7: workforce, payroll, expenses and requisitions (day-07-plan.md, "Permissions added on
+# Day 7"). Constants only: the role grants are seed data.
+WORKFORCE_EMPLOYEES_READ = "workforce.employees.read"
+WORKFORCE_EMPLOYEES_MANAGE = "workforce.employees.manage"
+PAYROLL_READ = "payroll.read"
+PAYROLL_PREPARE = "payroll.prepare"
+PAYROLL_APPROVE = "payroll.approve"
+EXPENSES_CLAIM = "expenses.claim"
+EXPENSES_READ = "expenses.read"
+EXPENSES_MANAGER_APPROVE = "expenses.manager.approve"
+EXPENSES_FINANCE_APPROVE = "expenses.finance.approve"
+EXPENSES_REIMBURSE_PREPARE = "expenses.reimburse.prepare"
+EXPENSES_REIMBURSE_APPROVE = "expenses.reimburse.approve"
+PROCUREMENT_REQUISITIONS_CREATE = "procurement.requisitions.create"
+PROCUREMENT_REQUISITIONS_APPROVE = "procurement.requisitions.approve"
+
 # A balance sheet reconciliation can be read by the people who prepare or review one as well as
 # by bank readers.
 BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)

@@ -1,6 +1,9 @@
 import { SectionLayout } from '../documents/DocumentUi'
 
-const SECTIONS = [{ path: '/procurement/purchase-orders', label: 'Purchase orders' }] as const
+const SECTIONS = [
+  { path: '/procurement/purchase-orders', label: 'Purchase orders' },
+  { path: '/procurement/requisitions', label: 'Requisitions' },
+] as const
 
 export function ProcurementLayout() {
   return (

@@ -32,6 +32,13 @@ DAY3_TRIGGERS = {
     "trg_journal_headers_status_transitions",
     "trg_ledger_entries_match_line",
 }
+# Day 7 (migration 0007): the 2240 / employee counterparty rule, on lines and on entries.
+DAY7_TRIGGERS = {
+    "trg_journal_lines_employee_control_insert",
+    "trg_journal_lines_employee_control_update",
+    "trg_ledger_entries_employee_control_insert",
+    "trg_ledger_entries_employee_control_update",
+}
 
 
 def _schema(database_url):
@@ -62,8 +69,8 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
     assert DAY2_TABLES <= tables
-    assert triggers == TRIGGERS | DAY3_TRIGGERS
-    assert version == "0006_day6_project_finance"
+    assert triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS
+    assert version == "0007_day7_workforce_finance"
 
     command.downgrade(alembic_config, "0001_day1_foundation")
     tables, triggers, version = _schema(database_url)
@@ -73,7 +80,7 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
 
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
-    assert DAY2_TABLES <= tables and triggers == TRIGGERS | DAY3_TRIGGERS
+    assert DAY2_TABLES <= tables and triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS
 
 
 def test_alembic_check_reports_no_drift(engine, alembic_config):
@@ -109,7 +116,7 @@ def test_upgrade_from_a_day1_database_that_holds_data(database_url, alembic_conf
         assert after == before
         insert_chart_of_accounts(session)  # the new tables are usable on the upgraded database
         session.commit()
-        assert session.scalar(text("SELECT count(*) FROM chart_of_accounts")) == 42
+        assert session.scalar(text("SELECT count(*) FROM chart_of_accounts")) == 46
     upgraded_engine.dispose()
 
 

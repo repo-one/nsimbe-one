@@ -215,8 +215,9 @@ def test_a_populated_day4_database_upgrades_keeping_every_row_index_and_trigger(
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
-    command.upgrade(config, "head")
+    command.upgrade(config, DAY6_HEAD)
     assert version(url) == DAY6_HEAD
+    command.upgrade(config, "head")
     command.check(config)  # the models and the migrated schema agree
 
 

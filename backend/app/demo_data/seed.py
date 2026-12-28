@@ -1,6 +1,6 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
 Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates, Day 6
-project permissions and project master data).
+project permissions and project master data, Day 7 workforce, payroll rules and expense categories).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
@@ -20,6 +20,14 @@ of all 12 projects (start and planned completion dates, client customer, project
 description; demo values). Still no transactions and no Day 6 workflow records: no budgets,
 take-ons, variations, forecasts, WIP, retention releases or contracts (the bar journeys create
 them through the app).
+
+Day 7 (seed version day07.1) adds the 13 Day 7 permissions (57 grants), the 4 workforce GL accounts
+(chart 42 -> 46: 2240, 6200, 6210, 6220), 250 employees (the 3 scenario-G employees exact, 247
+generated; only the G three are in the processed pay group UK-MONTHLY-DEMO) with salary history,
+pay elements, the EMP-UK-0047 season ticket loan and memo allocation shares, the illustrative
+payroll rule set UK-ILLUSTRATIVE-2026 and 18 expense categories. Still no transactions and no Day 7
+workflow records: no payroll runs, expense claims, reimbursement batches or requisitions (the bar
+journeys and demos create them through the app).
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -56,9 +64,13 @@ from app.demo_data import (
     day4_access,
     day5_access,
     day6_access,
+    day7_access,
+    employees,
     exchange_rates,
+    expenses,
     gl_access,
     gl_reference,
+    payroll,
     people,
     project_master,
     suppliers,
@@ -184,6 +196,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     day4_access.insert_day4_access(session)
     day5_access.insert_day5_access(session)
     day6_access.insert_day6_access(session)
+    day7_access.insert_day7_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     people.insert_users(session, password)
@@ -195,6 +208,10 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     project_master.insert_project_master(session)
     contractors.insert_contractors(session, demo_date)
     banking.insert_bank_accounts(session)
+    employees.insert_employees(session)
+    payroll.insert_rule_set(session)
+    payroll.insert_pay_elements(session)
+    expenses.insert_expense_categories(session)
     insert_settings(session, demo_date)
 
 

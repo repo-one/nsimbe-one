@@ -39,7 +39,7 @@ recon_template = bank_world.recon_template
 recon = bank_world.recon
 
 DAY5_HEAD = "0005_day5_fx_treasury"
-HEAD = "0006_day6_project_finance"
+HEAD = "0006_day6_project_finance"  # the migration these tests exercise (0007 sits on top of it)
 NOW = "2026-10-31 09:00:00"
 MIGRATION = (
     Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0006_day6_project_finance.py"
@@ -200,7 +200,7 @@ def test_a_populated_day5_database_upgrades_keeping_every_row_index_and_trigger(
     assert rows_before["projects"]
     assert not NEW_TABLES & day5_tables
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     after = snapshot(url)
 
     assert version(url) == HEAD
@@ -220,12 +220,13 @@ def test_a_populated_day5_database_upgrades_keeping_every_row_index_and_trigger(
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
+    command.upgrade(config, "head")  # 0007 sits on top of the migration these tests exercise
     command.check(config)  # the models and the migrated schema agree
 
 
 def test_existing_rows_read_as_day5_after_the_upgrade(day5_database):
     url, config = day5_database
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     connection = sqlite3.connect(db_path(url))
     contract = connection.execute(
         "SELECT billing_basis, retention_rate, retention_release_1_share, "
@@ -258,7 +259,7 @@ def _expect(connection, sql, fragment, params=()):
 
 def test_the_day1_to_day5_triggers_still_work_after_the_upgrade(day5_database):
     url, config = day5_database
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     connection = sqlite3.connect(db_path(url))
     connection.execute("PRAGMA foreign_keys = ON")
     approved = connection.execute(
@@ -307,7 +308,7 @@ def test_the_downgrade_restores_the_0005_schema_and_rows_exactly_and_can_go_up_a
     rows_before = {
         t: table_rows(url, t) for t, (kind, *_r) in schema_before.items() if kind == "table"
     }
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     command.downgrade(config, DAY5_HEAD)
 
     assert version(url) == DAY5_HEAD
@@ -317,8 +318,9 @@ def test_the_downgrade_restores_the_0005_schema_and_rows_exactly_and_can_go_up_a
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     assert version(url) == HEAD
+    command.upgrade(config, "head")
     command.check(config)
 
 
@@ -336,7 +338,7 @@ def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
 def test_the_trigger_set_grows_by_exactly_the_day6_triggers(database_url, alembic_config):
     command.upgrade(alembic_config, DAY5_HEAD)
     day5 = {n for n, (kind, *_r) in snapshot(database_url).items() if kind == "trigger"}
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     head = {n for n, (kind, *_r) in snapshot(database_url).items() if kind == "trigger"}
     added = set(migration()._new_trigger_names())
     assert day5 < head and head - day5 == added
@@ -345,6 +347,7 @@ def test_the_trigger_set_grows_by_exactly_the_day6_triggers(database_url, alembi
 
 
 def _downgrade_refused(url, config, fragment):
+    command.downgrade(config, HEAD)  # step back over 0007 (no Day 7 rows) to the 0006 schema
     before = snapshot(url)
     with pytest.raises(RuntimeError) as raised:
         command.downgrade(config, DAY5_HEAD)

@@ -393,7 +393,8 @@ def test_there_are_eleven_ledger_triggers_with_the_documented_names(world):
             )
         )
     }
-    assert len(names) == 11
+    # 11 from migrations 0002-0003 + the four Day 7 2240-rule triggers of migration 0007
+    assert len(names) == 11 + 4
     assert {
         "trg_journal_headers_insert_draft_only",
         "trg_journal_headers_workflow_columns_only",
@@ -410,7 +411,7 @@ def test_a_contractor_counterparty_is_accepted_by_the_lines_and_entries_checks(w
     )
     with pytest.raises(IntegrityError, match="ck_journal_lines_counterparty_type_values"):
         world.session.execute(
-            text("UPDATE journal_lines SET counterparty_type = 'employee' WHERE journal_id = :id"),
+            text("UPDATE journal_lines SET counterparty_type = 'agent' WHERE journal_id = :id"),
             {"id": journal_id},
         )
     world.session.rollback()

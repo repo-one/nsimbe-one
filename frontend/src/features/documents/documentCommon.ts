@@ -138,6 +138,13 @@ export function sourceDocumentLink(type: string, id: number, number: string): { 
       return { path: `/ar/invoices/${id}` }
     case 'customer_receipt':
       return { path: `/ar/receipts/${id}` }
+    // Day 7: the payroll run, the expense claim or the reimbursement batch a workforce journal was posted from.
+    case 'payroll_run':
+      return { path: `/payroll/runs/${id}` }
+    case 'expense_claim':
+      return { path: `/expenses/claims/${id}` }
+    case 'expense_reimbursement':
+      return { path: `/expenses/reimbursements/${id}` }
     default:
       return null
   }

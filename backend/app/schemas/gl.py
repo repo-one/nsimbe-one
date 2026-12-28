@@ -10,7 +10,7 @@ AccountType = Literal[
 ]
 NormalSide = Literal["Dr", "Cr", "either"]
 ControlType = Literal["customer", "supplier"]
-CounterpartyType = Literal["customer", "supplier", "contractor"]
+CounterpartyType = Literal["customer", "supplier", "contractor", "employee"]
 Side = Literal["Dr", "Cr"]
 JournalStatus = Literal["draft", "pending_approval", "approved", "posted", "rejected"]
 InputJournalType = Literal["standard", "accrual", "prepayment", "reclassification", "correction"]
@@ -34,6 +34,11 @@ JournalSource = Literal[
     "fx_revaluation",
     "fx_conversion",
     "intercompany",
+    # Day 7: posted by the payroll run (run journal and net pay journal), by an expense claim's
+    # finance approval and by an expense reimbursement batch's approval.
+    "payroll",
+    "expense_claim",
+    "expense_reimbursement",
 ]
 InputJournalSource = Literal["manual", "opening_balance"]
 
@@ -121,6 +126,11 @@ class SourceDocument(BaseModel):
         "supplier_payment",
         "customer_invoice",
         "customer_receipt",
+        # Day 7: the payroll run (run journal, posted net pay or an adopted net pay stand-in), the
+        # expense claim and the reimbursement batch the journal belongs to.
+        "payroll_run",
+        "expense_claim",
+        "expense_reimbursement",
     ]
     id: int
     number: str

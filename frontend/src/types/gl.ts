@@ -47,7 +47,7 @@ export interface JournalPeriod {
 
 /** The sub-ledger document a journal was posted from. Customer documents have no page until Accounts Receivable is built. */
 export interface SourceDocument {
-  type: 'supplier_invoice' | 'supplier_credit_note' | 'supplier_payment' | 'customer_invoice' | 'customer_receipt'
+  type: 'supplier_invoice' | 'supplier_credit_note' | 'supplier_payment' | 'customer_invoice' | 'customer_receipt' | 'payroll_run' | 'expense_claim' | 'expense_reimbursement'
   id: number
   number: string
 }
@@ -100,7 +100,8 @@ export interface JournalLine {
   description: string | null
   project: DimensionRef | null
   cost_centre: DimensionRef | null
-  counterparty_type: ControlType | null
+  /** Day 7 adds `employee` (the 2240 and 1190 lines of expense and payroll journals). */
+  counterparty_type: ControlType | 'employee' | null
   counterparty_code: string | null
   reference: string | null
   /** Day 4: the bank transaction ID tied to this line (stored, or from the reconciliation match that cleared it). */

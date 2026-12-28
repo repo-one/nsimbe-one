@@ -1,6 +1,7 @@
 """Contractors engine (Day 3, piece P3): contractors, assignments, timesheets with disputed hours
 and the self-billed invoice for approved hours. UI-agnostic; the caller owns the transaction."""
 
+from app.engines.contractors.cost_flow import timesheet_cost_flow
 from app.engines.contractors.masters import (
     create_assignment,
     create_contractor,
@@ -26,6 +27,7 @@ __all__ = [
     "create_self_bill",
     "record_timesheet",
     "reject_timesheet",
+    "timesheet_cost_flow",
     "update_assignment",
     "update_contractor",
     "value_of_hours",

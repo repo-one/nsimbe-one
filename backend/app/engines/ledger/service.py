@@ -56,6 +56,7 @@ from app.models import (
     CostCentre,
     Currency,
     Customer,
+    Employee,
     FinancialPeriod,
     JournalHeader,
     JournalLine,
@@ -143,7 +144,16 @@ def _fail(code: str, message: str, http_status: int, **extra) -> JournalError:
     return JournalError(code, message, http_status, extra)
 
 
-_COUNTERPARTY_MODELS = {"supplier": Supplier, "customer": Customer, "contractor": Contractor}
+# counterparty type -> (master data model, the column that holds the counterparty code).
+# Day 7: an `employee` counterparty code is the employee number (EMP-{CC}-{NNNN}); it is validated
+# like the others, against the journal's company only (the database holds no foreign key on a
+# counterparty code, for any type).
+_COUNTERPARTY_MODELS = {
+    "supplier": (Supplier, Supplier.code),
+    "customer": (Customer, Customer.code),
+    "contractor": (Contractor, Contractor.code),
+    "employee": (Employee, Employee.employee_number),
+}
 
 
 def check_counterparty(
@@ -155,26 +165,27 @@ def check_counterparty(
 ) -> None:
     """A line's counterparty code must exist in master data of the journal's company.
 
-    The code is looked up in `suppliers`, `customers` or `contractors` according to the line's
-    counterparty type, restricted to the journal's company. Raises 422 `unknown_counterparty`
-    (nothing saved) for an unknown code, a code of another type, another company's code, or a code
-    without a type. A line with no code is not checked here (validation decides whether a control
-    account needs one).
+    The code is looked up in `suppliers`, `customers`, `contractors` or `employees` (by employee
+    number) according to the line's counterparty type, restricted to the journal's company. Raises
+    422 `unknown_counterparty` (nothing saved) for an unknown code, a code of another type, another
+    company's code, or a code without a type. A line with no code is not checked here (validation
+    decides whether a control account needs one).
     """
     if not counterparty_code:
         return
     label = f"Line {number}"
-    model = _COUNTERPARTY_MODELS.get(counterparty_type or "")
-    if model is None:
+    entry = _COUNTERPARTY_MODELS.get(counterparty_type or "")
+    if entry is None:
         raise _fail(
             "unknown_counterparty",
             f"{label}: counterparty code {counterparty_code!r} needs a counterparty type "
-            "(supplier, customer or contractor).",
+            "(supplier, customer, contractor or employee).",
             422,
             line=number,
         )
+    model, code_column = entry
     found = session.scalars(
-        select(model.id).where(model.code == counterparty_code, model.company_id == company_id)
+        select(model.id).where(code_column == counterparty_code, model.company_id == company_id)
     ).first()
     if found is None:
         raise _fail(
@@ -708,7 +719,7 @@ def _resolve_input(session: Session, data: JournalInput, own_journal_id: int | N
         if line.counterparty_type not in (None, *COUNTERPARTY_TYPES):
             raise _fail(
                 "invalid_counterparty_type",
-                f"{label}: counterparty type must be customer, supplier or contractor.",
+                f"{label}: counterparty type must be customer, supplier, contractor or employee.",
                 422,
                 line=number,
             )

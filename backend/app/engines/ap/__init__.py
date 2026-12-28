@@ -41,6 +41,15 @@ from app.engines.ap.purchase_orders import (
     submit_po,
     update_po_draft,
 )
+from app.engines.ap.requisitions import (
+    approve_requisition,
+    cancel_requisition,
+    convert_to_po,
+    create_requisition,
+    reject_requisition,
+    submit_requisition,
+    update_requisition,
+)
 from app.engines.ap.suppliers import create_supplier, update_supplier
 
 __all__ = [
@@ -49,6 +58,13 @@ __all__ = [
     "approve_invoice",
     "approve_payment_batch",
     "approve_po",
+    "approve_requisition",
+    "cancel_requisition",
+    "convert_to_po",
+    "create_requisition",
+    "reject_requisition",
+    "submit_requisition",
+    "update_requisition",
     "calculate_credit_note_carrying",
     "calculate_invoice_balance",
     "calculate_realised_fx",

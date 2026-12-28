@@ -483,6 +483,9 @@ def test_only_the_sub_ledger_sources_are_accepted(world, source):
         "fx_revaluation",
         "fx_conversion",
         "intercompany",
+        "payroll",
+        "expense_claim",
+        "expense_reimbursement",
     }
 
 
@@ -597,7 +600,7 @@ def test_every_reason_is_reported_not_just_the_first(world):
         ({"account_code": "9999"}, "unknown_account"),
         ({"project_code": "NOPE"}, "unknown_project"),
         ({"cost_centre_code": "NOPE"}, "unknown_cost_centre"),
-        ({"counterparty_type": "employee"}, "invalid_counterparty_type"),
+        ({"counterparty_type": "agent"}, "invalid_counterparty_type"),
         ({"description": "x" * 201}, "invalid_text"),
     ],
 )
