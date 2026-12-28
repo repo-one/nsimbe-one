@@ -9,17 +9,17 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 4 of 10: Bank reconciliation
+## Part 5 of 10: Currency and treasury
 
-Everything in Part 3, plus banking: bank statements brought in from CSV files, transactions matched to the books by set rules or by hand with a reason, bank fees and unidentified receipts dealt with, and a reconciliation that is signed off only when nothing is left unexplained.
+Everything in Part 4, plus currency and treasury: exchange rates, month-end revaluation, gains and losses on foreign payments, currency conversions, loans between the three companies, currency exposure and a cash forecast. The rates are made up for the demonstration.
 
-**Day 4 in 30 seconds**
+**Day 5 in 30 seconds**
 
-https://github.com/user-attachments/assets/1a4de49f-c862-4795-a8fc-042b68b39f99
+https://github.com/user-attachments/assets/db4b36c5-87f6-475f-8e14-a62cc5e9e371
 
-**Day 4, the longer look** (1 minute 18 seconds)
+**Day 5, the longer look** (1 minute 18 seconds)
 
-https://github.com/user-attachments/assets/de627826-f6a9-4432-8961-18a170847156
+https://github.com/user-attachments/assets/84b7138c-abb2-4b11-9a9e-8b7d159d7587
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
@@ -70,6 +70,14 @@ npm run e2e
 ```
 
 ## Earlier days
+
+**Day 4: bank reconciliation**, in 30 seconds
+
+https://github.com/user-attachments/assets/1a4de49f-c862-4795-a8fc-042b68b39f99
+
+Day 4, the longer look (1 minute 18 seconds)
+
+https://github.com/user-attachments/assets/de627826-f6a9-4432-8961-18a170847156
 
 **Day 3: suppliers, customers and contractors**, in 30 seconds
 
