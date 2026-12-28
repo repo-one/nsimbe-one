@@ -79,7 +79,8 @@ BAR_ASSIGNMENT = {
 COMPANY_PARTY_CURRENCIES = {"MCUK": {"GBP", "EUR"}, "MIEG": {"EUR"}, "MPME": {"AED", "USD"}}
 # Journal sources that are not claimed by an AP/AR document: manual journals, the Day 4
 # opening-balance and bank-reconciliation journals (traced by the Day 4 checks) and the Day 5
-# revaluation, FX conversion and intercompany journals (traced by the Day 5 checks).
+# revaluation, FX conversion and intercompany journals (traced by the Day 5 checks) and the Day 7
+# payroll, expense claim and reimbursement journals (traced by the Day 7 checks).
 DAY4_JOURNAL_SOURCES = (
     "manual",
     "opening_balance",
@@ -89,6 +90,9 @@ DAY4_JOURNAL_SOURCES = (
     "fx_revaluation",
     "fx_conversion",
     "intercompany",
+    "payroll",
+    "expense_claim",
+    "expense_reimbursement",
 )
 PARTY_MODELS = (("supplier", Supplier), ("customer", Customer), ("contractor", Contractor))
 TIMESHEET_APPROVE = "timesheets.approve"

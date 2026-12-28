@@ -4,7 +4,9 @@ Money is integer minor units. Exchange rates are stored as 4 dp text ("1.0000") 
 with Decimal. The immutability rules (posted journals, ledger entries) are SQLite triggers
 created by migrations 0002, 0003 (the Day 3 ledger hardening) and 0004 (the bank_ref tie); they
 are not expressible in the model. Migration 0005 adds the sources fx_revaluation, fx_conversion
-and intercompany (Day 5).
+and intercompany (Day 5); migration 0007 adds the sources payroll, expense_claim and
+expense_reimbursement, the counterparty type `employee` and the triggers that tie account 2240 to
+it (Day 7).
 """
 
 from datetime import date, datetime
@@ -39,8 +41,11 @@ JOURNAL_SOURCES = (
     "fx_revaluation",
     "fx_conversion",
     "intercompany",
+    "payroll",
+    "expense_claim",
+    "expense_reimbursement",
 )
-COUNTERPARTY_TYPES = ("customer", "supplier", "contractor")
+COUNTERPARTY_TYPES = ("customer", "supplier", "contractor", "employee")
 JOURNAL_TYPES = ("standard", "accrual", "prepayment", "reclassification", "correction", "reversal")
 
 
@@ -89,7 +94,8 @@ class JournalHeader(Base):
         CheckConstraint(
             "source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice',"
             " 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense',"
-            " 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany')",
+            " 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany',"
+            " 'payroll', 'expense_claim', 'expense_reimbursement')",
             name="source_values",
         ),
         CheckConstraint(
@@ -173,7 +179,7 @@ class JournalLine(Base):
         CheckConstraint("functional_amount_minor >= 0", name="functional_amount_non_negative"),
         CheckConstraint(
             "counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier',"
-            " 'contractor')",
+            " 'contractor', 'employee')",
             name="counterparty_type_values",
         ),
     )
@@ -208,7 +214,7 @@ class LedgerEntry(Base):
         ),
         CheckConstraint(
             "counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier',"
-            " 'contractor')",
+            " 'contractor', 'employee')",
             name="counterparty_type_values",
         ),
         Index(

@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
+# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
 
-Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury` and `0006_day6_project_finance`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury`, `0006_day6_project_finance` and `0007_day7_workforce_finance`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -1112,6 +1112,327 @@ Notes on the Day 6 relationships:
 - **Project master references.** `projects.client_customer_id` (nullable) and `projects.project_manager_user_id` (nullable); a trigger requires the client to belong to the project's company. The project manager is not company-checked by the database.
 - **Not drawn:** the 50 Day 6 triggers (listed in `data-dictionary.md`), the project-finance tables that are not built (`project_phases`, `project_cost_allocations` and a `project_commitments` copy table: commitments are read live from purchase orders), and `contracts.billing_basis` and the retention terms (columns, not relationships).
 
+## Day 7 entities (revision 0007)
+
+17 new tables with 67 foreign keys, plus 1 new foreign key on `purchase_orders` (`requisition_id` to `purchase_requisitions`): 68 in all, all drawn below (the count is checked against `PRAGMA foreign_key_list` of a temporary database migrated to head: 341 foreign keys at head, 273 at revision 0006). Revision 0007 changes no foreign key of the ledger tables: it rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, a wider `source` CHECK on the header (`payroll`, `expense_claim`, `expense_reimbursement`) and a wider `counterparty_type` CHECK on lines and entries (`employee`).
+
+### Diagram 11: workforce master data
+
+```mermaid
+erDiagram
+    employees {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER department_id FK
+        INTEGER cost_centre_id FK
+        INTEGER line_manager_employee_id FK
+        INTEGER user_id FK
+    }
+    employee_salaries {
+        INTEGER id PK
+        INTEGER employee_id FK
+        INTEGER created_by_user_id FK
+    }
+    employee_loans {
+        INTEGER id PK
+        INTEGER employee_id FK
+    }
+    employee_pay_elements {
+        INTEGER id PK
+        INTEGER employee_id FK
+        INTEGER account_id FK
+        INTEGER employee_loan_id FK
+    }
+    employee_cost_allocations {
+        INTEGER id PK
+        INTEGER employee_id FK
+        INTEGER cost_centre_id FK
+        INTEGER project_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    cost_centres {
+        INTEGER id PK
+    }
+    departments {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    cost_centres ||--o{ employee_cost_allocations : "cost_centre_id (NOT NULL)"
+    employees ||--o{ employee_cost_allocations : "employee_id (NOT NULL)"
+    projects |o--o{ employee_cost_allocations : "project_id (nullable)"
+    employees ||--o{ employee_loans : "employee_id (NOT NULL)"
+    chart_of_accounts ||--o{ employee_pay_elements : "account_id (NOT NULL)"
+    employees ||--o{ employee_pay_elements : "employee_id (NOT NULL)"
+    employee_loans |o--o{ employee_pay_elements : "employee_loan_id (nullable)"
+    users |o--o{ employee_salaries : "created_by_user_id (nullable)"
+    employees ||--o{ employee_salaries : "employee_id (NOT NULL)"
+    companies ||--o{ employees : "company_id (NOT NULL)"
+    cost_centres ||--o{ employees : "cost_centre_id (NOT NULL)"
+    departments ||--o{ employees : "department_id (NOT NULL)"
+    employees |o--o{ employees : "line_manager_employee_id (nullable)"
+    users |o--o{ employees : "user_id (nullable)"
+```
+
+14 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: chart_of_accounts, companies, cost_centres, departments, projects, users.
+
+### Diagram 12: payroll rule sets, runs, inputs, payslip components and memo allocation
+
+```mermaid
+erDiagram
+    payroll_rule_sets {
+        INTEGER id PK
+        INTEGER company_id FK
+    }
+    payroll_runs {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER period_id FK
+        INTEGER bank_account_id FK
+        INTEGER rule_set_id FK
+        INTEGER journal_id FK
+        INTEGER net_pay_journal_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER adopted_by_user_id FK
+    }
+    payroll_employees {
+        INTEGER id PK
+        INTEGER run_id FK
+        INTEGER employee_id FK
+    }
+    payroll_components {
+        INTEGER id PK
+        INTEGER run_id FK
+        INTEGER employee_id FK
+    }
+    payroll_cost_allocations {
+        INTEGER id PK
+        INTEGER run_id FK
+        INTEGER employee_id FK
+        INTEGER cost_centre_id FK
+        INTEGER project_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    cost_centres {
+        INTEGER id PK
+    }
+    employees {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    employees ||--o{ payroll_components : "employee_id (NOT NULL)"
+    payroll_runs ||--o{ payroll_components : "run_id (NOT NULL)"
+    cost_centres ||--o{ payroll_cost_allocations : "cost_centre_id (NOT NULL)"
+    employees ||--o{ payroll_cost_allocations : "employee_id (NOT NULL)"
+    projects |o--o{ payroll_cost_allocations : "project_id (nullable)"
+    payroll_runs ||--o{ payroll_cost_allocations : "run_id (NOT NULL)"
+    employees ||--o{ payroll_employees : "employee_id (NOT NULL)"
+    payroll_runs ||--o{ payroll_employees : "run_id (NOT NULL)"
+    companies ||--o{ payroll_rule_sets : "company_id (NOT NULL)"
+    users |o--o{ payroll_runs : "adopted_by_user_id (nullable)"
+    users |o--o{ payroll_runs : "approved_by_user_id (nullable)"
+    bank_accounts ||--o{ payroll_runs : "bank_account_id (NOT NULL)"
+    companies ||--o{ payroll_runs : "company_id (NOT NULL)"
+    journal_headers |o--o{ payroll_runs : "journal_id (nullable)"
+    journal_headers |o--o{ payroll_runs : "net_pay_journal_id (nullable)"
+    financial_periods ||--o{ payroll_runs : "period_id (NOT NULL)"
+    users ||--o{ payroll_runs : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ payroll_runs : "rejected_by_user_id (nullable)"
+    payroll_rule_sets ||--o{ payroll_runs : "rule_set_id (NOT NULL)"
+    users |o--o{ payroll_runs : "submitted_by_user_id (nullable)"
+```
+
+20 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, companies, cost_centres, employees, financial_periods, journal_headers, projects, users.
+
+### Diagram 13: expense categories, claims, lines, approvals and reimbursement batches
+
+```mermaid
+erDiagram
+    expense_categories {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER account_id FK
+    }
+    expense_reports {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER employee_id FK
+        INTEGER claimant_user_id FK
+        INTEGER created_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER manager_approved_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+        INTEGER reimbursement_batch_id FK
+    }
+    expense_lines {
+        INTEGER id PK
+        INTEGER report_id FK
+        INTEGER category_id FK
+        INTEGER project_id FK
+        INTEGER cost_centre_id FK
+    }
+    expense_approvals {
+        INTEGER id PK
+        INTEGER report_id FK
+        INTEGER decided_by_user_id FK
+    }
+    expense_reimbursement_batches {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER bank_account_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER journal_id FK
+    }
+    bank_accounts {
+        INTEGER id PK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    cost_centres {
+        INTEGER id PK
+    }
+    employees {
+        INTEGER id PK
+    }
+    journal_headers {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    users ||--o{ expense_approvals : "decided_by_user_id (NOT NULL)"
+    expense_reports ||--o{ expense_approvals : "report_id (NOT NULL)"
+    chart_of_accounts ||--o{ expense_categories : "account_id (NOT NULL)"
+    companies ||--o{ expense_categories : "company_id (NOT NULL)"
+    expense_categories ||--o{ expense_lines : "category_id (NOT NULL)"
+    cost_centres ||--o{ expense_lines : "cost_centre_id (NOT NULL)"
+    projects |o--o{ expense_lines : "project_id (nullable)"
+    expense_reports ||--o{ expense_lines : "report_id (NOT NULL)"
+    users |o--o{ expense_reimbursement_batches : "approved_by_user_id (nullable)"
+    bank_accounts ||--o{ expense_reimbursement_batches : "bank_account_id (NOT NULL)"
+    companies ||--o{ expense_reimbursement_batches : "company_id (NOT NULL)"
+    journal_headers |o--o{ expense_reimbursement_batches : "journal_id (nullable)"
+    users ||--o{ expense_reimbursement_batches : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ expense_reimbursement_batches : "rejected_by_user_id (nullable)"
+    users |o--o{ expense_reports : "approved_by_user_id (nullable)"
+    users |o--o{ expense_reports : "claimant_user_id (nullable)"
+    companies ||--o{ expense_reports : "company_id (NOT NULL)"
+    users ||--o{ expense_reports : "created_by_user_id (NOT NULL)"
+    employees ||--o{ expense_reports : "employee_id (NOT NULL)"
+    journal_headers |o--o{ expense_reports : "journal_id (nullable)"
+    users |o--o{ expense_reports : "manager_approved_by_user_id (nullable)"
+    expense_reimbursement_batches |o--o{ expense_reports : "reimbursement_batch_id (nullable)"
+    users |o--o{ expense_reports : "rejected_by_user_id (nullable)"
+    users |o--o{ expense_reports : "submitted_by_user_id (nullable)"
+```
+
+24 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: bank_accounts, chart_of_accounts, companies, cost_centres, employees, journal_headers, projects, users.
+
+### Diagram 14: purchase requisitions and their link to Day 3 purchase orders
+
+```mermaid
+erDiagram
+    purchase_requisitions {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER requested_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER rejected_by_user_id FK
+        INTEGER converted_by_user_id FK
+    }
+    purchase_requisition_lines {
+        INTEGER id PK
+        INTEGER requisition_id FK
+        INTEGER account_id FK
+        INTEGER project_id FK
+        INTEGER suggested_supplier_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    projects {
+        INTEGER id PK
+    }
+    suppliers {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    purchase_requisitions |o--o{ purchase_orders : "requisition_id (nullable)"
+    chart_of_accounts ||--o{ purchase_requisition_lines : "account_id (NOT NULL)"
+    projects |o--o{ purchase_requisition_lines : "project_id (nullable)"
+    purchase_requisitions ||--o{ purchase_requisition_lines : "requisition_id (NOT NULL)"
+    suppliers |o--o{ purchase_requisition_lines : "suggested_supplier_id (nullable)"
+    users |o--o{ purchase_requisitions : "approved_by_user_id (nullable)"
+    companies ||--o{ purchase_requisitions : "company_id (NOT NULL)"
+    users |o--o{ purchase_requisitions : "converted_by_user_id (nullable)"
+    users |o--o{ purchase_requisitions : "rejected_by_user_id (nullable)"
+    users ||--o{ purchase_requisitions : "requested_by_user_id (NOT NULL)"
+```
+
+10 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: chart_of_accounts, companies, projects, suppliers, users.
+
+
+Notes on the Day 7 relationships:
+
+- **The employee is the hub.** `employees` carries the company, department, cost centre, an optional line manager (a self-reference, whose linked user is the manager approver of the employee's claims) and an optional linked user (`user_id`, UNIQUE: one user is one employee). Salary history, standard pay elements, loans and the memo allocation shares are children of the employee. A pay element may point at the loan it repays.
+- **No foreign key from the ledger to an employee.** Like customers, suppliers and contractors, an employee is identified on a journal line by `counterparty_type` = `employee` and `counterparty_code` = `employees.employee_number` (accounts 2240 and 1190 only; four triggers on `journal_lines` and `ledger_entries` enforce that a 2240 line always carries it). The ledger engine validates the code against `employees` of the journal's company, and an employee with ledger entries cannot be deleted (trigger).
+- **A payroll run points at its journals, not the other way round.** `payroll_runs.journal_id` (G-J1 shape) and `payroll_runs.net_pay_journal_id` (G-J2 shape, posted by the run or adopted) are nullable, UNIQUE foreign keys to `journal_headers`, so a journal belongs to at most one run and a second net-pay link is impossible. The journal's source link back to the run is computed on read (`source_document`).
+- **A run owns its inputs and its payslip.** `payroll_employees` is the run membership and the overtime input, `payroll_components` the payslip lines (one row per run, employee and component key; deductions are folded in), `payroll_cost_allocations` the memo allocation (cost centre, optional project). None of these is a ledger table: the allocation is never posted and never reaches Day 6 project actuals.
+- **Expense claims reach the ledger and the projects through the journal.** `expense_reports.journal_id` (the posted `expense_claim` journal) is a nullable UNIQUE foreign key; `expense_lines.project_id` and `cost_centre_id` are copied to the journal line dimensions, which is how an approved claim line appears in a Day 6 project's actual cost. `expense_reports.reimbursement_batch_id` is nullable and points at the batch that pays the claim; the batch has its own nullable UNIQUE `journal_id` (the `expense_reimbursement` journal).
+- **Approval decisions are insert-only rows.** `expense_approvals` records the manager and finance decisions; the segregation-of-duties rules between claimant, manager approver and finance approver are CHECKs on `expense_reports` and triggers on `expense_approvals`.
+- **A requisition becomes a draft purchase order.** `purchase_orders.requisition_id` is a nullable foreign key with a unique index (NULLs distinct): at most one order per requisition, only from an approved requisition of the order's company (trigger). The requisition itself posts nothing.
+- **Requester, approver and converter** are separate foreign keys to `users` on `purchase_requisitions`; a CHECK keeps the approver apart from the requester.
+- **Approver, preparer and rejecter** are separate foreign keys to `users` on `payroll_runs`, `expense_reports`, `expense_reimbursement_batches` and `purchase_requisitions`; CHECKs keep the approver apart from the preparer (run, batch) or requester (requisition).
+- **Not drawn:** the 86 Day 7 triggers (listed in `data-dictionary.md`), the references by value from journal lines to an employee (above), and the tables that are not built (`timesheet_approvals` and employee timesheets: the Day 3 timesheet row already holds the decision and the cost-flow view reads it; `payroll_deductions`: folded into `payroll_components`; a separate `expense_receipts` table: no receipt images are stored).
+
 ## Seed dependency order
 
 Derived from the FKs. A table must be loaded after every table it references.
@@ -1169,5 +1490,13 @@ Day 6 additions (migration 0006). The seed (version `day06.1`) inserts no row in
 30. `project_budget_lines`, `project_costs`, `project_forecast_lines`, `project_revenue`
 
 `seed --reset` deletes in reverse: the Day 6 tables are emptied before the Day 5, Day 4, Day 3 and Day 2 tables because they point at `projects`, `contracts`, `customer_invoices`, `financial_periods` and `journal_headers`. As on Day 5, the reset drops every trigger inside its own transaction, deletes, and recreates them all, which is how it passes the Day 6 frozen-row triggers (see `DATABASE_DESIGN.md` section 12).
+
+Day 7 additions (migration 0007). The seed (version `day07.1`) inserts rows into six of the 17 new tables: `employees` (250: 150 MCUK, 62 MIEG, 38 MPME), `employee_salaries` (478), `employee_pay_elements` (87), `employee_loans` (1), `employee_cost_allocations` (250), `payroll_rule_sets` (1) and `expense_categories` (18: six per company); `payroll_runs` and the other nine tables are written at runtime. It also adds 13 Day 7 permissions (57 role grants: 74 permissions and 326 grants in all) and four accounts to the chart (`2240`, `6200`, `6210`, `6220`: 42 to 46 accounts). Load order derived from the foreign keys (tables in the same row do not depend on each other):
+
+31. `employees`, `expense_categories`, `expense_reimbursement_batches`, `payroll_rule_sets`, `purchase_requisitions`
+32. `employee_cost_allocations`, `employee_loans`, `employee_salaries`, `expense_reports`, `payroll_runs`, `purchase_requisition_lines`
+33. `employee_pay_elements`, `expense_approvals`, `expense_lines`, `payroll_components`, `payroll_cost_allocations`, `payroll_employees`
+
+`seed --reset` deletes in reverse: the Day 7 tables are emptied before the Day 6, Day 5, Day 4, Day 3 and Day 2 tables because they point at `journal_headers`, `bank_accounts`, `projects` and `chart_of_accounts`. As on Days 5 and 6, the reset drops every trigger inside its own transaction, deletes, and recreates them all.
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

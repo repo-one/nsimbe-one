@@ -93,10 +93,13 @@ def _write_lines(session: Session, po: PurchaseOrder, built: list[dict[str, Any]
     session.flush()
 
 
-def create_po_draft(session: Session, user_id: int, data: dict[str, Any]) -> PurchaseOrder:
+def create_po_draft(
+    session: Session, user_id: int, data: dict[str, Any], *, requisition_id: int | None = None
+) -> PurchaseOrder:
     """A draft PO. data: company_id, supplier_code (or supplier_id), order_date,
     expected_delivery_date?, description?, number? (blank = next in the series), lines [description,
-    account_code, project_code?, quantity_centi, unit, unit_price_minor]. Currency = supplier's."""
+    account_code, project_code?, quantity_centi, unit, unit_price_minor]. Currency = supplier's.
+    `requisition_id` (keyword only, never read from `data`) is the requisition conversion's."""
     company = get_company(session, data.get("company_id"))
     supplier = _supplier_for(session, company.id, data)
     order_date = as_date(data.get("order_date"), "Order date")
@@ -121,6 +124,8 @@ def create_po_draft(session: Session, user_id: int, data: dict[str, Any]) -> Pur
         description=clean_text(data.get("description"), "Description", 500, required=False),
         status="draft",
         prepared_by_user_id=user_id,
+        # Day 7: the column is immutable once the row exists (trigger), so it is given at insert.
+        requisition_id=requisition_id,
     )
     session.add(po)
     session.flush()
@@ -135,6 +140,7 @@ def create_po_draft(session: Session, user_id: int, data: dict[str, Any]) -> Pur
         po_number=number,
         supplier=supplier.code,
         total_minor=po.total_minor,
+        **({"requisition_id": po.requisition_id} if po.requisition_id else {}),
     )
     return po
 

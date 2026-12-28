@@ -16,6 +16,12 @@ from app.engines.ledger.money import convert_half_up, format_minor, format_rate,
 DR = "Dr"
 CR = "Cr"
 UNIT_RATE = "1.0000"
+# Day 7: 2240 Employee expenses payable is the employee control account. The chart's control_type
+# CHECK allows only customer / supplier, so 2240 has control_type NULL and this rule (mirrored by
+# the migration 0007 triggers) stands in for it: every 2240 line carries an employee counterparty,
+# and an employee counterparty is accepted on 2240 and on 1190 (employee loans) only.
+EMPLOYEE_CONTROL_ACCOUNT = "2240"
+EMPLOYEE_COUNTERPARTY_ACCOUNTS = (EMPLOYEE_CONTROL_ACCOUNT, "1190")
 
 
 @dataclass(frozen=True)
@@ -202,6 +208,28 @@ def _line_reasons(
                         line.line_number,
                     )
                 )
+        if account.code == EMPLOYEE_CONTROL_ACCOUNT and (
+            line.counterparty_type != "employee" or not line.counterparty_code
+        ):
+            reasons.append(
+                Reason(
+                    "counterparty_required",
+                    f"{label}: account {account.code} requires an employee counterparty.",
+                    line.line_number,
+                )
+            )
+        elif (
+            line.counterparty_type == "employee"
+            and account.code not in EMPLOYEE_COUNTERPARTY_ACCOUNTS
+        ):
+            reasons.append(
+                Reason(
+                    "counterparty_type_mismatch",
+                    f"{label}: an employee counterparty is only allowed on accounts "
+                    f"{' and '.join(EMPLOYEE_COUNTERPARTY_ACCOUNTS)}, not {account.code}.",
+                    line.line_number,
+                )
+            )
 
     for dimension, owner in (
         ("project", line.project_company_id),

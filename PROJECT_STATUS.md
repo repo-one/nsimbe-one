@@ -1,11 +1,11 @@
 # Project status
 
-> This is part 6 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
+> This is part 7 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
 
 Updated: 2026-11-19 by the Day 5 stage lead (Day 1-4 history kept as written).
 
 ## Current day
-Day 6: Project finance. Its section is at the end of this page.
+Day 7: Payroll and expenses. Its section is at the end of this page.
 
 ## Completed days
 - Day 1 — Foundation and company infrastructure (gate passed 2026-11-16).
@@ -157,3 +157,17 @@ Bar items: F (project overrun), C (retention releases C-J3..C-J6, disclosure). L
 D1 F's pre-go-live history enters as a project take-on (not posted to the ledger, so H's October is untouched);
 D2 C-J4..C-J6 fall in future periods: asserted in isolated test databases with those periods opened and in a second
 Playwright backend seeded with demo date 2027-12-31; the shared demo/e2e databases never open a future period.
+
+## Day 7 — Workforce finance (Day 7 stage lead; only this section is Day 7's)
+Status: **PASSED** (gate 2026-11-28; Phase B started 2026-11-24 on GO from the coordinator: Day 6 passed at 17f8245).
+Stage report: `docs/stage-reports/day-07.md`. Plan and contract: `docs/architecture/day-07-plan.md`. Round log: `docs/stage-reports/day-07-rounds.md`.
+Backlog: `docs/stage-reports/day-07-backlog.md`.
+Scope: employees, payroll and payroll journals, expenses and approvals, procurement requisitions → Day 3 draft POs,
+memo payroll cost allocation, contractor timesheet cost flow. Bar items: scenario G (October MCUK payroll; G-J1
+posted by the payroll run, Day 4's L5 adopted as G-J2, never posted twice) and scenario B (approved hours flow to
+ledger and project cost; B-J1/B-J2 re-read, never re-posted; disputed hours create no liability).
+The product owner's decisions (2026-11-22): per-wave integrated full Pytest + Vitest as rule-2b evidence; 250 employees, only
+G's three on the processed October payroll; procurement = requisitions → Day 3 draft POs; payroll allocation memo
+only (no journal added to H's October); PART 4.1 volumes go to Day 10's separate demo dataset.
+Progress: every piece STOPPED under rule 2, no escalation — P1 (2 rounds), P2, P3, P4 (W2 run: Pytest 3401, Vitest 705); P5 (2 rounds), P6 (3 rounds), P6b (2 rounds) (W4 run: Pytest 3637, Vitest 43 files / 886); P8 (2 rounds), P7 (5 rounds) (gate run).
+Gate run (2026-11-28, through the suite lock): full Pytest **3637 passed**, 0 failed; full Vitest **43 files / 886 passed**; full Playwright, four viewports with axe, **1226 passed, 0 failed, 54 skipped** (desktop-1920 315/0/5, laptop-1440 302/0/18, tablet-768 302/0/18, mobile-390 307/0/13). Bar items G and B match at engine, API and browser level. Evidence: `docs/test-evidence/day-07/`. Open for the product owner: Video 7 not recorded; payroll scope limits in `KNOWN_LIMITATIONS.md`; non-blocking items in `day-07-backlog.md`.

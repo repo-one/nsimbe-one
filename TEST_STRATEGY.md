@@ -72,6 +72,19 @@ Day 6 additions:
 | Project Finance UI | Vitest | `frontend/src/features/projects/**`, `ContractsDay6.test.tsx`, `ApprovalsProjects.test.tsx` | every tab, figures from server values, honesty labels, no nested lists, axe-core on rendered pages |
 | Bar journeys | Playwright | `20-project-bar-journey`, `21-d6-screens`, `22-retention-future-periods` | F and C release 1 in the shared e2e DB; Day 6 screens at 4 viewports with axe; C-J3..C-J6 in a second backend + Vite pair (demo date 2027-12-31) |
 
+Day 7 additions:
+
+| Layer | Tool | Where | Day 7 coverage |
+|---|---|---|---|
+| Schema | Pytest | `test_d7_schema.py`, migration pins | every Day 7 CHECK/trigger (SoD, immutability, 2240 employee counterparty), upgrade 0006→0007 on a populated DB keeps rows and triggers, downgrade |
+| Payroll engine | Pytest | `test_d7_bar_g.py`, `test_payroll_engine.py` | all 36 per-employee values, 12 totals, 11 figures and G-J1/G-J2 line by line from the YAML; exact-half and chaining cases; L5 adoption and refusal; isolated DB posts G-J2 |
+| Contractor hours | Pytest | `test_d7_bar_b.py` | B's 10 figures, the cost-flow links and reconciliation, disputed hours not provided, journals never re-posted |
+| Expenses and requisitions | Pytest | `test_expenses_claims.py`, `test_expenses_reimbursement.py`, `test_requisitions.py` | workflows, SoD, postings to 2240 and the bank, project actuals through the ledger, requisition → draft PO |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day7.py`, `test_data_quality_day7.py` | 250 employees, G's three exact, rule set = YAML, grants; each Day 7 check fails on a corruption |
+| Day 7 API | Pytest (TestClient) | `test_api_d7_bar.py`, `test_api_payroll*.py`, `test_api_expenses.py`, `test_api_requisitions.py`, `test_api_workforce.py` | 47 routes, per-company permissions, pay-field visibility, SoD, G and B over HTTP with the demo actors |
+| Payroll, Expenses, requisitions, cost flow UI | Vitest | `features/payroll/**`, `features/expenses/**`, `Requisitions.test.tsx`, `CostFlow.test.tsx`, `ApprovalsWorkforce.test.tsx`, `GlWorkforceLink.test.tsx` | every screen, G and B figures read from the YAML, scope warning verbatim, role-filtered sections, My pay, axe-core |
+| Bar journeys | Playwright | `23-workforce-bar-journey`, `24-d7-screens` | G (run, G-J1, L5 adopted as G-J2) and B cost flow in the shared e2e DB; expense claim on a 390 px phone, reimbursement, requisition → PO on November/MRD; Day 7 screens at 4 viewports with axe |
+
 Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo; Day 6 uses
 `run_locked_d6.py` on the same lock directory, stale only when the owner process is gone) so parallel agents
 never overlap them. Full Vitest runs use `--maxWorkers=3` on this machine (more workers caused load timeouts).

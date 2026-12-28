@@ -75,6 +75,26 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Rates | Insert-only; exact-date lookup; synthetic demo rates for non-EURGBP pairs, none for EURGBP | The bar's 8 EURGBP rates stay the only EURGBP rates |
 | Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave | Day 5 lost hours to a queue of full runs behind one lock |
 
+## Technology decisions (Day 7)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Payroll engine | `engines/payroll/`: pure calculator functions of (employee inputs, stored rule set), `Decimal` only, one `HALF_UP` per component; runs, journal, loans, allocation and liabilities modules; posting only through `post_subledger_journal` (source `payroll`, series PY) | PART 6 UI-agnostic engines; bar G to the penny |
+| Rule set | Stored per company (`payroll_rule_sets`, `UK-ILLUSTRATIVE-2026`), equal to scenario G's inputs, immutable once used; the scope warning is stored with it and returned on every pay response | Engines never hold rates as constants; honesty text has one source |
+| Day 4's stand-in L5 | Adopted as the run's net-pay journal (strict match, link + audit row, no posting); a second net-pay journal is refused | Posting G-J2 again would double the October bank movement and break scenario H |
+| Population | 250 employees seeded; only scenario G's three in the processed pay group; others labelled not processed | Any further October MCUK payroll journal would move scenario H's closing TB |
+| Cost allocation | Memo per run (cost centre, project), never posted | G-J1 has no dimensions (bar); CONVENTIONS §9 keeps site staff pay in overheads |
+| Employee control account | 2240 with a trigger requiring an `employee` counterparty (no chart-table rebuild; `control_type` stays NULL) | The chart CHECK allows only customer/supplier control types |
+| Expenses and requisitions | `engines/expenses/` (claims, reimbursement, 2240 balances); `engines/ap/requisitions.py` converts into Day 3 draft POs | Reuse the Day 3 PO workflow; one posting path |
+| Contractor cost flow (B) | Read-only `engines/contractors/cost_flow.py` over Day 3/4/6 records (calls Day 6 project actuals) | Shows traceability without re-posting B-J1/B-J2 |
+| Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave on a frozen snapshot through the suite lock (product owner, 2026-11-22) | Avoids a queue of full runs behind one lock |
+
+## Enterprise comparison (Day 7)
+
+Workday and SAP SuccessFactors: `docs/enterprise/day-07-workforce-finance-comparison.md`. Vendor statements cite the
+vendors' public documentation read on 2026-11-24; where a row describes another SAP product (Concur, S/4HANA,
+Fieldglass) it says so; unsourced statements are flagged and must not be used as fact.
+
 ## Technology decisions (Day 6)
 
 | Decision | Choice | Reason |

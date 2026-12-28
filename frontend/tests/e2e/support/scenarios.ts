@@ -58,7 +58,7 @@ export interface ScenarioB {
   entity: string
   inputs: {
     contractor: { name: string; code: string }
-    assignment: { id: string; start_date: string; end_date: string }
+    assignment: { id: string; description: string; start_date: string; end_date: string }
     rate: { hourly_rate_minor: number; currency: string }
     timesheet: { id: string; period_start: string; period_end: string; weeks: number; submitted_date: string }
     hours_submitted: number
@@ -66,7 +66,7 @@ export interface ScenarioB {
     hours_approved: number
     hours_disputed: number
     dispute_reason: string
-    payable_document: { id: string; date: string }
+    payable_document: { id: string; date: string; basis: string }
     payment: { id: string; date: string; from_account: string }
   }
   expected: {
@@ -78,6 +78,10 @@ export interface ScenarioB {
       project_lct_subcontractor_cost_minor: number
       amount_paid_minor: number
       contractor_balance_after_payment_minor: number
+      hours_submitted: number
+      hours_approved: number
+      hours_disputed: number
+      timesheet_status: string
     }
   }
 }
@@ -201,9 +205,47 @@ export interface ScenarioH {
   expected: { journals: ScenarioJournal[] }
 }
 
-/** Scenario G: only its journals (G-J2, the net pay, is the stand-in for L5). */
+/** Scenario G (payroll), Day 7: the run, the three employees, the stored rules, every expected figure and both journals (G-J2 is the net pay Day 4 posted as L5). */
 export interface ScenarioG {
-  expected: { journals: ScenarioJournal[] }
+  entity: string
+  functional_currency: string
+  inputs: {
+    scope_warning: string
+    run: { id: string; entity: string; pay_period_start: string; pay_period_end: string; pay_date: string; gl_date: string; net_pay_paid_from: string }
+    employees: {
+      id: string
+      role: string
+      cost_centre: string
+      annual_salary_minor: number
+      overtime_hours: number
+      allowance: { name: string; monthly_minor: number }
+      post_tax_deduction?: { name: string; minor: number }
+      post_tax_deduction_minor?: number
+    }[]
+    illustrative_rules: {
+      hourly_rate: string
+      overtime: string
+      employee_pension: { rate_pct: string }
+      employer_pension: { rate_pct: string }
+      income_tax: { rate_pct: string; threshold_minor: number }
+      employee_nic: { rate_pct: string; threshold_minor: number }
+      employer_nic: { rate_pct: string; threshold_minor: number }
+    }
+  }
+  expected: {
+    per_employee: Record<string, Record<string, number>>
+    totals: Record<string, number>
+    journals: ScenarioJournal[]
+    figures: Record<string, number>
+  }
+}
+
+/** `backend/tests/fixtures/day7_demo.yaml`: the non-bar Day 7 demo inputs (pay group, actors), converted by global setup. */
+export interface Day7Demo {
+  pay_group: string
+  unprocessed_pay_group: string
+  rule_set: { code: string; label: string; effective_from: string }
+  actors: { preparer: string; approver: string }
 }
 
 /** Scenario E (FX revaluation), Day 5. Only the parts the journeys read are typed. */
@@ -256,6 +298,9 @@ function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'K'): T {
 }
 
 export const loadScenarioF = () => load<ScenarioF>('F')
+
+/** The Day 7 demo inputs (day7_demo.yaml), converted to JSON by global setup. Not bar figures. */
+export const loadDay7Demo = () => JSON.parse(readFileSync(path.join(runDir(), 'demo-d7.json'), 'utf8')) as Day7Demo
 
 /** The Day 6 demo inputs (day6_demo.yaml), converted to JSON by global setup. Not bar figures. */
 export const loadDay6Demo = () => JSON.parse(readFileSync(path.join(runDir(), 'demo-d6.json'), 'utf8')) as Day6Demo

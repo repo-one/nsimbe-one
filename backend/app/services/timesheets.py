@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.engines import contractors as engine
+from app.engines.contractors.cost_flow import timesheet_cost_flow
 from app.engines.contractors.timesheets import calculate_approved_payable
 from app.models import (
     Contractor,
@@ -232,3 +233,44 @@ def self_bill(
         lambda: engine.create_self_bill(db, access.user.id, row.id, body.invoice_date, body.number),
     )
     return payables_service.invoice_detail(db, access, invoice)
+
+
+COST_FLOW_NOTE = (
+    "Read-only view of records that already exist: nothing here posts. Disputed hours have no "
+    "journal line, ledger entry, accrual, payable or payment; their value is a contingent "
+    "liability, disclosed and not provided."
+)
+
+
+def _link(kind: str, row_id: int, number: str | None) -> schemas.CostFlowLink:
+    return schemas.CostFlowLink(type=kind, id=row_id, number=number)
+
+
+def cost_flow(db: Session, access: AccessContext, timesheet_id: int) -> schemas.CostFlow:
+    """Hours -> self-bill -> journal -> project actual cost -> payment -> journal, every step
+    linked, with the reconciliation and the scenario-B figures (read-only; needs
+    `contractors.read`)."""
+    row = load_row(db, access, Timesheet, timesheet_id, codes.CONTRACTORS_READ)
+    data = run(db, lambda: timesheet_cost_flow(db, row.id))
+    assignment = db.get(ContractorAssignment, row.assignment_id)
+    project = db.get(Project, assignment.project_id)
+    figures = dict(data["figures"])
+    # The bar names this figure for the LCT project; it is the project cost of THIS timesheet.
+    figures["project_lct_subcontractor_cost_minor"] = figures.pop(
+        "project_cost_from_timesheet_minor"
+    )
+    bill, b_j1, payment, b_j2 = data["self_bill"], data["b_j1"], data["payment"], data["b_j2"]
+    links = schemas.CostFlowLinks(
+        timesheet=_link("timesheet", row.id, row.timesheet_number),
+        self_bill=_link("supplier_invoice", bill["id"], bill["number"]) if bill else None,
+        b_j1=_link("journal", b_j1["journal_id"], b_j1["journal_number"]) if b_j1 else None,
+        project_actual_costs=_link("project", project.id, project.code),
+        payment=_link("supplier_payment", payment["id"], payment["number"]) if payment else None,
+        b_j2=_link("journal", b_j2["journal_id"], b_j2["journal_number"]) if b_j2 else None,
+    )
+    return schemas.CostFlow(
+        **{**data, "figures": figures},
+        links=links,
+        allowed_actions=allowed_actions(access, row, assignment, bill is not None),
+        note=COST_FLOW_NOTE,
+    )

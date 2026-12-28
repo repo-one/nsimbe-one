@@ -1,4 +1,4 @@
-"""Tests for the Day 5 seed (written for day05.1, now day06.1): the 10 Day 5 permissions, the 2
+"""Tests for the Day 5 seed (written for day05.1, now day07.1): the 10 Day 5 permissions, the 2
 intercompany GL accounts (chart 40 -> 42) and the 496 synthetic demo exchange rates; still no
 transactions.
 
@@ -128,19 +128,19 @@ def demo_rows(session: Session) -> list[ExchangeRate]:
 # --- version, counts, ledger -----------------------------------------
 
 
-def test_seed_version_is_day06_1(seeded):
-    assert SEED_VERSION == "day06.1"
+def test_seed_version_is_day07_1(seeded):
+    assert SEED_VERSION == "day07.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day06.1"
+        == "day07.1"
     )
 
 
 def test_day5_counts(seeded):
     counts = {
-        "chart_of_accounts": 42,
-        "permissions": 13 + 21 + 9 + 10 + 8,  # + the 8 Day 6 permissions
-        "role_permissions": 212 + 35 + 22,  # + the 22 Day 6 grants
+        "chart_of_accounts": 46,
+        "permissions": 13 + 21 + 9 + 10 + 8 + 13,  # + the 8 Day 6 and 13 Day 7 permissions
+        "role_permissions": 212 + 35 + 22 + 57,  # + the 22 Day 6 and 57 Day 7 grants
         "exchange_rates": 8 + 496,
         "bank_accounts": 15,
     }
@@ -158,7 +158,7 @@ def test_no_contracts_revaluations_fx_ic_records_or_journals_are_seeded(seeded):
 
 def test_the_two_intercompany_accounts_are_added_and_the_rest_is_untouched(seeded):
     rows = {row.code: row for row in seeded.scalars(select(ChartOfAccount))}
-    assert len(rows) == 42
+    assert len(rows) == 46
     receivable, payable = rows["1300"], rows["2300"]
     assert (receivable.name, receivable.account_type, receivable.normal_side) == (
         "Intercompany receivable",
@@ -227,7 +227,7 @@ def test_day5_permissions_and_grants_equal_the_plan_table(seeded):
     for code, roles in plan.items():
         assert holders.get(code) == roles, code
     assert sum(len(roles) for roles in plan.values()) == 35
-    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == 212 + 35 + 22
+    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == 212 + 35 + 22 + 57
     for code in plan:
         assert not holders[code] & {"SYS_ADMIN", "EMPLOYEE"}, code
     read_only = {"fx.read", "contracts.read"}

@@ -40,6 +40,17 @@ import { JournalsPage } from '../features/gl/JournalsPage'
 import { LedgerPage } from '../features/gl/LedgerPage'
 import { TrialBalancePage } from '../features/gl/TrialBalancePage'
 import { FinanceHome } from '../features/home/FinanceHome'
+import { AllocationPage } from '../features/payroll/AllocationPage'
+import { EmployeeDetailPage, EmployeesPage } from '../features/payroll/EmployeesPages'
+import { LiabilitiesPage, RulesPage } from '../features/payroll/RulesLiabilitiesPages'
+import { PayrollIndex, PayrollLayout } from '../features/payroll/PayrollLayout'
+import { MyPayPage } from '../features/payroll/MyPayPage'
+import { PayslipPage } from '../features/payroll/PayslipPage'
+import { RunDetailPage } from '../features/payroll/RunDetailPage'
+import { RunNewPage, RunsPage } from '../features/payroll/RunsPages'
+import { WorkforcePage } from '../features/payroll/WorkforcePage'
+import { expensesRoutes } from '../features/expenses/expensesRoutes'
+import { requisitionRoutes } from '../features/procurement/requisitionRoutes'
 import { ProcurementLayout } from '../features/procurement/ProcurementLayout'
 import { PurchaseOrderEditPage, PurchaseOrderNewPage } from '../features/procurement/PurchaseOrderFormPage'
 import { PurchaseOrderDetailPage, PurchaseOrdersPage } from '../features/procurement/PurchaseOrdersPages'
@@ -170,7 +181,9 @@ export function App() {
               <Route path="purchase-orders/new" element={<PurchaseOrderNewPage />} />
               <Route path="purchase-orders/:id" element={<PurchaseOrderDetailPage />} />
               <Route path="purchase-orders/:id/edit" element={<PurchaseOrderEditPage />} />
+              {requisitionRoutes}
             </Route>
+            {expensesRoutes}
             <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="ar" element={<ArLayout />}>
               <Route index element={<ArIndex />} />
@@ -236,6 +249,20 @@ export function App() {
                 <Route path="retention" element={<RetentionPage />} />
                 <Route path="retention/releases/:releaseId" element={<ReleaseDetailPage />} />
               </Route>
+            </Route>
+            <Route path="payroll" element={<PayrollLayout />}>
+              <Route index element={<PayrollIndex />} />
+              <Route path="runs" element={<RunsPage />} />
+              <Route path="runs/new" element={<RunNewPage />} />
+              <Route path="runs/:id" element={<RunDetailPage />} />
+              <Route path="runs/:id/allocation" element={<AllocationPage />} />
+              <Route path="runs/:runId/payslips/:employeeId" element={<PayslipPage />} />
+              <Route path="employees" element={<EmployeesPage />} />
+              <Route path="employees/:id" element={<EmployeeDetailPage />} />
+              <Route path="workforce" element={<WorkforcePage />} />
+              <Route path="my-pay" element={<MyPayPage />} />
+              <Route path="rules" element={<RulesPage />} />
+              <Route path="liabilities" element={<LiabilitiesPage />} />
             </Route>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />

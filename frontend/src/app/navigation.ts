@@ -43,8 +43,8 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     id: 'people',
     label: 'People and spend',
     destinations: [
-      { id: 'payroll', label: 'Payroll', live: false },
-      { id: 'expenses', label: 'Expenses', live: false },
+      { id: 'payroll', label: 'Payroll', live: true, path: () => '/payroll', prefix: '/payroll' },
+      { id: 'expenses', label: 'Expenses', live: true, path: () => '/expenses/claims', prefix: '/expenses' },
       { id: 'procurement', label: 'Procurement', live: true, path: () => '/procurement/purchase-orders', prefix: '/procurement' },
     ],
   },

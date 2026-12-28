@@ -21,10 +21,13 @@ from app.models import (
     Customer,
     CustomerInvoice,
     CustomerReceipt,
+    ExpenseReimbursementBatch,
+    ExpenseReport,
     FinancialPeriod,
     JournalHeader,
     JournalLine,
     LedgerEntry,
+    PayrollRun,
     Project,
     SupplierCreditNote,
     SupplierInvoice,
@@ -170,13 +173,29 @@ _SOURCE_MODELS = (
     (SupplierPayment, "supplier_payment", "payment_number"),
     (CustomerInvoice, "customer_invoice", "invoice_number"),
     (CustomerReceipt, "customer_receipt", "receipt_number"),
+    (ExpenseReport, "expense_claim", "claim_number"),
+    (ExpenseReimbursementBatch, "expense_reimbursement", "batch_number"),
 )
 
 
 def _source_documents(db: Session, journals: list[JournalHeader]) -> dict[int, gl.SourceDocument]:
     """journal id -> the sub-ledger document it was posted from (sub-ledger journals only)."""
-    ids = {j.id for j in journals if j.source != "manual"}
     found: dict[int, gl.SourceDocument] = {}
+    # Day 7: the payroll run behind a run journal, a net pay journal it posted, or the manual
+    # stand-in it adopted as its net pay (a manual journal is linked here too, so the stand-in
+    # shows its run).
+    all_ids = {j.id for j in journals}
+    for run_row in db.scalars(
+        select(PayrollRun).where(
+            (PayrollRun.journal_id.in_(all_ids)) | (PayrollRun.net_pay_journal_id.in_(all_ids))
+        )
+    ):
+        for journal_id in (run_row.journal_id, run_row.net_pay_journal_id):
+            if journal_id in all_ids:
+                found[journal_id] = gl.SourceDocument(
+                    type="payroll_run", id=run_row.id, number=run_row.run_number
+                )
+    ids = {j.id for j in journals if j.source != "manual"}
     if not ids:
         return found
     for model, kind, number in _SOURCE_MODELS:

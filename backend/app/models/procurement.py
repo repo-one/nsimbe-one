@@ -34,6 +34,7 @@ class PurchaseOrder(Base):
         Index("ix_purchase_orders_company_id_status", "company_id", "status"),
         Index("ix_purchase_orders_company_id_order_date", "company_id", "order_date"),
         Index("ix_purchase_orders_supplier_id", "supplier_id"),
+        Index("uq_purchase_orders_requisition_id", "requisition_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -56,6 +57,8 @@ class PurchaseOrder(Base):
     rejection_reason: Mapped[str | None] = mapped_column(String(500))
     cancelled_at: Mapped[datetime | None]
     closed_at: Mapped[datetime | None]
+    # Day 7 (migration 0007, ADD COLUMN): the approved requisition this draft PO was converted from.
+    requisition_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_requisitions.id"))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 

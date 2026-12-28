@@ -58,6 +58,22 @@ def get_timesheet(timesheet_id: RowId, db: Session = Db, access: AccessContext =
     return service.get_timesheet(db, access, timesheet_id)
 
 
+@router.get(
+    "/{timesheet_id}/cost-flow",
+    response_model=schemas.CostFlow,
+    summary="Timesheet cost flow (hours to ledger and project cost)",
+    description="Day 7, scenario B: the timesheet's hours and values, its self-billed invoice, "
+    "the B-J1 journal, the Day 6 project actual-cost line it produced, the payment and the B-J2 "
+    "journal, every step linked, with the reconciliation (approved hours x rate = self-bill total "
+    "= the 5200 line = project actual cost = amount paid), `figures` named as the scenario-B "
+    "`expected.figures` keys, and the disputed hours as a contingent liability, disclosed and "
+    "not provided (IAS 37.86). Read-only: nothing is posted. Needs `contractors.read`.",
+    responses=PROTECTED,
+)
+def get_cost_flow(timesheet_id: RowId, db: Session = Db, access: AccessContext = Access):
+    return service.cost_flow(db, access, timesheet_id)
+
+
 @router.post(
     "",
     response_model=schemas.Timesheet,

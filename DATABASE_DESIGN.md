@@ -1,10 +1,10 @@
-# Database design (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
+# Database design (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
 `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`,
-`0005_day5_fx_treasury` and `0006_day6_project_finance`, as it exists after Day 6 (69 tables including `alembic_version`, 182 triggers). Sections 1 to 8
+`0005_day5_fx_treasury`, `0006_day6_project_finance` and `0007_day7_workforce_finance`, as it exists after Day 7 (86 tables including `alembic_version`, 268 triggers). Sections 1 to 8
 are the Day 1 and Day 2 design, updated where later days change them; section 9 is the Day 3 design, section 10 the
-Day 4 design, section 11 the Day 5 design and section 12 the Day 6 design. This is a design document: it explains the
+Day 4 design, section 11 the Day 5 design, section 12 the Day 6 design and section 13 the Day 7 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -17,16 +17,23 @@ repeated here; see:
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
 The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
-`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py`, `0005_day5_fx_treasury.py` and `0006_day6_project_finance.py` (schema and triggers), `backend/app/models/` (ORM),
+`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py`, `0005_day5_fx_treasury.py`, `0006_day6_project_finance.py` and `0007_day7_workforce_finance.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
-engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/engines/fx/` and `backend/app/engines/treasury/` (the Day 5 engines), `backend/app/demo_data/` (seed and validation).
+engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/engines/fx/` and `backend/app/engines/treasury/` (the Day 5 engines), `backend/app/engines/projects/` (Day 6), `backend/app/engines/payroll/`, `backend/app/engines/expenses/`, `backend/app/engines/ap/requisitions.py` and `backend/app/engines/contractors/cost_flow.py` (the Day 7 engines), `backend/app/demo_data/` (seed and validation).
 
 All data in the database is synthetic. `system_settings` holds `data.classification = synthetic`.
+
+**Day 7 (P8)** repeated the method for all 86 tables:
+
+1. A temporary SQLite file outside the repository was migrated with Alembic (`upgrade head`, never the development database), giving `alembic_version` `0007_day7_workforce_finance`, and a second one to `0006_day6_project_finance`; a third was seeded (`python -m app.demo_data.seed --reset` with `NSIMBE_DATABASE_URL` pointing at the temporary file) to read the seed counts quoted in 13.10.
+2. A generator script read `PRAGMA table_info`, the table DDL and `sqlite_master` (constraints, CHECK expressions, UNIQUE and FK constraints, the 136 named indexes with partial-index WHERE clauses, and the 268 triggers with table, event and `RAISE(ABORT, ...)` messages) and wrote the 17 Day 7 table sections, the Day 7 trigger table and the four ERD diagrams (from the foreign-key list: 68 new foreign keys, each drawn once, asserted equal to the database). Only the meanings (purposes, column descriptions, "fires when" and "what it prevents") are hand-written. The changed tables (`journal_headers`, `journal_lines`, `ledger_entries`, `purchase_orders`) were edited by hand and are covered by the comparison.
+3. A separate comparison script parsed the finished markdown and compared it with the database for **every** table, the Day 1 to Day 6 sections included (the same checks as for Day 6). Run against the Day 6 dictionary and the 0006 database it reports 0 differences over 69 tables, 899 columns, 273 foreign keys, 326 CHECKs, 75 UNIQUEs, 107 indexes and 182 triggers (the script reads the older sections correctly). It was checked to detect errors by deliberately corrupting a copy of the Day 7 dictionary (a changed type, a flipped nullability, a changed CHECK, a deleted foreign key, a changed trigger message, a removed trigger row, a deleted index and a changed default: 8 of 8 found). Result on the finished file: 0 differences over 86 tables, 1,113 columns, 341 foreign keys, 422 CHECK constraints, 92 UNIQUE constraints, 136 indexes and 268 triggers. The comparison found one error in a first draft (the unique index on `purchase_orders.requisition_id` was described as partial; it is a plain unique index) which was corrected before the final run.
+4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description, are hand-written and are not machine-checked.
 
 ## 1. Domain map
 
 Day 1 builds 13 tables, Day 2 adds 6 and Day 3 adds 21 (plus Alembic's own `alembic_version`): 40 application
-tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10), Day 5 adds 6 (section 11) and Day 6 adds 10 (section 12): 68 application tables after Day 6. PART 5.2 says to implement domains progressively rather than create unused empty
+tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10), Day 5 adds 6 (section 11) and Day 6 adds 10 (section 12) and Day 7 adds 17 (section 13): 85 application tables after Day 7. PART 5.2 says to implement domains progressively rather than create unused empty
 tables, so everything else is deliberately absent.
 
 ### 1.1 Day 1 tables
@@ -65,7 +72,7 @@ Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 le
 
 - In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
   (synthetic bar rates only on Day 3; Day 5 adds demo rates, manual rates and insert-only triggers, section 11.4).
-- Whole domains: People and relationships (beyond the Day 3 `contractors`); Payroll and expenses; Reporting and FP&A.
+- Whole domains: Reporting and FP&A. (People and relationships beyond the Day 3 `contractors`, and Payroll and expenses, were built on Day 7, section 13, apart from the tables listed in 13.12.)
   (FX and treasury was built on Day 5, section 11; the Projects and contracts domain was built on Day 6, section 12, apart from the tables listed in 12.12.)
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
@@ -1457,3 +1464,140 @@ Where the code differs from `docs/architecture/day-06-plan.md`, the code is what
 - The plan lists `project_costs.category` and `project_revenue.kind`; `project_costs` allows five categories (no contingency) and `project_revenue` only `billed`. `project_take_ons` gets a `reference` (not blank).
 - `work_in_progress.percent_complete` is nullable text (the engine refuses a valuation whose EAC is zero rather than storing a null percentage), and `project_forecasts` has no `unique` on the forecast date: several forecasts may share a project.
 - The plan's "`contracts` + `billing_basis` ... `defects_period_months` int (0-60) default 12" is built as a `NOT NULL DEFAULT '12'` integer column (SQLite stores the default text `'12'`); the same default appears in the data dictionary as `'12'`.
+
+## 13. Day 7: workforce finance (revision 0007)
+
+Source: `backend/migrations/versions/0007_day7_workforce_finance.py`, `backend/app/models/{workforce,payroll,expenses,requisitions}.py` (and `ledger.py`, `procurement.py`), `backend/app/engines/payroll/`, `backend/app/engines/expenses/`, `backend/app/engines/ap/requisitions.py`, `backend/app/engines/contractors/cost_flow.py`, `backend/app/engines/ledger/` (the new sources and the employee counterparty), seed `backend/app/demo_data/{employees,payroll,expenses,day7_access,validation_day7}.py`. Column-level detail is in `docs/database/data-dictionary.md`; the diagrams (11 to 14) are in `docs/database/erd.md`; the endpoints are in `API_SPECIFICATION.md` sections 22 to 24. **Every figure the workforce tables hold is synthetic, and the payroll rules are illustrative, not HMRC**: the stored rule set carries the warning "Statutory payroll is outside the validated scope of this demonstration. The tax, NIC and pension rules are illustrative flat rules, not HMRC tax tables." (`payroll_rule_sets.scope_warning`, returned verbatim on every payroll screen that shows a figure). The cost allocation of payroll to cost centres and projects is a **memo, not posted to the ledger**, and 247 of the 250 seeded employees are **not processed in the demo**.
+
+### 13.1 What Day 7 adds
+
+| Part | Tables or columns | Role |
+|---|---|---|
+| Employees | `employees`, `employee_salaries`, `employee_pay_elements`, `employee_loans`, `employee_cost_allocations` | Employee master data, insert-only salary history, standard allowances and post-tax deductions, loans, and the memo allocation shares. |
+| Payroll | `payroll_rule_sets`, `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations` | The stored illustrative rule set, the run workflow, the run's membership and overtime inputs, the payslip lines (deductions folded in) and the memo allocation of the run. |
+| Expenses | `expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`, `expense_reimbursement_batches` | Claim categories with illustrative limits, the claim with its two approvals, its lines, the decision records and the reimbursement batch. |
+| Requisitions | `purchase_requisitions`, `purchase_requisition_lines`, `purchase_orders` (+1 column) | An employee's request, approved by a budget holder and converted into a Day 3 draft purchase order. |
+| Ledger | `journal_headers`, `journal_lines`, `ledger_entries` (rebuilt) | Three new sources (`payroll`, `expense_claim`, `expense_reimbursement`) and the `employee` counterparty type; four triggers make 2240 the employee control account. |
+| Chart (seed) | four accounts | `2240` Employee expenses payable; `6200` Travel and subsistence, `6210` Mileage and `6220` Tools, PPE and site sundries. |
+
+There are 17 new tables (85 application tables and `alembic_version` at head: 86 tables, 1,113 columns, 341 foreign keys, 422 CHECK constraints, 92 UNIQUE constraints, 136 named indexes and 268 triggers). The plan's `timesheet_approvals` is **not** built: Day 3's timesheet row already holds the decision and the approver, and the cost-flow view reads it (13.12).
+
+### 13.2 Money, units and percentages
+
+Money is integer minor units in the **company's functional currency** (a Day 7 expense claim is in the company's currency only; multi-currency claims are not built). Overtime hours are **centi-hours** (`overtime_hours_centi`, a whole number of hundredths of an hour), mileage is **centi-miles**, requisition quantities are **centi-units**, all integers. Percentages and shares are **text with two decimals** (a CHECK on the shape and the range): the five payroll percentages (up to 2 dp, 0 to 100), the `overtime_multiplier` (positive decimal text) and the allocation `share` (above 0, at most 100.00). Nothing is a float in the database or the engines. Every payslip component is computed per employee and rounded once `HALF_UP` to the minor unit; a rounded component feeds later components at its rounded value (`CONVENTIONS.md` section 3): the exact-half case (EMP-UK-0103's employee pension, 125.875 to 125.88) and the chaining case (income tax from the rounded pension) are asserted from the bar by the Day 7 tests.
+
+### 13.3 Changes to existing tables
+
+`journal_headers`, `journal_lines` and `ledger_entries` are rebuilt the Day 3 to Day 5 way (SQLite cannot alter a CHECK in place): every index and every trigger is read from `sqlite_master` and recreated verbatim, so no earlier ledger rule changes. `purchase_orders` gains one column with `ALTER TABLE ... ADD COLUMN`.
+
+| Table | Change | Constraints |
+|---|---|---|
+| `journal_headers` | `source` CHECK also allows `payroll`, `expense_claim`, `expense_reimbursement` | CHECK `source_values`; the series are `PY` (payroll) and `EX` (both expense sources) in `engines/ledger/subledger.py`. The three sources are posted only by their engines and cannot be reversed manually (409 `subledger_journal`). |
+| `journal_lines`, `ledger_entries` | `counterparty_type` CHECK also allows `employee` | The counterparty code is the employee number (`EMP-{CC}-{NNNN}`); no foreign key, as for every counterparty type: the ledger engine validates it against `employees` of the journal's company (`check_counterparty`), and an employee row referenced by a ledger entry cannot be deleted (trigger). |
+| `journal_lines`, `ledger_entries` | four triggers `trg_{journal_lines,ledger_entries}_employee_control_{insert,update}` | **The 2240 rule.** `chart_of_accounts.control_type` allows only `customer` and `supplier` (CHECK) and the chart table is not rebuilt on Day 7, so 2240 has `control_type` NULL; these triggers require every line on 2240 to carry counterparty type `employee` and a code, and refuse `employee` on any account other than 2240 and 1190. The accounts are seed data, so the triggers look the code up in `chart_of_accounts`. |
+| `purchase_orders` | `requisition_id` (FK `purchase_requisitions`, NULL) | Unique index `uq_purchase_orders_requisition_id` (at most one order per requisition; NULLs are distinct); triggers `requisition_insert` (the requisition must be approved or converted and of the order's company) and `requisition_fixed` (the link never changes). A Day 6 commitment is an approved order line, so a requisition becomes a commitment only through its approved order. |
+
+### 13.4 The tables
+
+- **`employees`.** `employee_number` is `EMP-{CC}-{NNNN}` (CHECK, UNIQUE across companies); name, title, department and cost centre; `employment_type` (`permanent`, `fixed_term`); `pay_group`; start and leave dates (a leaver needs a leave date, CHECK); `line_manager_employee_id` (a self-reference; an employee of the same company and not themself); `user_id` (UNIQUE, so one user is one employee: the self-service link for claims and payslips). Triggers keep the cost centre and manager in the employee's company, fix the company and number for life, and refuse a delete when the ledger carries the employee. **Pay is not on this table**: salary is the dated, insert-only history `employee_salaries` (UNIQUE (`employee_id`, `effective_from`), amount above 0; triggers refuse every UPDATE and DELETE; a change is a new row, audited). The payroll engine reads the salary in force on the period end.
+- **`employee_pay_elements` and `employee_loans`.** A standard monthly allowance (account 6020) or post-tax deduction (account 1190 or a 2xxx account), CHECKed and trigger-checked; a deduction may repay a loan of the same employee. A loan has a balance brought forward and a date; **the balance is computed on read** (brought forward less repayments from approved and paid runs) and reconciled to account 1190 (difference shown, 0 for the bar data). Scenario H's opening 1190 (£1,650.00, EMP-UK-0047's season-ticket loan) is the take-on balance; its repayment of £150.00 is scenario G's `other_deductions_minor`.
+- **`employee_cost_allocations`.** Memo shares of an employee's cost to a cost centre and optionally a project, per effective date. The database refuses shares that add up to more than 100.00 (triggers on insert and update); the engine requires exactly 100.00 when a run is calculated (422 `allocation_shares_invalid`) and treats an employee with no shares as 100.00 % to their own cost centre. The cost centre and project are in the employee's company (triggers).
+- **`payroll_rule_sets`.** `UK-ILLUSTRATIVE-2026`: hours divisor, overtime multiplier, five percentages and three thresholds, `is_illustrative = 1` (CHECK) and the scope warning. A rule set that a run uses is immutable (update and delete triggers). The seeded values equal scenario G's `inputs.illustrative_rules` (asserted from the YAML at run time by `test_d7_bar_g.py::test_stored_rule_set_equals_the_yaml` and `test_api_d7_bar.py::test_the_stored_rule_set_equals_the_yaml_rules`); the engines read this row, never constants.
+- **`payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`.** One live run per company, pay group and period (partial unique index `uq_payroll_runs_company_id_pay_group_period_id_live` WHERE `status <> 'rejected'`). The status chain is draft, calculated, pending_approval, approved, paid; **a rejected run keeps who, when and why and is moved back to `draft` in the same transaction** (the CHECK `rejected_has_who_and_why` is satisfied while it passes through `rejected`), so the row does not stay `rejected`. `journal_id` (G-J1 shape) and `net_pay_journal_id` (G-J2 shape) are UNIQUE nullable foreign keys to `journal_headers`: a journal belongs to at most one run, so a second adoption of the same journal is impossible by the database, not only by the engine. `net_pay_mode` is `posted` (the run posted G-J2, source `payroll`) or `adopted` (an existing journal, Day 4's L5 in the shared demonstration database, was linked; nothing was posted), set exactly when the link is set (CHECK). Totals are stored when the run is calculated and frozen from submission; approved and paid runs are frozen except for the net-pay link and the paid step; a delete is refused once a run is pending approval or later; the approval needs a posted `payroll` journal of the company (trigger). Deductions are folded into `payroll_components` (one row per run, employee and component key, the twelve scenario-G keys), not a separate `payroll_deductions` table.
+- **`expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`.** A category maps to an expense or cost-of-sales account (triggers) and carries an illustrative per-item, per-day or per-mile limit and, for mileage, an illustrative rate; the mileage rate exists exactly for `per = 'mile'` (CHECK). A claim is `EXP-{CC}-{YYYY}-{NNNN}` with the claimant's linked user (`claimant_user_id`, the employee's `user_id`) and three different people on its approvals (13.7). A line over its limit sets `over_policy` and needs a justification (CHECK). `expense_approvals` is insert-only (UPDATE and DELETE are refused by trigger). **Finance approval posts** Dr the category's expense account per line (with the line's project and cost centre) and one Cr 2240 with counterparty type `employee`; the claim carries the journal in `journal_id` (UNIQUE) and a trigger refuses `approved` without a posted `expense_claim` journal of the company.
+- **`expense_reimbursement_batches`.** Approved unpaid claims of one company paid from one bank account on a payment date (the demonstration uses `BA-UK-GBP-02`, GL 1011). Inserted `pending_approval`; the total equals the claims at approval (trigger); approval posts Dr 2240 per claim (counterparty the employee) / Cr the bank GL account and the claims become paid (a trigger refuses `paid` without an approved batch). A decided batch is frozen and never deleted.
+- **`purchase_requisitions` and `purchase_requisition_lines`.** `REQ-{CC}-{YYYY}-{NNNN}`; a requisition is inserted as a draft, lines change only while it is a draft, `total_minor` equals the lines at submission (trigger), the line amount follows the Day 3 order-line rule (`quantity_centi x unit_price_minor / 100`, rounded half up, CHECK), and the line's project and suggested supplier belong to the requisition's company. An approved requisition can only become `converted`; a pending one can only be approved, rejected or cancelled; a delete is refused unless it is a draft or cancelled.
+
+### 13.5 What is computed on read, and what is deliberately not stored
+
+- **Payslips and the payroll journal lines are derived from stored components**, not stored twice: the journal preview is built from `payroll_components` and the pay elements by `prepare_payroll_journal`; the posted journal is the ledger's record. The `figures` of a run (PAYE and NIC payable, pension payable, net wages payable after payment) are ledger balances at the as-at date, read live.
+- **Loan balances, 2210/2220/2230/1190/2240 sub-ledger balances and their differences from the ledger** are computed on read (`engines/payroll/liabilities.py`, `loans.py`, `engines/expenses/balances.py`); nothing is a stored balance that could drift.
+- **The memo allocation of a run** is stored in `payroll_cost_allocations` (it is a snapshot of the shares in force at the calculation), labelled "Memo allocation - not posted to the ledger; not in project actual cost" and never in a journal. Its lines tie to the run's employer cost to the minor unit (HALF_UP per share, the residue to the largest share).
+- **The timesheet cost flow (scenario B) is a read-only view**, not a table: `engines/contractors/cost_flow.py` reads the Day 3 timesheet, its self-billed invoice, the journals B-J1 and B-J2, the Day 6 project actual-cost line (through `calculate_project_actuals`) and the payment, and reconciles approved hours x rate = self-bill total = the 5200 line = project cost from this timesheet = amount paid. The disputed hours exist nowhere in the books: they are shown as a contingent liability, disclosed and not provided (IAS 37.86, wording from `scenario-B.md`).
+
+### 13.6 The journals Day 7 posts
+
+| Journal | Source | Shape | Dimensions |
+|---|---|---|---|
+| Payroll run (G-J1) | `payroll` | Dr 6000 salaries, 6010 overtime, 6020 allowances, 6100 employer NIC, 6110 employer pension; Cr 2210 PAYE and NIC payable, 2220 pension payable, 1190 employee loans (post-tax deduction accounts by code), 2230 net wages payable; zero lines omitted, aggregated by account, total Dr = total Cr = total employer cost | **none** (scenario G): no project, cost centre or counterparty |
+| Net pay (G-J2) | `payroll` (posted) or `manual` (adopted L5) | Dr 2230 / Cr the bank account's GL account (1010), dated the pay date, reference the run number | none; the `bank_ref` on the 1010 line comes only from a bank match (BT-1007 on L5, from Day 4) |
+| Expense claim | `expense_claim` | Dr the category account per line, one Cr 2240 | project and cost centre on each Dr line; employee counterparty on the Cr line |
+| Reimbursement | `expense_reimbursement` | Dr 2240 per claim, one Cr bank GL account | employee counterparty on each Dr line |
+
+Costs that reach a Day 6 project's actual cost do so **through the ledger**: approved expense claim lines with a project (the category comes from the account, the Day 6 rule) and contractor self-bills (scenario B's 5200 line with project LCT, posted on Day 3). **Payroll does not**: G-J1 has no project dimension, and `CONVENTIONS.md` section 9 presents LCT site staff pay in overheads. The memo allocation is the management view of payroll by cost centre and project, and it never changes a Day 6 figure (`test_api_d7_bar.py::test_payroll_cost_is_not_in_project_actual_cost`, `::test_day_6_f_and_c_figures_are_unchanged`).
+
+### 13.7 Segregation of duties in the database
+
+| Table | CHECKs and triggers | Rule |
+|---|---|---|
+| `payroll_runs` | CHECK `approver_not_preparer`, `approved_has_approver_and_journal`, `rejected_has_who_and_why`, `adopted_has_adopter`, `adopter_only_when_adopted` | the approver is not the preparer; approved and paid need an approver, a time and the posted journal; a rejection and an adoption record who and when |
+| `expense_reports` | CHECK `manager_not_claimant`, `finance_not_claimant`, `finance_not_manager`, `manager_approved_has_approver`, `approved_has_approver_and_journal` | claimant, manager approver and finance approver are three different users (a CHECK passes while a column is NULL, so each is paired with a `..._has_approver` CHECK) |
+| `expense_approvals` | triggers `not_claimant`, `finance_not_manager`, `no_update`, `no_delete` | the decider is not the claimant, a finance decision is not by the manager approver of the same claim, and decisions are insert-only (the claimant is known only through the employee, hence a trigger) |
+| `expense_reimbursement_batches` | CHECK `approver_not_preparer`, `approved_has_approver_and_journal`, `approver_only_when_approved` | the approver is not the preparer |
+| `purchase_requisitions` | CHECK `approver_not_requester`, `approved_has_approver`, `rejected_has_who_and_why` | the approver is not the requester |
+
+Not enforced by the database, only by the engine and the API: that the user holds the permission in the record's company (13 Day 7 permissions, `API_SPECIFICATION.md` 22.2); that the approver of a batch is not a claimant in it; that an employee with the role `EMPLOYEE` sees only their own claims and payslips; that salaries and payslips are visible only to the holders of `payroll.read` and the employee themself; and the 403 `segregation_of_duties` answer.
+
+### 13.8 The 86 Day 7 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md` ("Day 7 triggers: workforce finance"). By group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Employees | 6 | Cost centre and line manager in the employee's company (insert and update each); company and number fixed; no delete with ledger entries. |
+| Salary history | 2 | Insert-only. |
+| Pay elements | 4 | Allowance on 6020, deduction on 1190 or a 2xxx account; a loan of the same employee (insert and update each). |
+| Allocation shares | 4 | Cost centre and project in the company; shares not above 100.00 (insert and update each). |
+| Payroll runs | 10 | Inserted as a draft; legal status steps; pending, approved and paid runs frozen; no delete once pending; approval needs the posted `payroll` journal; the net-pay journal is posted in the company; period contains the GL date; bank account and rule set in the company. |
+| Run inputs, payslip components, run allocations | 12 | Change only while the run is draft or calculated; the employee is in the run and in its pay group. |
+| Rule sets | 2 | A used rule set cannot be changed or deleted. |
+| Expense categories | 2 | The account is an expense or cost-of-sales account. |
+| Expense claims | 12 | Inserted as a draft; legal status steps; frozen when submitted, approved and paid; total equals the lines; approval needs the posted `expense_claim` journal; the batch is of the company; paid needs an approved batch; identity fixed; the claimant is the employee's linked user. |
+| Expense lines | 5 | Change only while the claim is a draft; dimensions in the claim's company. |
+| Expense approvals | 4 | Insert-only; the claimant and the manager approver cannot decide. |
+| Reimbursement batches | 6 | Inserted pending; total equals the claims; approval needs the posted `expense_reimbursement` journal; decided batches frozen; bank account in the company. |
+| Requisitions and lines | 11 | Inserted as a draft; legal status steps; frozen when pending or decided; total equals the lines; lines change only while a draft; project and supplier in the company. |
+| Purchase orders | 2 | The requisition is approved and of the company; the link never changes. |
+| The 2240 rule | 4 | Insert and update on `journal_lines` and `ledger_entries`. |
+
+The 182 earlier triggers are unchanged: the three rebuilt ledger tables' 11 triggers are dropped and recreated verbatim (`test_d7_schema.py::test_the_earlier_ledger_triggers_still_work_after_the_upgrade`, `::test_the_trigger_set_grows_by_exactly_the_day7_triggers`).
+
+### 13.9 Migration 0007: upgrade and downgrade behaviour
+
+`upgrade()` opens one transaction with foreign-key checks deferred to commit, rebuilds the three ledger tables (frozen text, indexes and triggers read from `sqlite_master`), adds the `purchase_orders` column and its index, then creates the 17 tables (frozen text in the migration, not compiled from the models at run time), their 29 named indexes and the 86 triggers.
+
+- **Upgrade of a database that holds data.** A populated Day 6 database (posted journals, contracts, invoices, receipts, a project take-on) upgrades with every row, index and Day 1 to Day 6 trigger kept (`test_d7_schema.py::test_a_populated_day6_database_upgrades_keeping_every_row_index_and_trigger`, `::test_the_earlier_ledger_triggers_still_work_after_the_upgrade`).
+- **`downgrade()` refuses, changing nothing** (`RuntimeError`, "Cannot downgrade 0007_day7_workforce_finance to 0006_day6_project_finance ... Restore a Day 6 backup instead."), when any of these exist: a row in any of the 17 new tables (named with counts), a journal with a Day 7 source, a journal line or ledger entry with counterparty type `employee`, or a purchase order that came from a requisition (`::test_downgrade_refuses_when_a_day7_table_holds_a_row`, `::test_downgrade_refuses_a_journal_with_a_day7_source`, `::test_downgrade_refuses_a_purchase_order_from_a_requisition`).
+- **Otherwise** it drops the 86 triggers, drops the 17 tables (children first), rebuilds `purchase_orders` without the column and the three ledger tables with the 0006 CHECKs, so the 0006 schema returns exactly and upgrade after downgrade works (`::test_the_downgrade_restores_the_0006_schema_and_rows_exactly_and_can_go_up_again`, `::test_the_empty_database_round_trips_exactly`). As on Day 3 to Day 6, downgrade is a development convenience, not a rollback for a database in use: there is no backup procedure (section 7).
+- Tests: `backend/tests/test_d7_schema.py` (migration, CHECKs, triggers, constraints of each table; `::test_head_is_0007_with_the_day7_table_and_trigger_counts` pins 86 tables and 268 triggers) and the older migration-head and trigger-count pins.
+
+### 13.10 What the seed does and does not load
+
+Seed version `day07.1` loads: **250 employees** (EMP-UK-0012, EMP-UK-0047 and EMP-UK-0103, the scenario-G employees on pay group `UK-MONTHLY-DEMO`, exactly as the bar; 247 generated, deterministic: MCUK 150 in total, MIEG 62, MPME 38; 34 of the 250 are linked to a user, among them `callum.reid`, whose line manager's user is `michael.brennan`), their 478 salary rows, 87 pay elements, one loan (the season-ticket loan, balance brought forward £1,650.00, equal to scenario H's opening 1190), 250 allocation shares (the three G employees 100.00 % to Operations with project LCT, Commercial and Finance: demonstration inputs, not bar figures), the illustrative rule set, 18 expense categories (six per company, illustrative limits and the mileage rate), the 13 Day 7 permissions (57 role grants: 74 permissions and 326 grants in all) and the four accounts. It loads **no** payroll run, claim, batch, requisition or journal: the ledger stays empty, and the data-quality report counts 32 PASS, 0 FAIL and 28 not applicable on the fresh seed (the integrity checks over runs, claims and journals are "not applicable", never a pass). The bar journeys create the run, the claim, the batch and the requisition through the application.
+
+### 13.11 Scenario G and scenario B: where the history lives
+
+Scenario G's three employees, their salaries, allowances, the loan repayment and the rule set are **seed data equal to the bar's inputs**; the October run `PAYROLL-UK-2026-10` is created in the application by `lauren.nicholls`, approved by `richard.ashworth`, who posts G-J1 (source `payroll`, dated 28 October 2026). Day 4 had already posted **L5** as a manual stand-in for G-J2 (Dr 2230 / Cr 1010, reference `PAYROLL-UK-2026-10`, matched to BT-1007), so in the shared demonstration database the engine refuses to post a second net pay (409 `net_pay_journal_exists`) and the approver **adopts L5** as the run's net-pay journal (a link and an audit row; any difference from the run's net pay is 409 `net_pay_journal_mismatch` naming the field). In an isolated database with no stand-in the run posts G-J2 itself. Scenario B's journals B-J1 and B-J2 were posted on Day 3 and Day 4; Day 7 only reads and links them. The expense and requisition demonstrations post to MCUK **November** 2026, project MRD, with reimbursement from `BA-UK-GBP-02`: nothing Day 7 adds touches MCUK October other than G-J1, MCUK 1010, MIEG, project BTH or a future period, so scenarios F, C and H are unmoved.
+
+### 13.12 Not built on Day 7
+
+- **Statutory payroll.** Tax codes, RTI and HMRC filing, statutory pay, student loans, pension auto-enrolment, benefits in kind, year-end returns. The rules are illustrative flat rules (the scope warning above). Nothing is pro-rated: a starter or leaver is paid a whole month.
+- **Payment of the payroll liabilities.** The November settlement of PAYE and NIC (2210) and pension (2220) is outside the demonstration; the balances are shown and reconciled.
+- **Holiday pay and accruals** (`CONVENTIONS.md` section 9), **payroll reversal** (a posted run is immutable; correction would be a reversal of its journals), and **one-off adjustments** (bonuses, ad hoc deductions): overtime hours are the only per-run input.
+- **Processing the other 247 employees.** The pay groups `UK-MONTHLY`, `DE-MONTHLY` and `AE-MONTHLY` are master data; processing them would add October payroll journals and break scenario H. Payroll is built for the UK entity only.
+- **Multi-currency expense claims, per-diem rules and receipt images.** `receipt_reference` is text; there is no `expense_receipts` table.
+- **Employee timesheets and `timesheet_approvals`.** Contractor timesheets are Day 3's; overtime hours are payroll inputs.
+- **Contractor purchase orders and requisition cancellation or amendment after submission.** No Day 7 endpoint cancels a requisition (the engine and the database support it).
+- **Project cost allocation of payroll in the ledger** (`project_cost_allocations`, PART 5.2): the allocation is a memo, never posted.
+- **Day 8 to Day 10 tables** as in 1.3.
+
+### 13.13 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-07-plan.md`, the code is what this document and the dictionary describe:
+
+- Columns and CHECKs beyond the plan's lists: `payroll_runs` gets `calculated_at`, `adopted_by_user_id`, `adopted_at`, `paid_at` and `rejection_reason`, and the CHECKs `net_pay_mode_with_journal`, `adopter_only_when_adopted`, `adopted_has_adopter` and `journals_differ`; `expense_reports` gets `claimant_user_id`, `created_by_user_id` and `created_at`; `expense_categories` gets `is_active`; `purchase_requisitions` gets `converted_by_user_id`, `converted_at`, `cancelled_at` and `description`; `payroll_employees` carries only the overtime input.
+- The plan's `payroll_deductions` is folded into `payroll_components` (stated in the plan). `payroll_journals` (PART 5.2) is not a table: the journals are linked from `payroll_runs.journal_id` and `net_pay_journal_id`.
+- The plan says "Σ shares = 100.00 per employee and date: trigger or engine + test". It is built as **both**: the triggers refuse more than 100.00 and the engine refuses a calculation when the shares do not add up to exactly 100.00.
+- `payroll_runs.status` includes `rejected` as the plan lists, but the engine returns a rejected run to `draft` in the same transaction (13.4); the partial unique index on live runs is as the plan specifies.
+- The plan's trigger list ("approved/posted/paid rows immutable; payslip components frozen after submission; SoD CHECKs; no deletes of approved rows; run GL date in an open period at approval (engine)") is as built, with the additions above: 86 triggers in all. The open-period check at approval is in the engine and again in the ledger engine's posting, not a trigger (the database checks the period on insert of the run only: `trg_payroll_runs_period_matches`).
+- The plan's 2240 note ("P1 trigger requires every 2240 journal line to carry `counterparty_type = 'employee'`") is built as four triggers (insert and update on `journal_lines` and `ledger_entries`).

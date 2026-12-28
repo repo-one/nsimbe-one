@@ -18,6 +18,7 @@ import { ActionBar, Amount, BackLink, DetailList, DetailShell, Field, JournalLin
 import { ErrorSummary, FormField } from '../documents/FormKit'
 import { summaryItems } from '../documents/formState'
 import { ConfirmDialog } from '../gl/GlUi'
+import { CostFlowSection } from './CostFlowView'
 import { computeApproval } from './timesheetMath'
 
 const STATUS_FILTER: { value: TimesheetStatus; label: string }[] = [
@@ -453,6 +454,7 @@ function TimesheetView({ timesheet, context }: { timesheet: Timesheet; context: 
           </section>
         </>
       )}
+      {decided ? <CostFlowSection timesheetId={timesheet.id} /> : null}
     </div>
   )
 }

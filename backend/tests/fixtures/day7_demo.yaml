@@ -1,0 +1,57 @@
+# Day 7 DEMO INPUTS (payroll). These are NOT bar figures: the frozen bar (scenario-G.yaml,
+# scenario-H.yaml) fixes every amount, date and rate that is asserted. Everything here is a demo
+# choice the bar leaves open (pay group, names, start dates, allocation shares, actors, the effective
+# date of the stored rule set). Shared by the payroll engine tests and, read-only, by later pieces.
+# Allocation shares are decision D3 (memo allocation, never posted), percentages as 2 dp strings.
+
+pay_group: UK-MONTHLY-DEMO          # the three scenario G employees; other MCUK staff are UK-MONTHLY
+unprocessed_pay_group: UK-MONTHLY   # master data only, not processed in the demo ledger
+
+rule_set:
+  code: UK-ILLUSTRATIVE-2026
+  label: "UK illustrative payroll rules 2026 (not HMRC)"
+  effective_from: "2026-01-01"
+
+pay_elements:
+  effective_from: "2026-01-01"
+  allowance_account: "6020"          # allowances are expensed to 6020
+  loan_deduction_account: "1190"     # a loan repayment reduces 1190 Employee loans
+  loan_description: "Season ticket loan"
+
+actors:                              # MCUK demo actors (plan: Fixed decisions)
+  preparer: lauren.nicholls
+  approver: richard.ashworth
+  standin_preparer: james.holloway   # Day 4's L5 stand-in was prepared by james, approved by richard
+  standin_approver: richard.ashworth
+
+employees:
+  EMP-UK-0012:
+    first_name: Daniel
+    last_name: Whitcombe
+    start_date: "2019-04-01"
+    salary_effective_from: "2026-04-01"
+    allocations:
+      - {project: LCT, share: "100.00"}
+  EMP-UK-0047:
+    first_name: Priya
+    last_name: Nair
+    start_date: "2021-09-13"
+    salary_effective_from: "2026-04-01"
+    allocations:
+      - {share: "100.00"}
+  EMP-UK-0103:
+    first_name: Tomas
+    last_name: Ellery
+    start_date: "2023-02-06"
+    salary_effective_from: "2026-04-01"
+    allocations:
+      - {share: "100.00"}
+
+other_employees:                     # master data in the unprocessed pay group (edge tests)
+  EMP-UK-0201:
+    first_name: Grace
+    last_name: Holloway
+    job_title: Estimator
+    department: Commercial
+    annual_salary_minor: 3600000
+    start_date: "2022-05-03"

@@ -44,15 +44,15 @@ EXPECTED_ROW_COUNTS = {
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 61,  # 6 Day 1 + 7 Day 2 + 21 Day 3 + 9 Day 4 + 10 Day 5 + 8 Day 6
-    "role_permissions": 269,  # 62 Day 1 + 45 Day 2 + 80 Day 3 + 25 Day 4 + 35 Day 5 + 22 Day 6
+    "permissions": 74,  # 6 + 7 + 21 + 9 + 10 + 8 (Days 1-6) + 13 Day 7
+    "role_permissions": 326,  # 62 + 45 + 80 + 25 + 35 + 22 (Days 1-6) + 57 Day 7
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
     "system_settings": 5,
     "user_sessions": 0,
     "audit_logs": 0,
-    "chart_of_accounts": 42,  # 33 bar accounts + 7 bank GL accounts (Day 4) + 1300, 2300 (Day 5)
+    "chart_of_accounts": 46,  # 33 bar + 7 bank GL + 1300, 2300 + 2240, 6200-6220 (Day 7)
     "projects": 12,
     "journal_sequences": 0,
     "journal_headers": 0,
@@ -112,6 +112,25 @@ EXPECTED_ROW_COUNTS = {
     "project_forecast_lines": 0,
     "work_in_progress": 0,
     "project_retention": 0,
+    # Day 7 (seed day07.1): 250 employees with salary history, pay elements, one loan, allocation
+    # shares, the illustrative rule set and 18 expense categories; no workflow rows
+    "employees": 250,
+    "employee_salaries": 478,
+    "employee_pay_elements": 87,
+    "employee_loans": 1,
+    "employee_cost_allocations": 250,
+    "payroll_rule_sets": 1,
+    "payroll_runs": 0,
+    "payroll_employees": 0,
+    "payroll_components": 0,
+    "payroll_cost_allocations": 0,
+    "expense_categories": 18,
+    "expense_reports": 0,
+    "expense_lines": 0,
+    "expense_approvals": 0,
+    "expense_reimbursement_batches": 0,
+    "purchase_requisitions": 0,
+    "purchase_requisition_lines": 0,
 }
 
 
@@ -375,7 +394,7 @@ def test_system_settings_rows(seeded):
         "group.name": "Marrenby Construction Group",
         "group.reporting_currency": "GBP",
         "demo.date": "2026-11-16",
-        "seed.version": "day06.1",
+        "seed.version": "day07.1",
         "data.classification": "synthetic",
     }
     assert all(row.updated_at == SEED_TIMESTAMP for row in seeded.scalars(select(SystemSetting)))
@@ -492,7 +511,7 @@ def test_cli_seeds_writes_report_and_never_prints_password(cli_env, capsys, db_s
     assert seed_module.main([]) == 0
     output = capsys.readouterr()
     assert DEMO_PASSWORD not in output.out + output.err
-    assert "27 PASS, 0 FAIL, 23 NOT APPLICABLE" in output.out
+    assert "32 PASS, 0 FAIL, 28 NOT APPLICABLE" in output.out
     report = (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert "NOT APPLICABLE" in report
     assert "no journal records exist at seed time" in report
@@ -614,7 +633,7 @@ def post_journals_directly(session: Session) -> None:
 
 def test_seeded_chart_of_accounts_equals_the_reference_exactly(seeded):
     rows = seeded.scalars(select(ChartOfAccount).order_by(ChartOfAccount.id)).all()
-    assert len(rows) == 42  # 33 bar accounts, 7 Day 4 bank GL accounts, 1300 and 2300
+    assert len(rows) == 46  # 33 bar, 7 Day 4 bank GL, 1300 and 2300, 2240 and 6200-6220
     assert len(BAR_CHART_OF_ACCOUNTS) == 33
     assert [
         {
@@ -683,7 +702,7 @@ def test_day2_permissions_and_grants_match_the_plan(seeded):
             assert not role_codes & {"SYS_ADMIN", "EMPLOYEE"}, code
     write = {"gl.journals.prepare", "gl.journals.approve", "gl.journals.post"}
     assert not any("AUDITOR" in holders[code] for code in write)
-    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 269
+    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 326
 
 
 def test_the_general_ledger_starts_empty_after_seed(seeded):
@@ -695,8 +714,9 @@ def test_reset_works_on_a_database_with_posted_and_rejected_journals(engine, db_
     run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
     triggers_before = trigger_definitions(db_session)
     assert (
-        len(triggers_before) == 182
-    )  # 0002: 7, 0003: 4 ledger + 74 sub-ledger, 0004: +18 (banking), 0005: +29, 0006: +50
+        len(triggers_before) == 268
+    )  # 0002: 7, 0003: 4 ledger + 74 sub-ledger, 0004: +18 (banking), 0005: +29, 0006: +50,
+    # 0007: +86 (4 on the ledger tables for the 2240 rule, 82 on the Day 7 tables)
     post_journals_directly(db_session)
     assert row_counts(db_session)["ledger_entries"] == 2
     with pytest.raises(Exception, match="immutable"):  # the triggers really are active

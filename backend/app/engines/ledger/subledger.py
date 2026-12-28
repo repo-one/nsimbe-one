@@ -109,6 +109,10 @@ SERIES_BY_SOURCE = {
     "fx_revaluation": "FX",
     "fx_conversion": "FX",
     "intercompany": "IC",
+    # Day 7: the payroll run's journals, expense claim and reimbursement journals.
+    "payroll": "PY",
+    "expense_claim": "EX",
+    "expense_reimbursement": "EX",
 }
 MAX_BANK_REF = 30
 RESIDUE_DESCRIPTION = "Rounding residue (CONVENTIONS §6)"
@@ -285,7 +289,7 @@ def _resolve_lines(
         if line.counterparty_type not in (None, *COUNTERPARTY_TYPES):
             raise _fail(
                 "invalid_counterparty_type",
-                f"{label}: counterparty type must be customer, supplier or contractor.",
+                f"{label}: counterparty type must be customer, supplier, contractor or employee.",
                 422,
                 line=number,
             )

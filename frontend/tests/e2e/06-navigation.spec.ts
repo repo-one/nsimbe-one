@@ -7,13 +7,13 @@ import { USERS, apiLogin, openNavigation, settled } from './support/helpers'
  * destination to go live does not break this test. The honest counts are pinned as well: after Day 3 Accounts Payable,
  * Accounts Receivable and Procurement are live next to Finance Home, the General Ledger and Administration, which makes
  * 7 live destinations (Day 4 adds Banking and Reconciliation, Day 5 FX and Treasury, Day 6 Project Finance), 9 live in all
- * after Day 6 and 5 not built, 14 in all (PART 7.4).
+ * after Day 6 and 5 not built, 14 in all (PART 7.4). Day 7 makes Payroll and Expenses live: 11 live, 3 not built (Reporting, FP&A, Audit and Controls).
  */
 const destinations = DESTINATION_GROUPS.flatMap((group) => group.destinations)
 const live = destinations.filter((destination) => destination.live)
 const notBuilt = destinations.filter((destination) => !destination.live)
 
-test('the navigation definition is the 14 destinations: 9 live (Day 6), 5 not built', () => {
+test('the navigation definition is the 14 destinations: 11 live (Day 7), 3 not built', () => {
   expect(destinations).toHaveLength(14)
   expect(live.map((destination) => destination.label)).toEqual([
     'Finance Home',
@@ -23,10 +23,12 @@ test('the navigation definition is the 14 destinations: 9 live (Day 6), 5 not bu
     'Banking and Reconciliation',
     'FX and Treasury',
     'Project Finance',
+    'Payroll',
+    'Expenses',
     'Procurement',
     'Administration',
   ])
-  expect(notBuilt).toHaveLength(5)
+  expect(notBuilt.map((destination) => destination.label)).toEqual(['Reporting', 'FP&A', 'Audit and Controls'])
 })
 
 test('every not-built destination is not a link and says "Not built yet"; every live one is a link', async ({ page }) => {
@@ -91,6 +93,22 @@ for (const destination of DAY3_DESTINATIONS) {
     await expect(page.getByRole('heading', { level: 1, name: destination.heading })).toBeVisible()
   })
 }
+
+test('Payroll and Expenses are live (Day 7): their links open the payroll runs and the expense claims and keep the entity', async ({ page }) => {
+  await apiLogin(page, USERS.mcukFd)
+  await page.goto('/?entity=MCUK')
+  await settled(page)
+  let nav = await openNavigation(page)
+  await nav.getByRole('link', { name: 'Payroll', exact: true }).click()
+  await expect(page).toHaveURL(/\/payroll\/runs/)
+  await expect(page).toHaveURL(/entity=MCUK/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Payroll runs' })).toBeVisible()
+  nav = await openNavigation(page)
+  await nav.getByRole('link', { name: 'Expenses', exact: true }).click()
+  await expect(page).toHaveURL(/\/expenses\/claims/)
+  await expect(page).toHaveURL(/entity=MCUK/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Expense claims' })).toBeVisible()
+})
 
 test('FX and Treasury is live: its link opens the cash position, keeps the entity, and shows the eight section tabs', async ({ page }) => {
   await apiLogin(page, USERS.mcukFd)

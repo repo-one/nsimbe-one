@@ -599,7 +599,7 @@ def test_integrity_checks_are_not_applicable_on_the_fresh_seed_never_pass(fresh)
         assert results[name].status == NOT_APPLICABLE, name
         assert results[name].checked == 0
         assert results[name].note.startswith("no ")
-    assert report.summary == "27 PASS, 0 FAIL, 23 NOT APPLICABLE"
+    assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
     assert report.ok
 
 
@@ -607,7 +607,7 @@ def test_the_chart_permission_and_count_checks_pass_on_the_fresh_seed(fresh):
     results = {r.name: r for r in run_data_quality(fresh).results}
     for name in ("Chart of accounts", "Permission grants", "Record counts against plan"):
         assert results[name].status == PASS, (name, results[name].failures)
-    assert results["Chart of accounts"].checked == 42
+    assert results["Chart of accounts"].checked == 46
 
 
 # --- the clean Day 5 world -----------------------------------------

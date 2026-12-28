@@ -25,6 +25,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   fx_revaluation: 'FX revaluation',
   fx_conversion: 'FX transaction',
   intercompany: 'Intercompany',
+  payroll: 'Payroll',
+  expense_claim: 'Expense claim',
+  expense_reimbursement: 'Expense reimbursement',
 }
 
 export const TYPE_LABEL: Record<string, string> = {

@@ -176,6 +176,14 @@ export async function requireDaySixState(api: UserApi, entity: string): Promise<
   if (budgets.total === 0) {
     throw new Error('Ordering violated: BTH has no budget, so spec 20 (Day 6 bar journey) has not run. Run it first in the same run: npx playwright test tests/e2e/10-gl-bar-journey.spec.ts ... tests/e2e/20-project-bar-journey.spec.ts tests/e2e/21-d6-screens.spec.ts --project=desktop-1920')
   }
+  const takeOns = await api.get<{ items: { status: string }[] }>(`/projects/${bth.id}/take-on`)
+  if (!takeOns.items.some((item) => item.status === 'approved')) {
+    throw new Error('Ordering violated: BTH has no approved take-on, so spec 20 (Day 6 bar journey) did not complete. Run it to the end first: npx playwright test tests/e2e/10-gl-bar-journey.spec.ts ... tests/e2e/20-project-bar-journey.spec.ts --project=desktop-1920')
+  }
+  const forecasts = await api.get<{ items: { status: string }[] }>(`/projects/${bth.id}/forecasts`)
+  if (!forecasts.items.some((item) => item.status === 'approved')) {
+    throw new Error('Ordering violated: BTH has no approved forecast, so spec 20 (Day 6 bar journey) did not complete.')
+  }
   return { bthId: bth.id, tiuId: tiu.id }
 }
 

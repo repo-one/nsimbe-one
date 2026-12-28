@@ -1223,3 +1223,166 @@ def walk_day6(ctx: dict) -> dict:
     walk_f(ctx)
     walk_c_release_1(ctx)
     return ctx
+
+
+# =============================================================================================
+# Day 7: payroll (scenario G, on top of Day 4's L5 stand-in) and the timesheet cost flow
+# (scenario B), via HTTP
+# =============================================================================================
+
+DEMO7_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "day7_demo.yaml"
+DEMO7 = yaml.safe_load(DEMO7_FIXTURE.read_text(encoding="utf-8"))
+PAYROLL_PREPARER = DEMO7["actors"]["preparer"]
+PAYROLL_APPROVER = DEMO7["actors"]["approver"]
+G_INPUTS = G["inputs"]
+G_RUN = G_INPUTS["run"]
+
+
+def g_net_pay() -> int:
+    return G["expected"]["totals"]["net_pay_minor"]
+
+
+def net_pay_journals(ctx: dict) -> list[dict]:
+    """Posted MCUK journals that carry the G run's net pay: Dr 2230 / Cr bank, exactly two lines,
+    the amount of the run's net pay, referencing the run (the stand-in L5, or a net pay journal the
+    run posted itself)."""
+    summaries = api(ctx, PAYROLL_APPROVER, "GET", "/journals", company_id=ctx["company"])
+    found = []
+    for summary in summaries:
+        if summary["status"] != "posted":
+            continue
+        reference = summary.get("reference") or ""
+        source_reference = summary.get("source_reference") or ""
+        if G_RUN["id"] not in (reference, source_reference.split("/")[0]):
+            continue
+        detail = api(ctx, PAYROLL_APPROVER, "GET", f"/journals/{summary['id']}")
+        lines = detail["lines"]
+        if (
+            len(lines) == 2
+            and lines[0]["account"]["code"] == "2230"
+            and lines[0]["side"] == "Dr"
+            and lines[0]["functional_amount_minor"] == g_net_pay()
+        ):
+            found.append(detail)
+    return found
+
+
+def g_bank_account(ctx: dict) -> dict:
+    accounts = api(ctx, "harriet.lowe", "GET", "/bank-accounts", company_id=ctx["company"])["items"]
+    return next(a for a in accounts if a["gl_account"]["code"] == G_RUN["net_pay_paid_from"])
+
+
+def g_run_body(ctx: dict, **overrides) -> dict:
+    body = {
+        "company_id": ctx["company"],
+        "pay_group": DEMO7["pay_group"],
+        "pay_period_start": G_RUN["pay_period_start"],
+        "pay_period_end": G_RUN["pay_period_end"],
+        "pay_date": G_RUN["pay_date"],
+        "gl_date": G_RUN["gl_date"],
+        "bank_account_id": g_bank_account(ctx)["id"],
+        "run_number": G_RUN["id"],
+    }
+    body.update(overrides)
+    return body
+
+
+def g_overtime_inputs() -> dict:
+    """Overtime hours of the three scenario G employees, in centi-hours, from the YAML."""
+    return {
+        "items": [
+            {"employee_number": e["id"], "overtime_hours_centi": centi(e["overtime_hours"])}
+            for e in G_INPUTS["employees"]
+        ]
+    }
+
+
+def prepare_g_run(ctx: dict) -> dict:
+    """lauren.nicholls creates PAYROLL-UK-2026-10, enters the overtime hours, calculates and
+    submits; the run is left pending approval."""
+    ctx["g_run_draft"] = api(ctx, PAYROLL_PREPARER, "POST", "/payroll-runs", g_run_body(ctx), 201)
+    run_id = ctx["g_run_draft"]["id"]
+    ctx["g_run_inputs"] = api(
+        ctx, PAYROLL_PREPARER, "PUT", f"/payroll-runs/{run_id}/inputs", g_overtime_inputs()
+    )
+    ctx["g_run_calculated"] = api(
+        ctx, PAYROLL_PREPARER, "POST", f"/payroll-runs/{run_id}/calculate"
+    )
+    ctx["g_run_pending"] = api(ctx, PAYROLL_PREPARER, "POST", f"/payroll-runs/{run_id}/submit")
+    return ctx["g_run_pending"]
+
+
+def walk_g(ctx: dict) -> dict:
+    """Scenario G through the API on the shared journey: the run is prepared by lauren.nicholls,
+    richard.ashworth approves (G-J1 is the only journal posted), paying is refused because Day 4's
+    L5 already carries the net pay, and richard.ashworth adopts L5 (no posting)."""
+    ctx["g_journals_before"] = journal_count(ctx["env"])
+    ctx["g_net_pay_journals_before"] = net_pay_journals(ctx)
+    assert len(ctx["g_net_pay_journals_before"]) == 1, "Day 4's L5 stand-in must be the only one"
+    ctx["g_j2"] = ctx["g_net_pay_journals_before"][0]
+    prepare_g_run(ctx)
+    run_id = ctx["g_run_draft"]["id"]
+    ctx["g_preparer_approve"] = call(
+        ctx, PAYROLL_PREPARER, "POST", f"/payroll-runs/{run_id}/approve"
+    )
+    ctx["g_run_approved"] = api(ctx, PAYROLL_APPROVER, "POST", f"/payroll-runs/{run_id}/approve")
+    ctx["g_journals_after_approve"] = journal_count(ctx["env"])
+    ctx["g_pay_refused"] = call(ctx, PAYROLL_APPROVER, "POST", f"/payroll-runs/{run_id}/pay")
+    ctx["g_journals_after_pay_refused"] = journal_count(ctx["env"])
+    ctx["g_candidates"] = api(
+        ctx, PAYROLL_APPROVER, "GET", f"/payroll-runs/{run_id}/net-pay-candidates"
+    )
+    ctx["g_run_paid"] = api(
+        ctx,
+        PAYROLL_APPROVER,
+        "POST",
+        f"/payroll-runs/{run_id}/adopt-net-pay",
+        {"journal_id": ctx["g_j2"]["id"]},
+    )
+    ctx["g_journals_after"] = journal_count(ctx["env"])
+    ctx["g_net_pay_journals_after"] = net_pay_journals(ctx)
+    ctx["g_j1"] = api(
+        ctx, PAYROLL_APPROVER, "GET", f"/journals/{ctx['g_run_paid']['journal']['id']}"
+    )
+    ctx["g_l5_after"] = api(ctx, PAYROLL_APPROVER, "GET", f"/journals/{ctx['g_j2']['id']}")
+    ctx["g_liabilities"] = api(
+        ctx,
+        PAYROLL_APPROVER,
+        "GET",
+        "/payroll-liabilities",
+        company_id=ctx["company"],
+        as_at=G_RUN["pay_period_end"],
+    )
+    ctx["g_loans"] = api(
+        ctx,
+        PAYROLL_APPROVER,
+        "GET",
+        "/employee-loans",
+        company_id=ctx["company"],
+        as_at=G_RUN["pay_period_end"],
+    )
+    return ctx
+
+
+def walk_b_cost_flow(ctx: dict) -> dict:
+    """hannah.doyle reads the cost-flow view of the scenario B timesheet (read-only)."""
+    number = B["inputs"]["timesheet"]["id"]
+    found = api(
+        ctx, "hannah.doyle", "GET", "/timesheets", company_id=ctx["company"], search=number
+    )["items"]
+    ctx["b_timesheet_id"] = next(t for t in found if t["timesheet_number"] == number)["id"]
+    ctx["b_journals_before_read"] = journal_count(ctx["env"])
+    ctx["b_cost_flow"] = api(
+        ctx, "hannah.doyle", "GET", f"/timesheets/{ctx['b_timesheet_id']}/cost-flow"
+    )
+    ctx["b_journals_after_read"] = journal_count(ctx["env"])
+    return ctx
+
+
+def walk_day7(ctx: dict) -> dict:
+    """Everything Day 7 asserts through the API on the shared journey (after Day 4's L5 stand-in
+    and Day 6's walk): the payroll run G (G-J1 posted, L5 adopted as G-J2) and the B cost flow.
+    Non-bar demos (expenses, requisitions) are NOT part of this walk."""
+    walk_g(ctx)
+    walk_b_cost_flow(ctx)
+    return ctx

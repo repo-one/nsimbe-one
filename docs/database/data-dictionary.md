@@ -1,6 +1,6 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury and 0006_day6_project_finance)
+# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury, 0006_day6_project_finance and 0007_day7_workforce_finance)
 
-Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. All rates and all amounts in the database are synthetic.
+Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. `backend/migrations/versions/0007_day7_workforce_finance.py` rebuilds `journal_headers` (three new sources: `payroll`, `expense_claim`, `expense_reimbursement`), `journal_lines` and `ledger_entries` (the counterparty type `employee`), recreating every existing trigger and index verbatim, adds `purchase_orders.requisition_id` with `ALTER TABLE ... ADD COLUMN`, and creates 17 workforce-finance tables (`employees`, `employee_salaries`, `employee_loans`, `employee_pay_elements`, `employee_cost_allocations`, `payroll_rule_sets`, `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`, `expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`, `expense_reimbursement_batches`, `purchase_requisitions`, `purchase_requisition_lines`) with 86 triggers in all (4 on the ledger tables, 2 on `purchase_orders`). Purpose text follows `docs/architecture/day-07-plan.md` as well. All rates and all amounts in the database are synthetic.
 
 Conventions used below:
 
@@ -8,7 +8,7 @@ Conventions used below:
 - Primary key and UNIQUE constraints are backed by SQLite auto-indexes named `sqlite_autoindex_<table>_<n>`. They are listed here under their constraint names.
 - `NULL` in the Default column means no default is declared.
 
-Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance), then `alembic_version`. 69 tables in all: 68 application tables and `alembic_version`; 182 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`).
+Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the 17 Day 7 workforce-finance tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance, Day 7 workforce finance), then `alembic_version`. 86 tables in all: 85 application tables and `alembic_version`; 268 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`); the Day 7 column `purchase_orders.requisition_id` is the last column of `purchase_orders`, and the Day 7 changes to `journal_headers`, `journal_lines` and `ledger_entries` are CHECK-list changes only (no new column).
 
 The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
@@ -356,7 +356,7 @@ Constraints and indexes:
 
 ## chart_of_accounts
 
-The group-wide chart of accounts: the 33 accounts of the bar's `CONVENTIONS.md` section 8, used by all three entities. Read-only in the application on Day 2; maintained by the seed.
+The group-wide chart of accounts: the accounts of the bar's `CONVENTIONS.md` section 8, used by all three entities (46 accounts at seed `day07.1`; Day 7 adds `2240` Employee expenses payable, a liability, and `6200` Travel and subsistence, `6210` Mileage and `6220` Tools, PPE and site sundries, expenses). Read-only in the application on Day 2; maintained by the seed. `2240` has `control_type` NULL: the CHECK below allows only customer and supplier and the table is not rebuilt on Day 7, so a Day 7 trigger on `journal_lines` and `ledger_entries` makes every `2240` line carry counterparty type `employee`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
@@ -405,14 +405,14 @@ Constraints and indexes:
 
 ## journal_headers
 
-One row per journal: a manual journal, a reversal, a sub-ledger journal posted by AP or AR (`source` `ap_*` or `ar_*`, Day 3), an opening-balance (take-on) journal, a bank journal (`bank_charges`, `bank_suspense`, `suspense_clearance`, Day 4), or an FX and treasury journal (`fx_revaluation`, `fx_conversion`, `intercompany`, Day 5). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
+One row per journal: a manual journal, a reversal, a sub-ledger journal posted by AP or AR (`source` `ap_*` or `ar_*`, Day 3), an opening-balance (take-on) journal, a bank journal (`bank_charges`, `bank_suspense`, `suspense_clearance`, Day 4), an FX and treasury journal (`fx_revaluation`, `fx_conversion`, `intercompany`, Day 5), or a workforce journal (`payroll`, `expense_claim`, `expense_reimbursement`, Day 7). Holds the workflow state, who did each step and when, the stored totals and the rejection record. Amounts are integer minor units in the company's functional currency. There is no separate approvals table: the approval history is the `approved_*`, `posted_*` and `rejected_*` columns plus the `audit_logs` rows.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|
 | id | INTEGER | NO | NULL | PK | Surrogate primary key. |
 | company_id | INTEGER | NO | NULL | FK to companies.id; indexed (company_id, status) and (company_id, gl_date) | Company that owns the journal. |
 | journal_number | VARCHAR(30) | YES | NULL | UNIQUE | MJ-{entity prefix UK, EU or ME}-YYYY-MM-NNNN for manual journals; AP-{prefix}-YYYY-MM-NNNN or AR-{prefix}-YYYY-MM-NNNN for sub-ledger journals; OB-{prefix}-YYYY-MM-NNNN for the opening-balance journal; BK-{prefix}-YYYY-MM-NNNN for the three bank sources; FX-{prefix}-YYYY-MM-NNNN for `fx_revaluation` and `fx_conversion` journals, IC-{prefix}-YYYY-MM-NNNN for `intercompany` journals (series MJ, AP, AR, OB, BK, FX and IC in `journal_sequences`). NULL while the journal is a draft; assigned at first submission (or when a reversal is created), including for journals that are then rejected. |
-| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values; partial unique index | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, (added by 0004) `opening_balance`, `bank_charges`, `bank_suspense` or `suspense_clearance`, and (added by 0005) `fx_revaluation`, `fx_conversion` or `intercompany`. Only `manual` and `opening_balance` are created through the journal workflow; every other source is posted by an engine. Sub-ledger, opening-balance and bank journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source process. The three Day 5 sources are also refused by the journal approve, reject and post endpoints (409 `subledger_journal`): their own workflows (revaluation, FX transaction, intercompany) approve and post them. At most one live (not rejected) `opening_balance` journal per company (partial unique index). |
+| source | VARCHAR(20) | NO | 'manual' | CHECK ck_journal_headers_source_values; partial unique index | Origin of the journal: `manual`, `ap_invoice`, `ap_credit_note`, `ap_payment`, `ar_invoice`, `ar_receipt`, (added by 0004) `opening_balance`, `bank_charges`, `bank_suspense` or `suspense_clearance`, and (added by 0005) `fx_revaluation`, `fx_conversion` or `intercompany`, and (added by 0007) `payroll` (the payroll run journal and the run's own net-pay journal), `expense_claim` (finance approval of an expense claim) or `expense_reimbursement` (a reimbursement batch). Only `manual` and `opening_balance` are created through the journal workflow; every other source is posted by an engine. Sub-ledger, opening-balance and bank journals cannot be reversed through the journal reverse endpoint (409 `subledger_journal`); the correction goes through the source process. The three Day 5 sources are also refused by the journal approve, reject and post endpoints (409 `subledger_journal`): their own workflows (revaluation, FX transaction, intercompany) approve and post them; the three Day 7 sources are likewise posted only by their engines (payroll run, expense claim, reimbursement batch) and are not reversible manually (409 `subledger_journal`). The journal detail response carries a `source_document` link back to the run, claim or batch. At most one live (not rejected) `opening_balance` journal per company (partial unique index). |
 | source_reference | VARCHAR(50) | YES | NULL | | Added by revision 0003. Reference of the source document: the supplier invoice number (the SB- number for a self-bill), the supplier credit note number, the payment number PAY-..., the customer invoice number or the receipt number; from Day 4 for a bank adjustment `{session number}/ADJ-{adjustment id}` and for a suspense clearance `SUSP-{bank transaction ID}`; NULL for manual and opening-balance journals. With `source`, links a journal back to its document; the document's `journal_id` links forward. |
 | journal_type | VARCHAR(20) | NO | NULL | CHECK ck_journal_headers_journal_type_values | standard, accrual, prepayment, reclassification, correction or reversal. The API refuses reversal as an input type; it is set only by the reverse action. |
 | gl_date | DATE | NO | NULL | indexed with company_id | General ledger date; decides the financial period. |
@@ -451,7 +451,7 @@ Constraints and indexes:
 - FK `fk_journal_headers_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
 - FK `fk_journal_headers_reverses_journal_id_journal_headers`: reverses_journal_id references `journal_headers (id)` (self-reference). None of the FKs has an ON DELETE/UPDATE clause.
 - UNIQUE `uq_journal_headers_journal_number` (journal_number). Several NULLs (drafts) are allowed because NULLs are distinct in SQLite.
-- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense', 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany')` (widened by 0004 and 0005)
+- CHECK `ck_journal_headers_source_values`: `source IN ('manual', 'ap_invoice', 'ap_credit_note', 'ap_payment', 'ar_invoice', 'ar_receipt', 'opening_balance', 'bank_charges', 'bank_suspense', 'suspense_clearance', 'fx_revaluation', 'fx_conversion', 'intercompany', 'payroll', 'expense_claim', 'expense_reimbursement')` (widened by 0004 and 0005)
 - CHECK `ck_journal_headers_journal_type_values`: `journal_type IN ('standard', 'accrual', 'prepayment', 'reclassification', 'correction', 'reversal')`
 - CHECK `ck_journal_headers_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'posted', 'rejected')`
 - CHECK `ck_journal_headers_rejection_source_values`: `rejection_source IS NULL OR rejection_source IN ('validation', 'approver')`
@@ -486,7 +486,7 @@ Lines of a journal. Each line is one side (Dr or Cr) of one account with a posit
 | description | VARCHAR(200) | YES | NULL |  | Optional line description, up to 200 characters (API and engine). |
 | project_id | INTEGER | YES | NULL | FK to projects.id | Project dimension. Must belong to the journal's company (engine). |
 | cost_centre_id | INTEGER | YES | NULL | FK to cost_centres.id | Cost centre dimension. Must belong to the journal's company (engine). |
-| counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_journal_lines_counterparty_type_values | customer, supplier or contractor (contractor added by 0003). Required, with counterparty_code, on control accounts 1100, 1110 and 2100 (engine); from Day 3 the code must exist in the journal company's master data with that type (engine). |
+| counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_journal_lines_counterparty_type_values | customer, supplier, contractor (added by 0003) or employee (added by 0007). Required, with counterparty_code, on control accounts 1100, 1110 and 2100 (engine); from Day 3 the code must exist in the journal company's master data with that type (engine). |
 | counterparty_code | VARCHAR(30) | YES | NULL |  | Customer or supplier code as text, up to 30 characters. No reference check until Day 3 creates the master data. |
 | reference | VARCHAR(50) | YES | NULL |  | Optional line reference, up to 50 characters, for example GRN-UK-2026-0877. |
 | bank_ref | VARCHAR(30) | YES | NULL |  | Added by 0004 (appended as the last column). The bank transaction ID a line of a bank-source journal (`bank_charges`, `bank_suspense`, `suspense_clearance`) was posted from, 1 to 30 characters; NULL on every other line. The ledger engine refuses it on any other source (422 `bank_ref_not_allowed`). A cash-book line posted before its statement existed has none stored; the API shows the bank transaction ID of the active reconciliation match that clears it instead. |
@@ -501,11 +501,11 @@ Constraints and indexes:
 - FK `fk_journal_lines_cost_centre_id_cost_centres`: cost_centre_id references `cost_centres (id)`. None of the FKs has an ON DELETE/UPDATE clause.
 - UNIQUE `uq_journal_lines_journal_id_line_number` (journal_id, line_number); its auto-index also serves lookups by journal_id
 - CHECK `ck_journal_lines_side_values`: `side IN ('Dr', 'Cr')`
-- CHECK `ck_journal_lines_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor')`
+- CHECK `ck_journal_lines_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor', 'employee')`
 - CHECK `ck_journal_lines_transaction_amount_non_negative`: `transaction_amount_minor >= 0`
 - CHECK `ck_journal_lines_functional_amount_non_negative`: `functional_amount_minor >= 0`
 - No secondary index.
-- Triggers: `trg_journal_lines_draft_only_insert`, `trg_journal_lines_draft_only_update`, `trg_journal_lines_draft_only_delete` (see the trigger list below)
+- Triggers: `trg_journal_lines_draft_only_insert`, `trg_journal_lines_draft_only_update`, `trg_journal_lines_draft_only_delete` (see the trigger list below); `trg_journal_lines_employee_control_insert`, `trg_journal_lines_employee_control_update` (Day 7, see the Day 7 trigger list)
 
 ---
 
@@ -529,7 +529,7 @@ The general ledger: one immutable row per line of a posted journal, written in t
 | transaction_amount_minor | INTEGER | NO | NULL |  | Transaction amount of the source line, integer minor units. |
 | project_id | INTEGER | YES | NULL | FK to projects.id | Project dimension, copied from the line. |
 | cost_centre_id | INTEGER | YES | NULL | FK to cost_centres.id | Cost centre dimension, copied from the line. |
-| counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_ledger_entries_counterparty_type_values | Copied from the line: customer, supplier or contractor. The CHECK was added by 0003. |
+| counterparty_type | VARCHAR(10) | YES | NULL | CHECK ck_ledger_entries_counterparty_type_values | Copied from the line: customer, supplier, contractor or employee (added by 0007). The CHECK was added by 0003. |
 | counterparty_code | VARCHAR(30) | YES | NULL |  | Copied from the line. |
 | reference | VARCHAR(50) | YES | NULL |  | Line reference, copied from the line. |
 | posted_at | DATETIME | NO | NULL |  | Time of posting, UTC. No database default. |
@@ -552,8 +552,8 @@ Constraints and indexes:
 - CHECK `ck_ledger_entries_exactly_one_side`: `(debit_minor > 0 AND credit_minor = 0) OR (credit_minor > 0 AND debit_minor = 0)`
 - INDEX `ix_ledger_entries_company_id_account_id_gl_date` (company_id, account_id, gl_date), non-unique: serves the account ledger and the trial balance
 - INDEX `ix_ledger_entries_company_id_gl_date` (company_id, gl_date), non-unique
-- CHECK `ck_ledger_entries_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor')`
-- Triggers: `trg_ledger_entries_no_update`, `trg_ledger_entries_no_delete` (Day 2); `trg_ledger_entries_match_line` (Day 3, extended by 0004 to tie `bank_ref`) (see the trigger lists below)
+- CHECK `ck_ledger_entries_counterparty_type_values`: `counterparty_type IS NULL OR counterparty_type IN ('customer', 'supplier', 'contractor', 'employee')`
+- Triggers: `trg_ledger_entries_no_update`, `trg_ledger_entries_no_delete` (Day 2); `trg_ledger_entries_match_line` (Day 3, extended by 0004 to tie `bank_ref`); `trg_ledger_entries_employee_control_insert`, `trg_ledger_entries_employee_control_update` (Day 7) (see the trigger lists below)
 
 ---
 
@@ -751,6 +751,7 @@ Purchase orders. Draft, then pending approval, then approved by a second user. A
 | closed_at | DATETIME | YES | NULL |  | Time the order was closed, UTC. Reserved: no Day 3 workflow closes an order, so it stays NULL (see Plan vs implementation in DATABASE_DESIGN.md). |
 | created_at | DATETIME | NO | NULL |  | Creation time, UTC. No database default. |
 | updated_at | DATETIME | NO | NULL |  | Last update time, UTC. No database default. |
+| requisition_id | INTEGER | YES | NULL | FK to purchase_requisitions.id; in unique index uq_purchase_orders_requisition_id | The approved Day 7 purchase requisition this draft order was converted from (added by 0007 with `ALTER TABLE ... ADD COLUMN`); NULL for orders raised directly. At most one order per requisition (unique index); the requisition must be approved or converted and of the order's company (trigger); never changes (trigger). |
 
 Constraints and indexes:
 
@@ -761,6 +762,7 @@ Constraints and indexes:
 - FK `fk_purchase_orders_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
 - FK `fk_purchase_orders_approved_by_user_id_users`: approved_by_user_id references `users (id)`
 - FK `fk_purchase_orders_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_purchase_orders_requisition_id_purchase_requisitions`: requisition_id references `purchase_requisitions (id)`
 - UNIQUE `uq_purchase_orders_po_number` (po_number)
 - CHECK `ck_purchase_orders_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'rejected', 'cancelled', 'closed')`
 - CHECK `ck_purchase_orders_total_non_negative`: `total_minor >= 0`
@@ -770,7 +772,8 @@ Constraints and indexes:
 - INDEX `ix_purchase_orders_company_id_order_date` (company_id, order_date)
 - INDEX `ix_purchase_orders_company_id_status` (company_id, status)
 - INDEX `ix_purchase_orders_supplier_id` (supplier_id)
-- Triggers: `trg_purchase_orders_approved_frozen`, `trg_purchase_orders_draft_only_delete`, `trg_purchase_orders_insert_draft_only`, `trg_purchase_orders_party_insert`, `trg_purchase_orders_party_update`, `trg_purchase_orders_status_after_approval`, `trg_purchase_orders_total_matches_lines` (see the Day 3 trigger list below)
+- UNIQUE INDEX `uq_purchase_orders_requisition_id` (requisition_id)
+- Triggers: `trg_purchase_orders_approved_frozen`, `trg_purchase_orders_draft_only_delete`, `trg_purchase_orders_insert_draft_only`, `trg_purchase_orders_party_insert`, `trg_purchase_orders_party_update`, `trg_purchase_orders_requisition_fixed`, `trg_purchase_orders_requisition_insert`, `trg_purchase_orders_status_after_approval`, `trg_purchase_orders_total_matches_lines` (see the Day 3 and Day 7 trigger lists)
 
 ---
 
@@ -2633,6 +2636,664 @@ Constraints and indexes:
 
 ---
 
+## employees
+
+An employee of one company (Day 7, AC1). `employee_number` (`EMP-{CC}-{NNNN}`, CHECK) is unique and is also the counterparty code of the 2240 and 1190 journal lines that concern the employee (the ledger has no foreign key on any counterparty code; the ledger engine validates it against this table). The cost centre and the line manager of an employee belong to the employee's company; the company and the number never change (triggers). An employee with ledger entries cannot be deleted (trigger). Salary is not on this table: it is a dated history in `employee_salaries`. Pay fields are shown only to users with `payroll.read` (and the employee's own record). The seed loads 250 employees: the three scenario-G employees on pay group `UK-MONTHLY-DEMO`, and 247 generated across MCUK, MIEG and MPME, of which none is on the processed demo payroll (the other pay groups are "not processed in the demo"). `status` is `active` or `leaver`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK; CHECK ck_employees_not_own_manager | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company (legal entity) the employee belongs to. Never changes (trigger). |
+| employee_number | VARCHAR(20) | NO | NULL | UNIQUE; CHECK ck_employees_number_format | `EMP-{CC}-{NNNN}` (CHECK), unique across companies; the counterparty code of the employee's journal lines. Never changes (trigger). |
+| first_name | VARCHAR(100) | NO | NULL | CHECK ck_employees_first_name_not_blank | Given name; not blank (CHECK). Synthetic. |
+| last_name | VARCHAR(100) | NO | NULL | CHECK ck_employees_last_name_not_blank | Family name; not blank (CHECK). Synthetic. |
+| job_title | VARCHAR(150) | NO | NULL |  | Job title. |
+| department_id | INTEGER | NO | NULL | FK to departments.id | Department (Day 1 reference data). |
+| cost_centre_id | INTEGER | NO | NULL | FK to cost_centres.id | Cost centre; must belong to the employee's company (trigger). Also the default cost centre of the employee's expense lines. |
+| employment_type | VARCHAR(12) | NO | NULL | CHECK ck_employees_employment_values | permanent or fixed_term (CHECK). |
+| pay_group | VARCHAR(30) | NO | NULL | CHECK ck_employees_pay_group_not_blank | Pay group; payroll runs are per company, pay group and period. The scenario-G employees are in `UK-MONTHLY-DEMO`; other MCUK employees are in `UK-MONTHLY`, which is not processed in the demo ledger. Not blank (CHECK). |
+| start_date | DATE | NO | NULL | CHECK ck_employees_leave_after_start | First day of employment. |
+| leave_date | DATE | YES | NULL | CHECK ck_employees_leave_after_start, ck_employees_leaver_has_date | Last day of employment; NULL while employed; not before the start date (CHECK) and required when the status is leaver (CHECK). |
+| status | VARCHAR(10) | NO | 'active' | CHECK ck_employees_status_values, ck_employees_leaver_has_date | active (default) or leaver (CHECK). |
+| line_manager_employee_id | INTEGER | YES | NULL | FK to employees.id; CHECK ck_employees_not_own_manager; indexed | The employee's line manager (an employee of the same company, trigger; not the employee themself, CHECK). The manager's linked user is the manager approver of the employee's expense claims. |
+| user_id | INTEGER | YES | NULL | FK to users.id; UNIQUE | The user this employee signs in as (optional, for self-service claims and payslips); unique, so one user is one employee. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_employees` (id)
+- FK `fk_employees_company_id_companies`: company_id references `companies (id)`
+- FK `fk_employees_department_id_departments`: department_id references `departments (id)`
+- FK `fk_employees_cost_centre_id_cost_centres`: cost_centre_id references `cost_centres (id)`
+- FK `fk_employees_line_manager_employee_id_employees`: line_manager_employee_id references `employees (id)`
+- FK `fk_employees_user_id_users`: user_id references `users (id)`
+- UNIQUE `uq_employees_employee_number` (employee_number)
+- UNIQUE `uq_employees_user_id` (user_id)
+- CHECK `ck_employees_number_format`: `employee_number GLOB 'EMP-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]'`
+- CHECK `ck_employees_employment_values`: `employment_type IN ('permanent', 'fixed_term')`
+- CHECK `ck_employees_status_values`: `status IN ('active', 'leaver')`
+- CHECK `ck_employees_first_name_not_blank`: `length(trim(first_name)) > 0`
+- CHECK `ck_employees_last_name_not_blank`: `length(trim(last_name)) > 0`
+- CHECK `ck_employees_pay_group_not_blank`: `length(trim(pay_group)) > 0`
+- CHECK `ck_employees_leave_after_start`: `leave_date IS NULL OR leave_date >= start_date`
+- CHECK `ck_employees_leaver_has_date`: `status <> 'leaver' OR leave_date IS NOT NULL`
+- CHECK `ck_employees_not_own_manager`: `line_manager_employee_id IS NULL OR line_manager_employee_id <> id`
+- INDEX `ix_employees_company_id_pay_group` (company_id, pay_group)
+- INDEX `ix_employees_company_id_status` (company_id, status)
+- INDEX `ix_employees_line_manager_employee_id` (line_manager_employee_id)
+- Triggers: `trg_employees_cost_centre_company_insert`, `trg_employees_cost_centre_company_update`, `trg_employees_identity_fixed`, `trg_employees_manager_company_insert`, `trg_employees_manager_company_update`, `trg_employees_no_delete_with_ledger` (see the Day 7 trigger list below)
+
+---
+
+## employee_salaries
+
+Salary history of an employee (Day 7): one row per effective date, insert-only (triggers refuse every UPDATE and DELETE). `annual_salary_minor` is in the employee company's functional-currency minor units. A salary change is a new row and is audited in `audit_logs`.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; in UNIQUE uq_employee_salaries_employee_id_effective_from; indexed | The employee. |
+| annual_salary_minor | INTEGER | NO | NULL | CHECK ck_employee_salaries_salary_positive | Annual salary in the company's functional-currency minor units, greater than zero (CHECK). |
+| effective_from | DATE | NO | NULL | in UNIQUE uq_employee_salaries_employee_id_effective_from | Date the salary applies from; UNIQUE with the employee. |
+| created_by_user_id | INTEGER | YES | NULL | FK to users.id | User who recorded the salary (NULL for seeded rows). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_employee_salaries` (id)
+- FK `fk_employee_salaries_employee_id_employees`: employee_id references `employees (id)`
+- FK `fk_employee_salaries_created_by_user_id_users`: created_by_user_id references `users (id)`
+- UNIQUE `uq_employee_salaries_employee_id_effective_from` (employee_id, effective_from)
+- CHECK `ck_employee_salaries_salary_positive`: `annual_salary_minor > 0`
+- INDEX `ix_employee_salaries_employee_id` (employee_id)
+- Triggers: `trg_employee_salaries_no_delete`, `trg_employee_salaries_no_update` (see the Day 7 trigger list below)
+
+---
+
+## employee_loans
+
+A loan to an employee (Day 7), for example a season-ticket loan; its ledger account is 1190. `balance_bf_minor` is the balance brought forward at `bf_date` (scenario H's opening 1190 is the take-on balance); repayments come from payroll post-tax deductions and the balance is computed on read. The sum of the loan balances is reconciled to account 1190 in the ledger (difference shown, 0 for the bar data).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; indexed | The borrowing employee. |
+| description | VARCHAR(200) | NO | NULL | CHECK ck_employee_loans_description_not_blank | What the loan is for; not blank (CHECK). |
+| balance_bf_minor | INTEGER | NO | NULL | CHECK ck_employee_loans_balance_bf_non_negative | Balance brought forward at `bf_date`, minor units, not negative (CHECK). |
+| bf_date | DATE | NO | NULL |  | Date of the brought-forward balance. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_employee_loans` (id)
+- FK `fk_employee_loans_employee_id_employees`: employee_id references `employees (id)`
+- CHECK `ck_employee_loans_balance_bf_non_negative`: `balance_bf_minor >= 0`
+- CHECK `ck_employee_loans_description_not_blank`: `length(trim(description)) > 0`
+- INDEX `ix_employee_loans_employee_id` (employee_id)
+
+---
+
+## employee_pay_elements
+
+A standard monthly allowance or post-tax deduction of an employee (Day 7): for example the scenario-G allowances and the season-ticket loan repayment. An allowance is on account 6020 and a post-tax deduction on 1190 or a 2xxx account (triggers); a deduction may repay an `employee_loans` row of the same employee (trigger). `effective_to` NULL means open-ended.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; indexed | The employee. |
+| kind | VARCHAR(20) | NO | NULL | CHECK ck_employee_pay_elements_kind_values, ck_employee_pay_elements_loan_only_on_deductions | allowance or post_tax_deduction (CHECK). |
+| name | VARCHAR(100) | NO | NULL | CHECK ck_employee_pay_elements_name_not_blank | Name shown on the payslip (for example the allowance or the season-ticket loan repayment); not blank (CHECK). |
+| monthly_minor | INTEGER | NO | NULL | CHECK ck_employee_pay_elements_monthly_positive | Monthly amount in minor units, greater than zero (CHECK). |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | GL account: 6020 for an allowance; 1190 or a 2xxx account for a post-tax deduction (triggers). |
+| employee_loan_id | INTEGER | YES | NULL | FK to employee_loans.id; CHECK ck_employee_pay_elements_loan_only_on_deductions | The loan this deduction repays (a loan of the same employee, trigger); allowed only on deductions (CHECK); NULL otherwise. |
+| effective_from | DATE | NO | NULL | CHECK ck_employee_pay_elements_to_after_from | First date the element applies. |
+| effective_to | DATE | YES | NULL | CHECK ck_employee_pay_elements_to_after_from | Last date the element applies; NULL = open-ended; not before effective_from (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_employee_pay_elements` (id)
+- FK `fk_employee_pay_elements_employee_id_employees`: employee_id references `employees (id)`
+- FK `fk_employee_pay_elements_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_employee_pay_elements_employee_loan_id_employee_loans`: employee_loan_id references `employee_loans (id)`
+- CHECK `ck_employee_pay_elements_kind_values`: `kind IN ('allowance', 'post_tax_deduction')`
+- CHECK `ck_employee_pay_elements_monthly_positive`: `monthly_minor > 0`
+- CHECK `ck_employee_pay_elements_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_employee_pay_elements_to_after_from`: `effective_to IS NULL OR effective_to >= effective_from`
+- CHECK `ck_employee_pay_elements_loan_only_on_deductions`: `employee_loan_id IS NULL OR kind = 'post_tax_deduction'`
+- INDEX `ix_employee_pay_elements_employee_id` (employee_id)
+- Triggers: `trg_employee_pay_elements_account_insert`, `trg_employee_pay_elements_account_update`, `trg_employee_pay_elements_loan_insert`, `trg_employee_pay_elements_loan_update` (see the Day 7 trigger list below)
+
+---
+
+## employee_cost_allocations
+
+Memo allocation share of an employee's cost to a cost centre and optionally a project (Day 7, lead decision D3). Never posted to the ledger and never in Day 6 project actual cost. `share` is a 2-dp text percentage greater than 0 and at most 100.00; the database refuses shares of one employee and effective date that add up to more than 100.00 (triggers) and the engine requires exactly 100.00 before a run is calculated. The cost centre and the project belong to the employee's company (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; indexed | The employee. |
+| cost_centre_id | INTEGER | NO | NULL | FK to cost_centres.id | Cost centre receiving the share (same company, trigger). |
+| project_id | INTEGER | YES | NULL | FK to projects.id; indexed | Optional project receiving the share (same company, trigger); NULL for a cost-centre-only share. Memo only: the project's actual cost is unchanged. |
+| share | VARCHAR(6) | NO | NULL | CHECK ck_employee_cost_allocations_share_format | Percentage of the employee's cost, 2-dp text, greater than 0 and at most 100.00 (CHECK); the shares of one employee and date cannot add up to more than 100.00 (triggers). |
+| effective_from | DATE | NO | NULL |  | Date the allocation applies from. |
+
+Constraints and indexes:
+
+- PK `pk_employee_cost_allocations` (id)
+- FK `fk_employee_cost_allocations_employee_id_employees`: employee_id references `employees (id)`
+- FK `fk_employee_cost_allocations_cost_centre_id_cost_centres`: cost_centre_id references `cost_centres (id)`
+- FK `fk_employee_cost_allocations_project_id_projects`: project_id references `projects (id)`
+- CHECK `ck_employee_cost_allocations_share_format`: `share GLOB '[0-9]*' AND share NOT GLOB '*[^0-9.]*' AND share NOT GLOB '*.*.*' AND share GLOB '*[0-9].[0-9][0-9]' AND CAST(share AS REAL) > 0 AND CAST(share AS REAL) <= 100`
+- INDEX `ix_employee_cost_allocations_employee_id_effective_from` (employee_id, effective_from)
+- INDEX `ix_employee_cost_allocations_project_id` (project_id) WHERE `project_id IS NOT NULL`
+- Triggers: `trg_employee_cost_allocations_dimensions_insert`, `trg_employee_cost_allocations_dimensions_update`, `trg_employee_cost_allocations_shares_insert`, `trg_employee_cost_allocations_shares_update` (see the Day 7 trigger list below)
+
+---
+
+## payroll_rule_sets
+
+A stored payroll rule set of a company (Day 7, AC2). `UK-ILLUSTRATIVE-2026` carries exactly the scenario-G illustrative rule inputs: it is illustrative and not HMRC or statutory (`is_illustrative` is always 1, CHECK) and `scope_warning` holds the warning shown verbatim on every payroll screen that shows a figure. The engines read this row, never constants. A rule set used by any run cannot be changed or deleted (triggers). Percentages are 2-dp text; thresholds are minor units.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company the rule set belongs to. |
+| code | VARCHAR(40) | NO | NULL | UNIQUE; CHECK ck_payroll_rule_sets_code_not_blank | Unique code, for example `UK-ILLUSTRATIVE-2026`; not blank (CHECK). |
+| label | VARCHAR(150) | NO | NULL | CHECK ck_payroll_rule_sets_label_not_blank | Label; not blank (CHECK). States that the rules are illustrative. |
+| is_illustrative | BOOLEAN | NO | '1' | CHECK ck_payroll_rule_sets_is_illustrative_only | Always 1 (CHECK): the rules are illustrative, not HMRC or statutory. |
+| effective_from | DATE | NO | NULL |  | Date from which the rule set applies. |
+| hours_divisor | INTEGER | NO | NULL | CHECK ck_payroll_rule_sets_hours_divisor_positive | Hours per year used to turn annual salary into an hourly rate; greater than zero (CHECK). |
+| overtime_multiplier | VARCHAR(10) | NO | NULL | CHECK ck_payroll_rule_sets_multiplier_format | Overtime multiplier as positive decimal text (CHECK). |
+| employee_pension_pct | VARCHAR(6) | NO | NULL | CHECK ck_payroll_rule_sets_employee_pension_pct_format | Employee pension percentage, up to 2 dp, 0 to 100 (CHECK). |
+| employer_pension_pct | VARCHAR(6) | NO | NULL | CHECK ck_payroll_rule_sets_employer_pension_pct_format | Employer pension percentage, up to 2 dp, 0 to 100 (CHECK). |
+| income_tax_pct | VARCHAR(6) | NO | NULL | CHECK ck_payroll_rule_sets_income_tax_pct_format | Illustrative income tax percentage (CHECK as above). |
+| income_tax_threshold_minor | INTEGER | NO | NULL | CHECK ck_payroll_rule_sets_income_tax_threshold_minor_non_negative | Monthly income tax threshold in minor units, not negative (CHECK); the taxable amount floors at 0. |
+| employee_nic_pct | VARCHAR(6) | NO | NULL | CHECK ck_payroll_rule_sets_employee_nic_pct_format | Illustrative employee NIC percentage (CHECK as above). |
+| employee_nic_threshold_minor | INTEGER | NO | NULL | CHECK ck_payroll_rule_sets_employee_nic_threshold_minor_non_negative | Monthly employee NIC threshold in minor units, not negative (CHECK). |
+| employer_nic_pct | VARCHAR(6) | NO | NULL | CHECK ck_payroll_rule_sets_employer_nic_pct_format | Illustrative employer NIC percentage (CHECK as above). |
+| employer_nic_threshold_minor | INTEGER | NO | NULL | CHECK ck_payroll_rule_sets_employer_nic_threshold_minor_non_negative | Monthly employer NIC threshold in minor units, not negative (CHECK). |
+| scope_warning | TEXT | NO | NULL | CHECK ck_payroll_rule_sets_scope_warning_not_blank | The warning shown verbatim on every payroll screen that shows a figure and returned on every run and payslip response; not blank (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_payroll_rule_sets` (id)
+- FK `fk_payroll_rule_sets_company_id_companies`: company_id references `companies (id)`
+- UNIQUE `uq_payroll_rule_sets_code` (code)
+- CHECK `ck_payroll_rule_sets_is_illustrative_only`: `is_illustrative = 1`
+- CHECK `ck_payroll_rule_sets_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_payroll_rule_sets_label_not_blank`: `length(trim(label)) > 0`
+- CHECK `ck_payroll_rule_sets_scope_warning_not_blank`: `length(trim(scope_warning)) > 0`
+- CHECK `ck_payroll_rule_sets_hours_divisor_positive`: `hours_divisor > 0`
+- CHECK `ck_payroll_rule_sets_multiplier_format`: `overtime_multiplier GLOB '[0-9]*' AND overtime_multiplier NOT GLOB '*[^0-9.]*' AND overtime_multiplier NOT GLOB '*.*.*' AND overtime_multiplier NOT GLOB '*.' AND CAST(overtime_multiplier AS REAL) > 0 AND CAST(overtime_multiplier AS REAL) <= 10`
+- CHECK `ck_payroll_rule_sets_employee_pension_pct_format`: `employee_pension_pct GLOB '[0-9]*' AND employee_pension_pct NOT GLOB '*[^0-9.]*' AND employee_pension_pct NOT GLOB '*.*.*' AND employee_pension_pct NOT GLOB '*.' AND employee_pension_pct NOT GLOB '*.[0-9][0-9][0-9]*' AND CAST(employee_pension_pct AS REAL) BETWEEN 0 AND 100`
+- CHECK `ck_payroll_rule_sets_employer_pension_pct_format`: `employer_pension_pct GLOB '[0-9]*' AND employer_pension_pct NOT GLOB '*[^0-9.]*' AND employer_pension_pct NOT GLOB '*.*.*' AND employer_pension_pct NOT GLOB '*.' AND employer_pension_pct NOT GLOB '*.[0-9][0-9][0-9]*' AND CAST(employer_pension_pct AS REAL) BETWEEN 0 AND 100`
+- CHECK `ck_payroll_rule_sets_income_tax_pct_format`: `income_tax_pct GLOB '[0-9]*' AND income_tax_pct NOT GLOB '*[^0-9.]*' AND income_tax_pct NOT GLOB '*.*.*' AND income_tax_pct NOT GLOB '*.' AND income_tax_pct NOT GLOB '*.[0-9][0-9][0-9]*' AND CAST(income_tax_pct AS REAL) BETWEEN 0 AND 100`
+- CHECK `ck_payroll_rule_sets_employee_nic_pct_format`: `employee_nic_pct GLOB '[0-9]*' AND employee_nic_pct NOT GLOB '*[^0-9.]*' AND employee_nic_pct NOT GLOB '*.*.*' AND employee_nic_pct NOT GLOB '*.' AND employee_nic_pct NOT GLOB '*.[0-9][0-9][0-9]*' AND CAST(employee_nic_pct AS REAL) BETWEEN 0 AND 100`
+- CHECK `ck_payroll_rule_sets_employer_nic_pct_format`: `employer_nic_pct GLOB '[0-9]*' AND employer_nic_pct NOT GLOB '*[^0-9.]*' AND employer_nic_pct NOT GLOB '*.*.*' AND employer_nic_pct NOT GLOB '*.' AND employer_nic_pct NOT GLOB '*.[0-9][0-9][0-9]*' AND CAST(employer_nic_pct AS REAL) BETWEEN 0 AND 100`
+- CHECK `ck_payroll_rule_sets_income_tax_threshold_minor_non_negative`: `income_tax_threshold_minor >= 0`
+- CHECK `ck_payroll_rule_sets_employee_nic_threshold_minor_non_negative`: `employee_nic_threshold_minor >= 0`
+- CHECK `ck_payroll_rule_sets_employer_nic_threshold_minor_non_negative`: `employer_nic_threshold_minor >= 0`
+- INDEX `ix_payroll_rule_sets_company_id` (company_id)
+- Triggers: `trg_payroll_rule_sets_used_no_delete`, `trg_payroll_rule_sets_used_no_update` (see the Day 7 trigger list below)
+
+---
+
+## payroll_runs
+
+A payroll run (Day 7, AC4): one per company, pay group and period (`PAYROLL-UK-2026-10` for the scenario-G October run). Status chain: draft, calculated, pending_approval, approved, paid (a rejected run returns to draft). Prepared with `payroll.prepare`; approval needs `payroll.approve` and a different user (CHECK) and posts the payroll journal (G-J1 shape, source `payroll`, aggregated by account, no dimensions) whose id is `journal_id`. The net-pay journal (G-J2 shape) is either posted by the run (`net_pay_mode` = posted, source `payroll`) or an existing posted manual journal adopted by the run (`net_pay_mode` = adopted; Day 4's L5 in the shared demo database); either way the run becomes paid. Totals are stored when the run is calculated. Only one live (not rejected) run exists per company, pay group and period (partial unique index). Approved and paid runs are frozen (only the net-pay link and the paid step may follow); deleting is refused once a run is pending approval or later. Reversal of a posted run is not built on Day 7.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed; in partial unique index uq_payroll_runs_company_id_pay_group_period_id_live | Company the run belongs to; the bank account and rule set belong to it too (trigger). |
+| run_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_payroll_runs_run_number_not_blank | Unique run number, for example `PAYROLL-UK-2026-10`; not blank (CHECK). The reference of the net-pay journal. |
+| pay_group | VARCHAR(30) | NO | NULL | CHECK ck_payroll_runs_pay_group_not_blank; in partial unique index uq_payroll_runs_company_id_pay_group_period_id_live | Pay group processed; not blank (CHECK). Only employees of the company in this pay group are members (trigger). |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; indexed; in partial unique index uq_payroll_runs_company_id_pay_group_period_id_live | Financial period of the GL date (a period of the company containing `gl_date`, trigger). In the partial unique index of live runs. |
+| pay_period_start | DATE | NO | NULL | CHECK ck_payroll_runs_period_end_after_start | First day of the pay period. |
+| pay_period_end | DATE | NO | NULL | CHECK ck_payroll_runs_period_end_after_start | Last day of the pay period; not before the start (CHECK). |
+| pay_date | DATE | NO | NULL |  | Date net pay is paid; the GL date of the net-pay journal. |
+| gl_date | DATE | NO | NULL |  | GL date of the payroll journal; must be in an open period when the run is approved. |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id | Bank account the net pay is paid from; belongs to the company (trigger). |
+| rule_set_id | INTEGER | NO | NULL | FK to payroll_rule_sets.id | The rule set the run is calculated with (of the company, trigger). |
+| status | VARCHAR(20) | NO | 'draft' | CHECK ck_payroll_runs_status_values, ck_payroll_runs_approved_has_approver_and_journal, ck_payroll_runs_paid_has_net_pay_journal, ck_payroll_runs_rejected_has_who_and_why | draft (default), calculated, pending_approval, approved, paid or rejected (CHECK). Inserted as draft (trigger) and moves only along legal steps (trigger). |
+| employee_count | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Number of employees on the run, not negative (CHECK). |
+| total_gross_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total gross pay, minor units, not negative (CHECK). |
+| total_overtime_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total overtime, minor units (CHECK not negative). |
+| total_allowances_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total allowances, minor units (CHECK not negative). |
+| total_employee_deductions_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total employee deductions (pension, income tax, employee NIC, other), minor units (CHECK not negative). |
+| total_net_pay_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total net pay, minor units (CHECK not negative); the amount of the net-pay journal. |
+| total_employer_nic_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total employer NIC, minor units (CHECK not negative). |
+| total_employer_pension_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total employer pension, minor units (CHECK not negative). |
+| total_employer_cost_minor | INTEGER | NO | '0' | CHECK ck_payroll_runs_totals_non_negative | Total employer cost, minor units (CHECK not negative). |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_payroll_runs_approved_has_approver_and_journal, ck_payroll_runs_journals_differ | The posted payroll journal (G-J1 shape) of the run; unique; required when the run is approved or paid (CHECK and trigger: posted, same company, source `payroll`). |
+| net_pay_journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_payroll_runs_paid_has_net_pay_journal, ck_payroll_runs_net_pay_mode_with_journal, ck_payroll_runs_journals_differ | The net-pay journal (G-J2 shape), posted by the run or adopted; unique; posted in the run's company (trigger); differs from `journal_id` (CHECK). |
+| net_pay_mode | VARCHAR(10) | YES | NULL | CHECK ck_payroll_runs_net_pay_mode_values, ck_payroll_runs_paid_has_net_pay_journal, ck_payroll_runs_net_pay_mode_with_journal, ck_payroll_runs_adopter_only_when_adopted, ck_payroll_runs_adopted_has_adopter | posted or adopted (CHECK); set exactly when `net_pay_journal_id` is set (CHECK). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_payroll_runs_approver_not_preparer | User who created the run (`payroll.prepare`). The approver CHECK requires a different user. |
+| prepared_at | DATETIME | NO | NULL |  | Time of creation, UTC. |
+| calculated_at | DATETIME | YES | NULL |  | Time of the last calculation, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id | User who submitted the run for approval. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_payroll_runs_approver_not_preparer, ck_payroll_runs_approved_has_approver_and_journal | Approving user (`payroll.approve`); must differ from the preparer (CHECK passes while NULL); required when approved or paid. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_payroll_runs_approved_has_approver_and_journal | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_payroll_runs_rejected_has_who_and_why | User who rejected the run. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_payroll_runs_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_payroll_runs_rejected_has_who_and_why | Reason given on rejection; a CHECK requires who, when and why when the status is rejected. |
+| adopted_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_payroll_runs_adopter_only_when_adopted, ck_payroll_runs_adopted_has_adopter | User who adopted an existing journal as the net-pay journal; required, with the time, when the mode is adopted (CHECKs). |
+| adopted_at | DATETIME | YES | NULL | CHECK ck_payroll_runs_adopted_has_adopter | Time of adoption, UTC. |
+| paid_at | DATETIME | YES | NULL |  | Time the run became paid, UTC. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_payroll_runs` (id)
+- FK `fk_payroll_runs_company_id_companies`: company_id references `companies (id)`
+- FK `fk_payroll_runs_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_payroll_runs_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_payroll_runs_rule_set_id_payroll_rule_sets`: rule_set_id references `payroll_rule_sets (id)`
+- FK `fk_payroll_runs_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_payroll_runs_net_pay_journal_id_journal_headers`: net_pay_journal_id references `journal_headers (id)`
+- FK `fk_payroll_runs_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_payroll_runs_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_payroll_runs_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_payroll_runs_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_payroll_runs_adopted_by_user_id_users`: adopted_by_user_id references `users (id)`
+- UNIQUE `uq_payroll_runs_run_number` (run_number)
+- UNIQUE `uq_payroll_runs_journal_id` (journal_id)
+- UNIQUE `uq_payroll_runs_net_pay_journal_id` (net_pay_journal_id)
+- CHECK `ck_payroll_runs_status_values`: `status IN ('draft', 'calculated', 'pending_approval', 'approved', 'paid', 'rejected')`
+- CHECK `ck_payroll_runs_net_pay_mode_values`: `net_pay_mode IS NULL OR net_pay_mode IN ('posted', 'adopted')`
+- CHECK `ck_payroll_runs_run_number_not_blank`: `length(trim(run_number)) > 0`
+- CHECK `ck_payroll_runs_pay_group_not_blank`: `length(trim(pay_group)) > 0`
+- CHECK `ck_payroll_runs_period_end_after_start`: `pay_period_end >= pay_period_start`
+- CHECK `ck_payroll_runs_totals_non_negative`: `employee_count >= 0 AND total_gross_minor >= 0 AND total_overtime_minor >= 0 AND total_allowances_minor >= 0 AND total_employee_deductions_minor >= 0 AND total_net_pay_minor >= 0 AND total_employer_nic_minor >= 0 AND total_employer_pension_minor >= 0 AND total_employer_cost_minor >= 0`
+- CHECK `ck_payroll_runs_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_payroll_runs_approved_has_approver_and_journal`: `status NOT IN ('approved', 'paid') OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND journal_id IS NOT NULL)`
+- CHECK `ck_payroll_runs_paid_has_net_pay_journal`: `status <> 'paid' OR (net_pay_journal_id IS NOT NULL AND net_pay_mode IS NOT NULL)`
+- CHECK `ck_payroll_runs_net_pay_mode_with_journal`: `(net_pay_journal_id IS NULL) = (net_pay_mode IS NULL)`
+- CHECK `ck_payroll_runs_adopter_only_when_adopted`: `adopted_by_user_id IS NULL OR net_pay_mode = 'adopted'`
+- CHECK `ck_payroll_runs_adopted_has_adopter`: `net_pay_mode IS NOT 'adopted' OR (adopted_by_user_id IS NOT NULL AND adopted_at IS NOT NULL)`
+- CHECK `ck_payroll_runs_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_payroll_runs_journals_differ`: `journal_id IS NULL OR net_pay_journal_id IS NULL OR journal_id <> net_pay_journal_id`
+- INDEX `ix_payroll_runs_company_id_status` (company_id, status)
+- INDEX `ix_payroll_runs_period_id` (period_id)
+- UNIQUE partial INDEX `uq_payroll_runs_company_id_pay_group_period_id_live` (company_id, pay_group, period_id) WHERE `status <> 'rejected'`
+- Triggers: `trg_payroll_runs_approved_frozen`, `trg_payroll_runs_approved_needs_journal`, `trg_payroll_runs_insert_draft`, `trg_payroll_runs_net_pay_journal`, `trg_payroll_runs_no_delete`, `trg_payroll_runs_paid_frozen`, `trg_payroll_runs_pending_frozen`, `trg_payroll_runs_period_matches`, `trg_payroll_runs_references_company`, `trg_payroll_runs_status_steps` (see the Day 7 trigger list below)
+
+---
+
+## payroll_employees
+
+Run membership and input for one employee (Day 7): the employee's overtime hours in centi-hours (the only per-employee payroll input; one-off adjustments are not built). The employee must belong to the run's company and pay group (trigger). Rows change only while the run is draft or calculated.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| run_id | INTEGER | NO | NULL | FK to payroll_runs.id; in UNIQUE uq_payroll_employees_run_id_employee_id | The run; UNIQUE with the employee. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; in UNIQUE uq_payroll_employees_run_id_employee_id; indexed | The employee; must belong to the run's company and pay group (trigger). |
+| overtime_hours_centi | INTEGER | NO | '0' | CHECK ck_payroll_employees_overtime_non_negative | Overtime hours in centi-hours (hundredths of an hour), not negative (CHECK); default 0. |
+
+Constraints and indexes:
+
+- PK `pk_payroll_employees` (id)
+- FK `fk_payroll_employees_run_id_payroll_runs`: run_id references `payroll_runs (id)`
+- FK `fk_payroll_employees_employee_id_employees`: employee_id references `employees (id)`
+- UNIQUE `uq_payroll_employees_run_id_employee_id` (run_id, employee_id)
+- CHECK `ck_payroll_employees_overtime_non_negative`: `overtime_hours_centi >= 0`
+- INDEX `ix_payroll_employees_employee_id` (employee_id)
+- Triggers: `trg_payroll_employees_delete_while_open`, `trg_payroll_employees_insert_while_open`, `trg_payroll_employees_member_matches_run`, `trg_payroll_employees_update_while_open` (see the Day 7 trigger list below)
+
+---
+
+## payroll_components
+
+The payslip lines of a run (Day 7): one row per run, employee and component key (the twelve scenario-G keys: `salary`, `overtime`, `allowances`, `gross`, `employee_pension`, `income_tax`, `employee_nic`, `other_deductions`, `net_pay`, `employer_nic`, `employer_pension`, `employer_cost`). Deductions are folded into this table rather than a separate `payroll_deductions` table. Each component is rounded once HALF_UP per employee. Rows are written when the run is calculated and frozen from submission (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| run_id | INTEGER | NO | NULL | FK to payroll_runs.id; in UNIQUE uq_payroll_components_run_id_employee_id_component | The run; UNIQUE with the employee and component. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; in UNIQUE uq_payroll_components_run_id_employee_id_component; indexed | The employee (a member of the run, trigger). |
+| component | VARCHAR(40) | NO | NULL | in UNIQUE uq_payroll_components_run_id_employee_id_component; CHECK ck_payroll_components_component_format | Component key: lower-case letters and underscores (CHECK); the scenario-G keys are salary, overtime, allowances, gross, employee_pension, income_tax, employee_nic, other_deductions, net_pay, employer_nic, employer_pension, employer_cost. |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_payroll_components_amount_non_negative | Amount in minor units, not negative (CHECK); rounded once HALF_UP. |
+
+Constraints and indexes:
+
+- PK `pk_payroll_components` (id)
+- FK `fk_payroll_components_run_id_payroll_runs`: run_id references `payroll_runs (id)`
+- FK `fk_payroll_components_employee_id_employees`: employee_id references `employees (id)`
+- UNIQUE `uq_payroll_components_run_id_employee_id_component` (run_id, employee_id, component)
+- CHECK `ck_payroll_components_component_format`: `component GLOB '[a-z]*' AND component NOT GLOB '*[^a-z_]*'`
+- CHECK `ck_payroll_components_amount_non_negative`: `amount_minor >= 0`
+- INDEX `ix_payroll_components_employee_id` (employee_id)
+- Triggers: `trg_payroll_components_delete_while_open`, `trg_payroll_components_employee_in_run`, `trg_payroll_components_insert_while_open`, `trg_payroll_components_update_while_open` (see the Day 7 trigger list below)
+
+---
+
+## payroll_cost_allocations
+
+The memo allocation of a run (Day 7, AC6, lead decision D3): one row per employee, cost centre and optional project, with `amount_minor` = HALF_UP(employer cost x share) and the residue to the largest share so every employee ties to the minor unit. Labelled "Memo allocation - not posted to the ledger; not in project actual cost". Rows change only while the run is draft or calculated.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| run_id | INTEGER | NO | NULL | FK to payroll_runs.id; indexed | The run. |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; indexed | The employee (a member of the run, trigger). |
+| cost_centre_id | INTEGER | NO | NULL | FK to cost_centres.id | Cost centre of the allocation line. |
+| project_id | INTEGER | YES | NULL | FK to projects.id | Optional project of the allocation line (memo only; links to the Day 6 project page). |
+| share | VARCHAR(6) | NO | NULL | CHECK ck_payroll_cost_allocations_share_format | Share, 2-dp text, greater than 0 and at most 100.00 (CHECK). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_payroll_cost_allocations_amount_non_negative | Allocated employer cost, minor units, not negative (CHECK); the residue goes to the employee's largest share so the lines tie to the employer cost. |
+
+Constraints and indexes:
+
+- PK `pk_payroll_cost_allocations` (id)
+- FK `fk_payroll_cost_allocations_run_id_payroll_runs`: run_id references `payroll_runs (id)`
+- FK `fk_payroll_cost_allocations_employee_id_employees`: employee_id references `employees (id)`
+- FK `fk_payroll_cost_allocations_cost_centre_id_cost_centres`: cost_centre_id references `cost_centres (id)`
+- FK `fk_payroll_cost_allocations_project_id_projects`: project_id references `projects (id)`
+- CHECK `ck_payroll_cost_allocations_share_format`: `share GLOB '[0-9]*' AND share NOT GLOB '*[^0-9.]*' AND share NOT GLOB '*.*.*' AND share GLOB '*[0-9].[0-9][0-9]' AND CAST(share AS REAL) > 0 AND CAST(share AS REAL) <= 100`
+- CHECK `ck_payroll_cost_allocations_amount_non_negative`: `amount_minor >= 0`
+- INDEX `ix_payroll_cost_allocations_employee_id` (employee_id)
+- INDEX `ix_payroll_cost_allocations_run_id` (run_id)
+- Triggers: `trg_payroll_cost_allocations_delete_while_open`, `trg_payroll_cost_allocations_employee_in_run`, `trg_payroll_cost_allocations_insert_while_open`, `trg_payroll_cost_allocations_update_while_open` (see the Day 7 trigger list below)
+
+---
+
+## expense_categories
+
+An expense claim category of a company and its GL account (Day 7, AC8). `account_id` must be an expense or cost-of-sales account (triggers). The per-category policy limit (`policy_limit_minor`, per item, day or mile) and the mileage rate are illustrative seed data, labelled illustrative. A mileage category (`per` = mile) carries a rate and only those do (CHECK).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; in UNIQUE uq_expense_categories_company_id_code; indexed | Company the category belongs to; UNIQUE with the code. |
+| code | VARCHAR(30) | NO | NULL | in UNIQUE uq_expense_categories_company_id_code; CHECK ck_expense_categories_code_not_blank | Category code; not blank (CHECK). |
+| name | VARCHAR(100) | NO | NULL | CHECK ck_expense_categories_name_not_blank | Category name; not blank (CHECK). |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | GL account the category posts to (expense or cost of sales, trigger). The accounts added on Day 7 are 6200 Travel and subsistence, 6210 Mileage and 6220 Tools, PPE and site sundries. |
+| policy_limit_minor | INTEGER | YES | NULL | CHECK ck_expense_categories_policy_limit_positive | Illustrative policy limit in minor units per `per`; NULL = no limit; greater than zero when set (CHECK). |
+| per | VARCHAR(5) | NO | 'item' | CHECK ck_expense_categories_per_values, ck_expense_categories_mileage_rate_iff_per_mile | What the limit applies to: item (default), day or mile (CHECK). |
+| mileage_rate_minor | INTEGER | YES | NULL | CHECK ck_expense_categories_mileage_rate_positive, ck_expense_categories_mileage_rate_iff_per_mile | Illustrative mileage rate in minor units per mile; present exactly for mile categories (CHECKs). |
+| is_illustrative | BOOLEAN | NO | '1' |  | 1 (default): the policy limit and rate are illustrative, labelled so on every screen. |
+| is_active | BOOLEAN | NO | '1' |  | 1 (default) while the category can be claimed. |
+
+Constraints and indexes:
+
+- PK `pk_expense_categories` (id)
+- FK `fk_expense_categories_company_id_companies`: company_id references `companies (id)`
+- FK `fk_expense_categories_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- UNIQUE `uq_expense_categories_company_id_code` (company_id, code)
+- CHECK `ck_expense_categories_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_expense_categories_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_expense_categories_per_values`: `per IN ('item', 'day', 'mile')`
+- CHECK `ck_expense_categories_policy_limit_positive`: `policy_limit_minor IS NULL OR policy_limit_minor > 0`
+- CHECK `ck_expense_categories_mileage_rate_positive`: `mileage_rate_minor IS NULL OR mileage_rate_minor > 0`
+- CHECK `ck_expense_categories_mileage_rate_iff_per_mile`: `(per = 'mile') = (mileage_rate_minor IS NOT NULL)`
+- INDEX `ix_expense_categories_company_id` (company_id)
+- Triggers: `trg_expense_categories_account_insert`, `trg_expense_categories_account_update` (see the Day 7 trigger list below)
+
+---
+
+## expense_reports
+
+An expense claim (Day 7, AC8; the plan's `expense_reports`): `EXP-{CC}-{YYYY}-{NNNN}`. Statuses: draft, submitted, manager_approved, approved, rejected, paid. The claimant is the employee's linked user; the manager approver (the employee's line manager's user, or a PM or FM with `expenses.manager.approve`) must differ from the claimant, and the finance approver (`expenses.finance.approve`) from both the claimant and the manager approver, as CHECKs and (for the claimant, which is known only through the employee) as triggers on `expense_approvals`. Finance approval posts the claim journal (source `expense_claim`: Dr expense account per line with project and cost centre, Cr 2240 with counterparty type employee) whose id is `journal_id`; the claim is paid when an approved reimbursement batch pays it. Lines change only while the claim is a draft; the total equals the lines at submission; approved and paid claims are frozen. Multi-currency claims and receipt images are not built.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the claim. Never changes (trigger). |
+| claim_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_expense_reports_number_format | `EXP-{CC}-{YYYY}-{NNNN}` (CHECK), unique. Never changes (trigger). |
+| employee_id | INTEGER | NO | NULL | FK to employees.id; indexed | The claiming employee (of the claim's company, with the linked user in `claimant_user_id`, trigger). |
+| claimant_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reports_manager_not_claimant, ck_expense_reports_finance_not_claimant | The employee's linked user (NULL when the employee has none, for example a claim entered by HR on behalf). Approvers must differ from it (CHECKs). |
+| purpose | VARCHAR(300) | NO | NULL | CHECK ck_expense_reports_purpose_not_blank | Purpose of the claim; not blank (CHECK). |
+| status | VARCHAR(20) | NO | 'draft' | CHECK ck_expense_reports_status_values, ck_expense_reports_manager_approved_has_approver, ck_expense_reports_approved_has_approver_and_journal, ck_expense_reports_paid_has_batch, ck_expense_reports_rejected_has_who_and_why | draft (default), submitted, manager_approved, approved, rejected or paid (CHECK). Inserted as draft (trigger); legal steps only (trigger); a rejected claim can be reopened to draft. |
+| total_minor | INTEGER | NO | '0' | CHECK ck_expense_reports_total_non_negative | Total of the lines, minor units, not negative (CHECK); equal to the lines at submission (trigger). |
+| created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who created the claim (the employee or HR on their behalf). Never changes (trigger). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id | User who submitted the claim. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| manager_approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reports_manager_not_claimant, ck_expense_reports_finance_not_manager, ck_expense_reports_manager_approved_has_approver | Manager approver; must differ from the claimant (CHECK); required from manager_approved on (CHECK). |
+| manager_approved_at | DATETIME | YES | NULL | CHECK ck_expense_reports_manager_approved_has_approver | Time of manager approval, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reports_finance_not_claimant, ck_expense_reports_finance_not_manager, ck_expense_reports_approved_has_approver_and_journal | Finance approver (`expenses.finance.approve`); must differ from the claimant and the manager approver (CHECKs); required, with the journal, when approved or paid. |
+| approved_at | DATETIME | YES | NULL | CHECK ck_expense_reports_approved_has_approver_and_journal | Time of finance approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reports_rejected_has_who_and_why | User who rejected the claim (either stage). |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_expense_reports_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_expense_reports_rejected_has_who_and_why | Reason; a CHECK requires who, when and why when the status is rejected. |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_expense_reports_approved_has_approver_and_journal | The posted `expense_claim` journal of the company (trigger), unique; set by finance approval. |
+| reimbursement_batch_id | INTEGER | YES | NULL | FK to expense_reimbursement_batches.id; CHECK ck_expense_reports_paid_has_batch; indexed | The reimbursement batch that pays the claim (a batch of the company, trigger); required when paid (CHECK). |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_expense_reports` (id)
+- FK `fk_expense_reports_company_id_companies`: company_id references `companies (id)`
+- FK `fk_expense_reports_employee_id_employees`: employee_id references `employees (id)`
+- FK `fk_expense_reports_claimant_user_id_users`: claimant_user_id references `users (id)`
+- FK `fk_expense_reports_created_by_user_id_users`: created_by_user_id references `users (id)`
+- FK `fk_expense_reports_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_expense_reports_manager_approved_by_user_id_users`: manager_approved_by_user_id references `users (id)`
+- FK `fk_expense_reports_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_expense_reports_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_expense_reports_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- FK `fk_expense_reports_reimbursement_batch_id_expense_reimbursement_batches`: reimbursement_batch_id references `expense_reimbursement_batches (id)`
+- UNIQUE `uq_expense_reports_claim_number` (claim_number)
+- UNIQUE `uq_expense_reports_journal_id` (journal_id)
+- CHECK `ck_expense_reports_number_format`: `claim_number GLOB 'EXP-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'`
+- CHECK `ck_expense_reports_status_values`: `status IN ('draft', 'submitted', 'manager_approved', 'approved', 'rejected', 'paid')`
+- CHECK `ck_expense_reports_purpose_not_blank`: `length(trim(purpose)) > 0`
+- CHECK `ck_expense_reports_total_non_negative`: `total_minor >= 0`
+- CHECK `ck_expense_reports_manager_not_claimant`: `manager_approved_by_user_id <> claimant_user_id`
+- CHECK `ck_expense_reports_finance_not_claimant`: `approved_by_user_id <> claimant_user_id`
+- CHECK `ck_expense_reports_finance_not_manager`: `approved_by_user_id <> manager_approved_by_user_id`
+- CHECK `ck_expense_reports_manager_approved_has_approver`: `status NOT IN ('manager_approved', 'approved', 'paid') OR (manager_approved_by_user_id IS NOT NULL AND manager_approved_at IS NOT NULL)`
+- CHECK `ck_expense_reports_approved_has_approver_and_journal`: `status NOT IN ('approved', 'paid') OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND journal_id IS NOT NULL)`
+- CHECK `ck_expense_reports_paid_has_batch`: `status <> 'paid' OR reimbursement_batch_id IS NOT NULL`
+- CHECK `ck_expense_reports_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- INDEX `ix_expense_reports_company_id_status` (company_id, status)
+- INDEX `ix_expense_reports_employee_id` (employee_id)
+- INDEX `ix_expense_reports_reimbursement_batch_id` (reimbursement_batch_id)
+- Triggers: `trg_expense_reports_approved_frozen`, `trg_expense_reports_approved_needs_journal`, `trg_expense_reports_batch_company`, `trg_expense_reports_claimant_matches_employee`, `trg_expense_reports_identity_fixed`, `trg_expense_reports_insert_draft`, `trg_expense_reports_no_delete`, `trg_expense_reports_paid_frozen`, `trg_expense_reports_paid_needs_approved_batch`, `trg_expense_reports_status_steps`, `trg_expense_reports_submitted_frozen`, `trg_expense_reports_total_matches_lines` (see the Day 7 trigger list below)
+
+---
+
+## expense_lines
+
+One line of an expense claim (Day 7): date, category, description, amount in the company currency, optional centi-miles (mileage lines: miles x the illustrative rate), optional project and the cost centre (default the employee's). A line over its category policy is flagged `over_policy` and needs a justification (CHECK). The cost centre, category and project belong to the claim's company (triggers). Lines change only while the claim is a draft (triggers). `receipt_reference` is text only: no receipt image is stored.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| report_id | INTEGER | NO | NULL | FK to expense_reports.id; in UNIQUE uq_expense_lines_report_id_line_number | The claim; UNIQUE with the line number. |
+| line_number | INTEGER | NO | NULL | in UNIQUE uq_expense_lines_report_id_line_number; CHECK ck_expense_lines_line_number_positive | Line number from 1 (CHECK). |
+| expense_date | DATE | NO | NULL |  | Date of the expense. |
+| category_id | INTEGER | NO | NULL | FK to expense_categories.id; indexed | Category (of the claim's company, trigger); its account is the debit account when the claim posts. |
+| description | VARCHAR(200) | NO | NULL | CHECK ck_expense_lines_description_not_blank | What the expense was; not blank (CHECK). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_expense_lines_amount_positive | Amount in the company currency, minor units, greater than zero (CHECK). For a mileage line, miles x the illustrative rate. |
+| miles_centi | INTEGER | YES | NULL | CHECK ck_expense_lines_miles_positive | Centi-miles for a mileage line, greater than zero (CHECK); NULL otherwise. |
+| project_id | INTEGER | YES | NULL | FK to projects.id; indexed | Optional project of the company (trigger); a posted line reaches Day 6 project actuals through the ledger (project dimension). |
+| cost_centre_id | INTEGER | NO | NULL | FK to cost_centres.id | Cost centre (of the company, trigger); default the employee's. |
+| receipt_reference | VARCHAR(100) | YES | NULL |  | Receipt reference (text only; no image is stored). |
+| over_policy | BOOLEAN | NO | '0' | CHECK ck_expense_lines_over_policy_has_justification | 1 when the line exceeds the illustrative category policy; then a justification is required (CHECK). |
+| justification | VARCHAR(500) | YES | NULL | CHECK ck_expense_lines_over_policy_has_justification | Justification for an over-policy line. |
+
+Constraints and indexes:
+
+- PK `pk_expense_lines` (id)
+- FK `fk_expense_lines_report_id_expense_reports`: report_id references `expense_reports (id)`
+- FK `fk_expense_lines_category_id_expense_categories`: category_id references `expense_categories (id)`
+- FK `fk_expense_lines_project_id_projects`: project_id references `projects (id)`
+- FK `fk_expense_lines_cost_centre_id_cost_centres`: cost_centre_id references `cost_centres (id)`
+- UNIQUE `uq_expense_lines_report_id_line_number` (report_id, line_number)
+- CHECK `ck_expense_lines_line_number_positive`: `line_number > 0`
+- CHECK `ck_expense_lines_amount_positive`: `amount_minor > 0`
+- CHECK `ck_expense_lines_miles_positive`: `miles_centi IS NULL OR miles_centi > 0`
+- CHECK `ck_expense_lines_description_not_blank`: `length(trim(description)) > 0`
+- CHECK `ck_expense_lines_over_policy_has_justification`: `over_policy = 0 OR (justification IS NOT NULL AND length(trim(justification)) > 0)`
+- INDEX `ix_expense_lines_category_id` (category_id)
+- INDEX `ix_expense_lines_project_id` (project_id)
+- Triggers: `trg_expense_lines_delete_while_draft`, `trg_expense_lines_dimensions_insert`, `trg_expense_lines_dimensions_update`, `trg_expense_lines_insert_while_draft`, `trg_expense_lines_update_while_draft` (see the Day 7 trigger list below)
+
+---
+
+## expense_approvals
+
+One manager or finance decision on a claim (Day 7). Insert-only (triggers refuse UPDATE and DELETE). The decider cannot be the claimant, and a finance decider cannot be the claim's manager approver (triggers); a rejection needs a reason (CHECK).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| report_id | INTEGER | NO | NULL | FK to expense_reports.id; indexed | The claim. |
+| stage | VARCHAR(10) | NO | NULL | CHECK ck_expense_approvals_stage_values | manager or finance (CHECK). |
+| decision | VARCHAR(10) | NO | NULL | CHECK ck_expense_approvals_decision_values, ck_expense_approvals_rejection_has_reason | approved or rejected (CHECK). |
+| decided_by_user_id | INTEGER | NO | NULL | FK to users.id | Deciding user; not the claimant, and at the finance stage not the manager approver (triggers). |
+| decided_at | DATETIME | NO | NULL |  | Time of the decision, UTC. |
+| reason | VARCHAR(500) | YES | NULL | CHECK ck_expense_approvals_rejection_has_reason | Reason; required for a rejection (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_expense_approvals` (id)
+- FK `fk_expense_approvals_report_id_expense_reports`: report_id references `expense_reports (id)`
+- FK `fk_expense_approvals_decided_by_user_id_users`: decided_by_user_id references `users (id)`
+- CHECK `ck_expense_approvals_stage_values`: `stage IN ('manager', 'finance')`
+- CHECK `ck_expense_approvals_decision_values`: `decision IN ('approved', 'rejected')`
+- CHECK `ck_expense_approvals_rejection_has_reason`: `decision <> 'rejected' OR (reason IS NOT NULL AND length(trim(reason)) > 0)`
+- INDEX `ix_expense_approvals_report_id` (report_id)
+- Triggers: `trg_expense_approvals_finance_not_manager`, `trg_expense_approvals_no_delete`, `trg_expense_approvals_no_update`, `trg_expense_approvals_not_claimant` (see the Day 7 trigger list below)
+
+---
+
+## expense_reimbursement_batches
+
+A reimbursement batch (Day 7): approved unpaid claims of one company paid from one bank account on a payment date. Prepared by a user with `expenses.reimburse.prepare`, approved by a different user (CHECK) with `expenses.reimburse.approve`; approval posts the reimbursement journal (source `expense_reimbursement`: Dr 2240 per employee with counterparty type employee / Cr the bank account's GL account) whose id is `journal_id` and marks its claims paid. Inserted pending_approval (trigger); the total equals the claims' totals at approval (trigger); a decided batch is frozen and never deleted.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the batch. |
+| batch_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_expense_reimbursement_batches_batch_number_not_blank | Unique batch number; not blank (CHECK). |
+| bank_account_id | INTEGER | NO | NULL | FK to bank_accounts.id; indexed | Bank account paid from (of the company, trigger). |
+| payment_date | DATE | NO | NULL |  | Payment date; the GL date of the reimbursement journal. |
+| status | VARCHAR(20) | NO | 'pending_approval' | CHECK ck_expense_reimbursement_batches_status_values, ck_expense_reimbursement_batches_approved_has_approver_and_journal, ck_expense_reimbursement_batches_approver_only_when_approved, ck_expense_reimbursement_batches_rejected_has_who_and_why, ck_expense_reimbursement_batches_rejector_only_when_rejected | pending_approval (default), approved or rejected (CHECK). Inserted pending_approval (trigger); a decided batch is frozen (triggers). |
+| total_minor | INTEGER | NO | NULL | CHECK ck_expense_reimbursement_batches_total_positive | Total of the batch's claims, minor units, greater than zero (CHECK); equal to the claims at approval (trigger). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_expense_reimbursement_batches_approver_not_preparer | Preparer (`expenses.reimburse.prepare`); the approver must differ (CHECK). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reimbursement_batches_approver_not_preparer, ck_expense_reimbursement_batches_approved_has_approver_and_journal, ck_expense_reimbursement_batches_approver_only_when_approved | Approver (`expenses.reimburse.approve`); required, with the journal, when approved; NULL otherwise (CHECKs). |
+| approved_at | DATETIME | YES | NULL | CHECK ck_expense_reimbursement_batches_approved_has_approver_and_journal, ck_expense_reimbursement_batches_approver_only_when_approved | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_expense_reimbursement_batches_rejected_has_who_and_why, ck_expense_reimbursement_batches_rejector_only_when_rejected | User who rejected the batch. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_expense_reimbursement_batches_rejected_has_who_and_why, ck_expense_reimbursement_batches_rejector_only_when_rejected | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_expense_reimbursement_batches_rejected_has_who_and_why, ck_expense_reimbursement_batches_rejector_only_when_rejected | Reason; required when rejected, NULL otherwise (CHECKs). |
+| journal_id | INTEGER | YES | NULL | FK to journal_headers.id; UNIQUE; CHECK ck_expense_reimbursement_batches_approved_has_approver_and_journal, ck_expense_reimbursement_batches_approver_only_when_approved | The posted `expense_reimbursement` journal (trigger), unique; set on approval. |
+
+Constraints and indexes:
+
+- PK `pk_expense_reimbursement_batches` (id)
+- FK `fk_expense_reimbursement_batches_company_id_companies`: company_id references `companies (id)`
+- FK `fk_expense_reimbursement_batches_bank_account_id_bank_accounts`: bank_account_id references `bank_accounts (id)`
+- FK `fk_expense_reimbursement_batches_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_expense_reimbursement_batches_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_expense_reimbursement_batches_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_expense_reimbursement_batches_journal_id_journal_headers`: journal_id references `journal_headers (id)`
+- UNIQUE `uq_expense_reimbursement_batches_batch_number` (batch_number)
+- UNIQUE `uq_expense_reimbursement_batches_journal_id` (journal_id)
+- CHECK `ck_expense_reimbursement_batches_batch_number_not_blank`: `length(trim(batch_number)) > 0`
+- CHECK `ck_expense_reimbursement_batches_status_values`: `status IN ('pending_approval', 'approved', 'rejected')`
+- CHECK `ck_expense_reimbursement_batches_total_positive`: `total_minor > 0`
+- CHECK `ck_expense_reimbursement_batches_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_expense_reimbursement_batches_approved_has_approver_and_journal`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND journal_id IS NOT NULL)`
+- CHECK `ck_expense_reimbursement_batches_approver_only_when_approved`: `status = 'approved' OR (approved_by_user_id IS NULL AND approved_at IS NULL AND journal_id IS NULL)`
+- CHECK `ck_expense_reimbursement_batches_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_expense_reimbursement_batches_rejector_only_when_rejected`: `status = 'rejected' OR (rejected_by_user_id IS NULL AND rejected_at IS NULL AND rejection_reason IS NULL)`
+- INDEX `ix_expense_reimbursement_batches_bank_account_id` (bank_account_id)
+- INDEX `ix_expense_reimbursement_batches_company_id_status` (company_id, status)
+- Triggers: `trg_expense_reimbursement_batches_approved_needs_journal`, `trg_expense_reimbursement_batches_bank_company`, `trg_expense_reimbursement_batches_decided_no_delete`, `trg_expense_reimbursement_batches_decided_no_update`, `trg_expense_reimbursement_batches_insert_pending`, `trg_expense_reimbursement_batches_total_matches_claims` (see the Day 7 trigger list below)
+
+---
+
+## purchase_requisitions
+
+A purchase requisition (Day 7, AC9): `REQ-{CC}-{YYYY}-{NNNN}`, raised by an employee user, approved by a budget holder who is not the requester (CHECK) and converted by a procurement user into a Day 3 draft purchase order (`purchase_orders.requisition_id`). Statuses: draft, pending_approval, approved, rejected, converted, cancelled. A requisition posts nothing and is not a commitment until its purchase order is approved (Day 6 rule). Contractor purchase orders are out of scope.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the requisition. |
+| requisition_number | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_purchase_requisitions_number_format | `REQ-{CC}-{YYYY}-{NNNN}` (CHECK), unique. |
+| requested_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_purchase_requisitions_approver_not_requester; indexed | Requester. The approver must differ (CHECK). |
+| needed_by | DATE | YES | NULL |  | Date the goods or services are needed by. |
+| description | VARCHAR(500) | YES | NULL |  | Free-text description. |
+| status | VARCHAR(20) | NO | 'draft' | CHECK ck_purchase_requisitions_status_values, ck_purchase_requisitions_approved_has_approver, ck_purchase_requisitions_rejected_has_who_and_why, ck_purchase_requisitions_converted_has_who | draft (default), pending_approval, approved, rejected, converted or cancelled (CHECK). Inserted as draft (trigger); legal steps only (trigger). |
+| total_minor | INTEGER | NO | '0' | CHECK ck_purchase_requisitions_total_non_negative | Sum of the line amounts, not negative (CHECK); equal to the lines at submission (trigger). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_purchase_requisitions_approver_not_requester, ck_purchase_requisitions_approved_has_approver | Budget-holder approver (`procurement.requisitions.approve`), not the requester; required from approved on (CHECK). |
+| approved_at | DATETIME | YES | NULL | CHECK ck_purchase_requisitions_approved_has_approver | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_purchase_requisitions_rejected_has_who_and_why | User who rejected it. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_purchase_requisitions_rejected_has_who_and_why | Time of rejection, UTC. |
+| rejection_reason | VARCHAR(500) | YES | NULL | CHECK ck_purchase_requisitions_rejected_has_who_and_why | Reason; a CHECK requires who, when and why when rejected. |
+| converted_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_purchase_requisitions_converted_has_who | Procurement user who converted it to a draft purchase order; required when converted (CHECK). |
+| converted_at | DATETIME | YES | NULL | CHECK ck_purchase_requisitions_converted_has_who | Time of conversion, UTC. |
+| cancelled_at | DATETIME | YES | NULL |  | Time of cancellation, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_purchase_requisitions` (id)
+- FK `fk_purchase_requisitions_company_id_companies`: company_id references `companies (id)`
+- FK `fk_purchase_requisitions_requested_by_user_id_users`: requested_by_user_id references `users (id)`
+- FK `fk_purchase_requisitions_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_purchase_requisitions_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- FK `fk_purchase_requisitions_converted_by_user_id_users`: converted_by_user_id references `users (id)`
+- UNIQUE `uq_purchase_requisitions_requisition_number` (requisition_number)
+- CHECK `ck_purchase_requisitions_number_format`: `requisition_number GLOB 'REQ-[A-Z][A-Z]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'`
+- CHECK `ck_purchase_requisitions_status_values`: `status IN ('draft', 'pending_approval', 'approved', 'rejected', 'converted', 'cancelled')`
+- CHECK `ck_purchase_requisitions_total_non_negative`: `total_minor >= 0`
+- CHECK `ck_purchase_requisitions_approver_not_requester`: `approved_by_user_id <> requested_by_user_id`
+- CHECK `ck_purchase_requisitions_approved_has_approver`: `status NOT IN ('approved', 'converted') OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_purchase_requisitions_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL)`
+- CHECK `ck_purchase_requisitions_converted_has_who`: `status <> 'converted' OR (converted_by_user_id IS NOT NULL AND converted_at IS NOT NULL)`
+- INDEX `ix_purchase_requisitions_company_id_status` (company_id, status)
+- INDEX `ix_purchase_requisitions_requested_by_user_id` (requested_by_user_id)
+- Triggers: `trg_purchase_requisitions_decided_frozen`, `trg_purchase_requisitions_insert_draft`, `trg_purchase_requisitions_no_delete`, `trg_purchase_requisitions_pending_frozen`, `trg_purchase_requisitions_status_steps`, `trg_purchase_requisitions_total_matches_lines` (see the Day 7 trigger list below)
+
+---
+
+## purchase_requisition_lines
+
+One line of a purchase requisition (Day 7): description, GL account, optional project, quantity in centi-units, unit (the Day 3 unit list), unit price and the line amount (quantity_centi x unit_price_minor / 100 rounded half up, the Day 3 order-line rule, CHECK). The project and the suggested supplier belong to the requisition's company (triggers). Lines change only while the requisition is a draft (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| requisition_id | INTEGER | NO | NULL | FK to purchase_requisitions.id; in UNIQUE uq_purchase_requisition_lines_requisition_id_line_number | The requisition; UNIQUE with the line number. |
+| line_number | INTEGER | NO | NULL | in UNIQUE uq_purchase_requisition_lines_requisition_id_line_number; CHECK ck_purchase_requisition_lines_line_number_positive | Line number from 1 (CHECK). |
+| description | VARCHAR(200) | NO | NULL |  | Description of the item or service. |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id | GL account the order line will use. |
+| project_id | INTEGER | YES | NULL | FK to projects.id; indexed | Optional project of the company (trigger). |
+| quantity_centi | INTEGER | NO | NULL | CHECK ck_purchase_requisition_lines_quantity_positive, ck_purchase_requisition_lines_amount_matches | Quantity in centi-units, greater than zero (CHECK). |
+| unit | VARCHAR(10) | NO | NULL | CHECK ck_purchase_requisition_lines_unit_values | One of the Day 3 units (CHECK: tonne, m3, each, hour, day, lot). |
+| unit_price_minor | INTEGER | NO | NULL | CHECK ck_purchase_requisition_lines_unit_price_positive, ck_purchase_requisition_lines_amount_matches | Unit price in minor units, greater than zero (CHECK). |
+| amount_minor | INTEGER | NO | NULL | CHECK ck_purchase_requisition_lines_amount_matches | Line amount; must equal the quantity times the unit price (CHECK, same rule as Day 3 order lines). |
+| suggested_supplier_id | INTEGER | YES | NULL | FK to suppliers.id | Optional suggested supplier of the company (trigger). |
+
+Constraints and indexes:
+
+- PK `pk_purchase_requisition_lines` (id)
+- FK `fk_purchase_requisition_lines_requisition_id_purchase_requisitions`: requisition_id references `purchase_requisitions (id)`
+- FK `fk_purchase_requisition_lines_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_purchase_requisition_lines_project_id_projects`: project_id references `projects (id)`
+- FK `fk_purchase_requisition_lines_suggested_supplier_id_suppliers`: suggested_supplier_id references `suppliers (id)`
+- UNIQUE `uq_purchase_requisition_lines_requisition_id_line_number` (requisition_id, line_number)
+- CHECK `ck_purchase_requisition_lines_line_number_positive`: `line_number > 0`
+- CHECK `ck_purchase_requisition_lines_quantity_positive`: `quantity_centi > 0`
+- CHECK `ck_purchase_requisition_lines_unit_price_positive`: `unit_price_minor > 0`
+- CHECK `ck_purchase_requisition_lines_unit_values`: `unit IN ('tonne', 'm3', 'each', 'hour', 'day', 'lot')`
+- CHECK `ck_purchase_requisition_lines_amount_matches`: `amount_minor = (quantity_centi * unit_price_minor + 50) / 100`
+- INDEX `ix_purchase_requisition_lines_project_id` (project_id)
+- Triggers: `trg_purchase_requisition_lines_delete_while_draft`, `trg_purchase_requisition_lines_dimensions_insert`, `trg_purchase_requisition_lines_dimensions_update`, `trg_purchase_requisition_lines_insert_while_draft`, `trg_purchase_requisition_lines_update_while_draft` (see the Day 7 trigger list below)
+
+---
+
 ## Day 2 triggers
 
 Seven SQLite triggers, created by raw SQL in `0002_day2_general_ledger` and dropped by its `downgrade`. Revision 0003 drops and recreates them, unchanged, when it rebuilds the three ledger tables (SQLite cannot alter a CHECK in place). They are the database's own immutability rules and apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`, so the statement fails with an integrity error.
@@ -2876,9 +3537,104 @@ Fifty SQLite triggers created by `0006_day6_project_finance` by raw SQL (`_workf
 
 ---
 
+## Day 7 triggers: workforce finance
+
+Eighty-six SQLite triggers created by `0007_day7_workforce_finance` by raw SQL, dropped by its `downgrade` (which first refuses if any Day 7 row exists). They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by group: employees 6 (cost centre and line manager in the company, identity fixed, no delete with ledger entries), salary history 2 (insert-only), pay elements 4, cost allocation shares 4; payroll runs 10 (inserted as a draft, legal status steps, pending, approved and paid runs frozen, no delete once pending, approval needs the posted `payroll` journal, net-pay journal posted in the company, period and bank account and rule set in the company), run inputs 4, payslip components 4, run cost allocations 4, rule sets 2 (used rule set immutable); expense categories 2, claims 12, claim lines 5, approvals 4, reimbursement batches 6; requisitions 6, requisition lines 5; purchase orders 2 (the `requisition_id` link); the 2240 employee-control rule 4 (insert and update on `journal_lines` and `ledger_entries`). Total 86. The other 182 triggers are carried over: 0007 rebuilds `journal_headers`, `journal_lines` and `ledger_entries`, so each of their 11 triggers is dropped and recreated verbatim (the count is unchanged and the trigger SQL is identical to 0006). The segregation-of-duties rules are CHECK constraints on the tables (run approver and batch approver differ from the preparer; claim manager approver and finance approver differ from the claimant and from each other; requisition approver differs from the requester); the claimant-based ones are also triggers on `expense_approvals` because the claimant is known only through the employee.
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_employee_cost_allocations_dimensions_insert` | `employee_cost_allocations`, INSERT | the cost centre, or a given project, is not of the employee's company | `the allocation cost centre and project must belong to the employee company` | An allocation share pointing at another company's cost centre or project. |
+| `trg_employee_cost_allocations_dimensions_update` | `employee_cost_allocations`, UPDATE | as on insert, when the row is updated | `the allocation cost centre and project must belong to the employee company` | Re-pointing a share at another company's cost centre or project. |
+| `trg_employee_cost_allocations_shares_insert` | `employee_cost_allocations`, INSERT | the shares of the employee and effective date, with the new one, add up to more than 100.00 | `the allocation shares of an employee and date cannot add up to more than 100.00` | Allocating more than 100 % of an employee's cost. |
+| `trg_employee_cost_allocations_shares_update` | `employee_cost_allocations`, UPDATE | as on insert, when a share is updated | `the allocation shares of an employee and date cannot add up to more than 100.00` | Raising a share so that the total exceeds 100.00. |
+| `trg_employee_pay_elements_account_insert` | `employee_pay_elements`, INSERT | an allowance is not on account 6020, or a post-tax deduction is not on 1190 or a 2xxx account | `an allowance is on account 6020 and a post-tax deduction on 1190 or a 2xxx account` | A pay element on an account that does not fit its kind. |
+| `trg_employee_pay_elements_account_update` | `employee_pay_elements`, UPDATE | as on insert, when the element is updated | `an allowance is on account 6020 and a post-tax deduction on 1190 or a 2xxx account` | Moving a pay element to an account that does not fit its kind. |
+| `trg_employee_pay_elements_loan_insert` | `employee_pay_elements`, INSERT | a loan is given and it is not a loan of the same employee | `the loan of a pay element must be a loan of the same employee` | A deduction repaying another employee's loan. |
+| `trg_employee_pay_elements_loan_update` | `employee_pay_elements`, UPDATE | as on insert, when the element is updated | `the loan of a pay element must be a loan of the same employee` | Re-pointing a deduction at another employee's loan. |
+| `trg_employee_salaries_no_delete` | `employee_salaries`, DELETE | always | `salary history is insert-only: a row cannot be deleted` | Deleting salary history. |
+| `trg_employee_salaries_no_update` | `employee_salaries`, UPDATE | always | `salary history is insert-only: add a row with a new effective date` | Changing salary history; a change is a new row with a new effective date. |
+| `trg_employees_cost_centre_company_insert` | `employees`, INSERT | the cost centre is not a cost centre of the employee's company | `the employee cost centre must belong to the employee company` | An employee in another company's cost centre. |
+| `trg_employees_cost_centre_company_update` | `employees`, UPDATE | as on insert, when the employee is updated | `the employee cost centre must belong to the employee company` | Moving an employee to another company's cost centre. |
+| `trg_employees_identity_fixed` | `employees`, UPDATE | the company or the employee number changes | `an employee company and number cannot be changed` | Renumbering an employee or moving them to another company (the number is the ledger counterparty code). |
+| `trg_employees_manager_company_insert` | `employees`, INSERT | a line manager is given and is not an employee of the same company | `the line manager must be an employee of the same company` | A line manager from another company. |
+| `trg_employees_manager_company_update` | `employees`, UPDATE | as on insert, when the employee is updated | `the line manager must be an employee of the same company` | Re-pointing the line manager at another company's employee. |
+| `trg_employees_no_delete_with_ledger` | `employees`, DELETE | a ledger entry of the company carries the employee as counterparty | `an employee with ledger entries cannot be deleted` | Deleting an employee who has ledger entries. |
+| `trg_expense_approvals_finance_not_manager` | `expense_approvals`, INSERT | a finance decision is by the user who approved the claim at the manager stage | `the finance approver cannot be the manager approver of the same claim` | One user approving the same claim at both stages. |
+| `trg_expense_approvals_no_delete` | `expense_approvals`, DELETE | always | `an expense approval record cannot be deleted` | Deleting an approval record. |
+| `trg_expense_approvals_no_update` | `expense_approvals`, UPDATE | always | `an expense approval record cannot be changed` | Changing an approval record. |
+| `trg_expense_approvals_not_claimant` | `expense_approvals`, INSERT | the decider is the claim's claimant user | `the claimant cannot decide their own claim` | A claimant approving or rejecting their own claim. |
+| `trg_expense_categories_account_insert` | `expense_categories`, INSERT | the account is not an expense or cost-of-sales account | `an expense category must map to an expense account` | A category that posts to a balance sheet account. |
+| `trg_expense_categories_account_update` | `expense_categories`, UPDATE | as on insert, when the category is updated | `an expense category must map to an expense account` | Re-pointing a category at a non-expense account. |
+| `trg_expense_lines_delete_while_draft` | `expense_lines`, DELETE | the parent claim's status is not draft | `expense lines can only be deleted while the claim is a draft` | Deleting lines of a submitted, approved or paid claim. |
+| `trg_expense_lines_dimensions_insert` | `expense_lines`, INSERT | the cost centre, category or a given project is not of the claim's company | `the line cost centre, category and project must belong to the claim company` | A line carrying another company's cost centre, category or project. |
+| `trg_expense_lines_dimensions_update` | `expense_lines`, UPDATE | as on insert, when the line is updated | `the line cost centre, category and project must belong to the claim company` | Re-pointing a line at another company's cost centre, category or project. |
+| `trg_expense_lines_insert_while_draft` | `expense_lines`, INSERT | the parent claim's status is not draft | `expense lines can only be added while the claim is a draft` | Adding lines to a submitted, approved or paid claim. |
+| `trg_expense_lines_update_while_draft` | `expense_lines`, UPDATE | the old or the new parent claim's status is not draft | `expense lines can only be changed while the claim is a draft` | Changing or moving lines of a claim that has left draft. |
+| `trg_expense_reimbursement_batches_approved_needs_journal` | `expense_reimbursement_batches`, UPDATE | a batch becomes approved and its journal is not a posted `expense_reimbursement` journal of the batch's company | `an approved batch needs its posted expense_reimbursement journal of the same company` | Approving a batch without its posted reimbursement journal. |
+| `trg_expense_reimbursement_batches_bank_company` | `expense_reimbursement_batches`, INSERT | the bank account is not a bank account of the batch's company | `the batch bank account must belong to the batch company` | A batch paid from another company's bank account. |
+| `trg_expense_reimbursement_batches_decided_no_delete` | `expense_reimbursement_batches`, DELETE | the old status is not pending_approval | `an approved or rejected reimbursement batch cannot be deleted` | Deleting an approved or rejected batch. |
+| `trg_expense_reimbursement_batches_decided_no_update` | `expense_reimbursement_batches`, UPDATE | the old status is not pending_approval | `an approved or rejected reimbursement batch cannot be changed` | Any change to a decided batch; the decision is the one UPDATE that moves it out of pending_approval. |
+| `trg_expense_reimbursement_batches_insert_pending` | `expense_reimbursement_batches`, INSERT | the new row's status is not pending_approval | `a reimbursement batch can only be inserted as pending_approval` | Creating a batch that is already approved or rejected (workflow bypass). |
+| `trg_expense_reimbursement_batches_total_matches_claims` | `expense_reimbursement_batches`, UPDATE | a pending batch becomes approved and its total differs from the sum of its claims | `the batch total must equal the sum of its claims when it is approved` | Approving a batch whose total is not the sum of its claims. |
+| `trg_expense_reports_approved_frozen` | `expense_reports`, UPDATE | the old status is approved and any column other than the status, the batch link or `updated_at` changes | `an approved expense claim can only be attached to a batch and become paid` | Editing an approved claim; only joining a batch and becoming paid may follow. |
+| `trg_expense_reports_approved_needs_journal` | `expense_reports`, UPDATE | the new status is approved or paid and the claim's journal is not a posted `expense_claim` journal of the claim's company | `an approved expense claim needs its posted expense_claim journal of the same company` | Approving a claim without its posted journal. |
+| `trg_expense_reports_batch_company` | `expense_reports`, UPDATE | a batch is given and the claim is not approved or paid, or the batch is not of the claim's company | `an approved claim can only join a reimbursement batch of its company` | Putting an unapproved claim, or a claim of another company, into a batch. |
+| `trg_expense_reports_claimant_matches_employee` | `expense_reports`, INSERT | the employee is not of the claim's company or its linked user is not the claimant user | `the claimant must be the claim employee, of the claim company, with that linked user` | A claim whose claimant is not the claim employee's linked user. |
+| `trg_expense_reports_identity_fixed` | `expense_reports`, UPDATE | the company, number, employee, claimant, creator or creation time changes | `the company, number, employee and creator of a claim cannot be changed` | Changing who a claim belongs to or who created it. |
+| `trg_expense_reports_insert_draft` | `expense_reports`, INSERT | the new row's status is not draft | `an expense claim can only be inserted as a draft` | Creating a claim that is already submitted or approved (workflow bypass). |
+| `trg_expense_reports_no_delete` | `expense_reports`, DELETE | the old status is not draft or rejected | `only a draft or rejected expense claim can be deleted` | Deleting a submitted, approved or paid claim. |
+| `trg_expense_reports_paid_frozen` | `expense_reports`, UPDATE | the old status is paid | `a paid expense claim cannot be changed` | Any change to a paid claim. |
+| `trg_expense_reports_paid_needs_approved_batch` | `expense_reports`, UPDATE | the new status is paid and the claim's batch is not an approved batch | `a claim is paid only with its approved reimbursement batch` | Marking a claim paid without an approved reimbursement batch. |
+| `trg_expense_reports_status_steps` | `expense_reports`, UPDATE | the status changes by a step other than draft to submitted, submitted to manager_approved or rejected, manager_approved to approved or rejected, approved to paid, rejected to draft | `illegal expense claim status step` | Illegal jumps such as draft to approved, or paid back to draft. |
+| `trg_expense_reports_submitted_frozen` | `expense_reports`, UPDATE | the old status is submitted or manager_approved and the claim's content, submission or batch link changes | `a submitted expense claim can only be approved or rejected` | Editing a claim after submission; only the approval or rejection columns may change. |
+| `trg_expense_reports_total_matches_lines` | `expense_reports`, UPDATE | a draft becomes submitted and it has no lines or the total differs from the sum of the lines | `a submitted claim needs lines that add up to its total` | Submitting a claim whose total is not the sum of its lines. |
+| `trg_journal_lines_employee_control_insert` | `journal_lines`, INSERT | a line on account 2240 lacks the employee counterparty type or a counterparty code, or an employee counterparty is on an account other than 2240 and 1190 | `a line on account 2240 must carry an employee counterparty and code, and an employee counterparty is only allowed on accounts 2240 and 1190` | A 2240 line without its employee, or an employee counterparty on an unrelated account. Replaces a control-type CHECK, which the chart table cannot express for 2240. |
+| `trg_journal_lines_employee_control_update` | `journal_lines`, UPDATE | as on insert, when a journal line is updated | `a line on account 2240 must carry an employee counterparty and code, and an employee counterparty is only allowed on accounts 2240 and 1190` | As on insert, by update. |
+| `trg_ledger_entries_employee_control_insert` | `ledger_entries`, INSERT | as the journal line trigger, for a new ledger entry | `a line on account 2240 must carry an employee counterparty and code, and an employee counterparty is only allowed on accounts 2240 and 1190` | A 2240 ledger entry without its employee, or an employee counterparty on an unrelated account. |
+| `trg_ledger_entries_employee_control_update` | `ledger_entries`, UPDATE | as on insert, when a ledger entry is updated | `a line on account 2240 must carry an employee counterparty and code, and an employee counterparty is only allowed on accounts 2240 and 1190` | As on insert, by update. |
+| `trg_payroll_components_delete_while_open` | `payroll_components`, DELETE | the parent run's status is not draft or calculated | `payslip components can only be deleted while the run is draft or calculated` | Deleting payslip lines after the run was submitted. |
+| `trg_payroll_components_employee_in_run` | `payroll_components`, INSERT | the employee is not a member of the run | `the employee must be a member of the run` | A payslip line for an employee who is not in the run. |
+| `trg_payroll_components_insert_while_open` | `payroll_components`, INSERT | the parent run's status is not draft or calculated | `payslip components can only be added while the run is draft or calculated` | Adding payslip lines after the run was submitted. |
+| `trg_payroll_components_update_while_open` | `payroll_components`, UPDATE | the old or the new parent run's status is not draft or calculated | `payslip components can only be changed while the run is draft or calculated` | Changing payslip lines after the run was submitted. |
+| `trg_payroll_cost_allocations_delete_while_open` | `payroll_cost_allocations`, DELETE | the parent run's status is not draft or calculated | `run cost allocations can only be deleted while the run is draft or calculated` | Deleting memo allocation lines after the run was submitted. |
+| `trg_payroll_cost_allocations_employee_in_run` | `payroll_cost_allocations`, INSERT | the employee is not a member of the run | `the employee must be a member of the run` | An allocation line for an employee who is not in the run. |
+| `trg_payroll_cost_allocations_insert_while_open` | `payroll_cost_allocations`, INSERT | the parent run's status is not draft or calculated | `run cost allocations can only be added while the run is draft or calculated` | Adding memo allocation lines after the run was submitted. |
+| `trg_payroll_cost_allocations_update_while_open` | `payroll_cost_allocations`, UPDATE | the old or the new parent run's status is not draft or calculated | `run cost allocations can only be changed while the run is draft or calculated` | Changing memo allocation lines after the run was submitted. |
+| `trg_payroll_employees_delete_while_open` | `payroll_employees`, DELETE | the parent run's status is not draft or calculated | `run inputs can only be deleted while the run is draft or calculated` | Removing an employee or their input after the run was submitted. |
+| `trg_payroll_employees_insert_while_open` | `payroll_employees`, INSERT | the parent run's status is not draft or calculated | `run inputs can only be added while the run is draft or calculated` | Adding an employee or input after the run was submitted. |
+| `trg_payroll_employees_member_matches_run` | `payroll_employees`, INSERT | the employee is not of the run's company and pay group | `a run employee must belong to the run company and pay group` | Putting an employee of another company or pay group into a run. |
+| `trg_payroll_employees_update_while_open` | `payroll_employees`, UPDATE | the old or the new parent run's status is not draft or calculated | `run inputs can only be changed while the run is draft or calculated` | Changing run inputs (overtime hours) after the run was submitted. |
+| `trg_payroll_rule_sets_used_no_delete` | `payroll_rule_sets`, DELETE | a payroll run uses the rule set | `a payroll rule set used by a run cannot be deleted` | Deleting a rule set that a run was calculated with. |
+| `trg_payroll_rule_sets_used_no_update` | `payroll_rule_sets`, UPDATE | a payroll run uses the rule set | `a payroll rule set used by a run cannot be changed` | Changing a rule set that a run was calculated with. |
+| `trg_payroll_runs_approved_frozen` | `payroll_runs`, UPDATE | the old status is approved and any column other than the net-pay link, mode and adoption columns, `paid_at`, the status or `updated_at` changes | `an approved payroll run can only take its net pay link and become paid` | Editing an approved run; only the net-pay journal link, its adoption and the move to paid may follow. |
+| `trg_payroll_runs_approved_needs_journal` | `payroll_runs`, UPDATE | the new status is approved or paid and the run's journal is not a posted `payroll` journal of the run's company | `an approved payroll run needs its posted payroll journal of the same company` | Approving a run without its posted payroll journal. |
+| `trg_payroll_runs_insert_draft` | `payroll_runs`, INSERT | the new row's status is not draft | `a payroll run can only be inserted as a draft` | Creating a run that is already calculated or approved (workflow bypass). |
+| `trg_payroll_runs_net_pay_journal` | `payroll_runs`, UPDATE | a net-pay journal is given and it is not posted in the run's company (or, in posted mode, not of source `payroll`) | `the net pay journal must be posted in the run company (source payroll when posted)` | Linking an unposted or another company's journal as the net-pay journal. |
+| `trg_payroll_runs_no_delete` | `payroll_runs`, DELETE | the old status is not draft, calculated or rejected | `only a draft, calculated or rejected payroll run can be deleted` | Deleting a run that is pending approval, approved or paid. |
+| `trg_payroll_runs_paid_frozen` | `payroll_runs`, UPDATE | the old status is paid | `a paid payroll run cannot be changed` | Any change to a paid run. |
+| `trg_payroll_runs_pending_frozen` | `payroll_runs`, UPDATE | the old status is pending_approval and the run's content, totals, net-pay link, adoption, `paid_at` or preparation and submission columns change (the approval, rejection, journal and status columns may change) | `a payroll run pending approval can only be approved or rejected` | Editing a run while it awaits approval; only approval or rejection may follow. |
+| `trg_payroll_runs_period_matches` | `payroll_runs`, INSERT | the period is not a period of the run's company or the GL date is outside it | `the run period must belong to the run company and contain the GL date` | A run whose period does not contain its GL date or belongs to another company. |
+| `trg_payroll_runs_references_company` | `payroll_runs`, INSERT | the bank account or the rule set is not of the run's company | `the run bank account and rule set must belong to the run company` | A run using another company's bank account or rule set. |
+| `trg_payroll_runs_status_steps` | `payroll_runs`, UPDATE | the status changes by a step other than draft to calculated, calculated to draft or pending_approval, pending_approval to approved or rejected, approved to paid, rejected to draft | `illegal payroll run status step` | Illegal jumps such as draft to approved, or paid back to draft. |
+| `trg_purchase_orders_requisition_fixed` | `purchase_orders`, UPDATE | the requisition link changes | `the requisition of a purchase order cannot be changed` | Re-pointing a purchase order at another requisition, or detaching it. |
+| `trg_purchase_orders_requisition_insert` | `purchase_orders`, INSERT | a requisition is given and it is not an approved or converted requisition of the order's company | `a purchase order can only come from an approved requisition of its company` | A purchase order from an unapproved requisition or another company's requisition. |
+| `trg_purchase_requisition_lines_delete_while_draft` | `purchase_requisition_lines`, DELETE | the parent requisition's status is not draft | `requisition lines can only be deleted while the requisition is a draft` | Deleting lines after submission. |
+| `trg_purchase_requisition_lines_dimensions_insert` | `purchase_requisition_lines`, INSERT | a given project or suggested supplier is not of the requisition's company | `the line project and suggested supplier must belong to the requisition company` | A line with another company's project or supplier. |
+| `trg_purchase_requisition_lines_dimensions_update` | `purchase_requisition_lines`, UPDATE | as on insert, when the line is updated | `the line project and suggested supplier must belong to the requisition company` | Re-pointing a line at another company's project or supplier. |
+| `trg_purchase_requisition_lines_insert_while_draft` | `purchase_requisition_lines`, INSERT | the parent requisition's status is not draft | `requisition lines can only be added while the requisition is a draft` | Adding lines after submission. |
+| `trg_purchase_requisition_lines_update_while_draft` | `purchase_requisition_lines`, UPDATE | the old or the new parent requisition's status is not draft | `requisition lines can only be changed while the requisition is a draft` | Changing or moving lines after submission. |
+| `trg_purchase_requisitions_decided_frozen` | `purchase_requisitions`, UPDATE | the old status is rejected, converted or cancelled, or is approved and anything other than the conversion columns and status changes | `an approved, converted, rejected or cancelled requisition cannot be changed` | Editing a decided requisition; an approved one can only become converted. |
+| `trg_purchase_requisitions_insert_draft` | `purchase_requisitions`, INSERT | the new row's status is not draft | `a requisition can only be inserted as a draft` | Creating a requisition that is already submitted or approved (workflow bypass). |
+| `trg_purchase_requisitions_no_delete` | `purchase_requisitions`, DELETE | the old status is not draft or cancelled | `only a draft or cancelled requisition can be deleted` | Deleting a submitted, approved or converted requisition. |
+| `trg_purchase_requisitions_pending_frozen` | `purchase_requisitions`, UPDATE | the old status is pending_approval and the content, submission or conversion columns change | `a requisition pending approval can only be approved, rejected or cancelled` | Editing a requisition while it awaits approval; only approval, rejection or cancellation may follow. |
+| `trg_purchase_requisitions_status_steps` | `purchase_requisitions`, UPDATE | the status changes by a step other than draft to pending_approval or cancelled, pending_approval to approved, rejected or cancelled, approved to converted | `illegal requisition status step` | Illegal jumps such as draft to approved, or rejected back to draft. |
+| `trg_purchase_requisitions_total_matches_lines` | `purchase_requisitions`, UPDATE | a draft becomes pending_approval and it has no lines or the total differs from the sum of the lines | `a submitted requisition needs lines that add up to its total` | Submitting a requisition whose total is not the sum of its lines. |
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0006_day6_project_finance` (`0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0007_day7_workforce_finance` (`0006_day6_project_finance` after revision 0006, `0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

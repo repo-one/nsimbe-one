@@ -46,6 +46,23 @@ BAR_PARTIES = "Bar parties and assignment"
 ASSIGNMENTS = "Contractor assignments"
 RATES = "Exchange rates equal the bar"
 
+# Day 7 master-data checks run on the seeded employees, rule set, shares and categories (PASS)
+DAY7_SEEDED_CHECKS = (
+    "Employee master integrity",
+    "Employee pay data",
+    "Payroll rule set",
+    "Allocation shares",
+    "Expense categories",
+)
+# Day 7 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no loans in the ledger, no
+# claims, no payroll runs)
+DAY7_INTEGRITY_CHECKS = (
+    "Employee loans to ledger 1190",
+    "Employee expenses payable to ledger 2240",
+    "Payroll run journal ties",
+    "Workforce journal traceability",
+    "Workforce segregation of duties",
+)
 APPLICABLE_CHECKS = (
     ENTITY_RELATIONSHIPS,
     MISSING_REFERENCES,
@@ -74,6 +91,7 @@ APPLICABLE_CHECKS = (
     "Exchange rate rules",
     "Synthetic demo rates equal the generator",
     PROJECT_MASTER,
+    *DAY7_SEEDED_CHECKS,
 )
 # Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
 DAY4_INTEGRITY_CHECKS = (
@@ -181,7 +199,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "27 PASS, 0 FAIL, 23 NOT APPLICABLE"
+    assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -193,6 +211,7 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
         *DAY4_INTEGRITY_CHECKS,
         *DAY5_INTEGRITY_CHECKS,
         *DAY6_INTEGRITY_CHECKS,
+        *DAY7_INTEGRITY_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
@@ -205,6 +224,7 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
             *DAY4_INTEGRITY_CHECKS,
             *DAY5_INTEGRITY_CHECKS,
             *DAY6_INTEGRITY_CHECKS,
+            *DAY7_INTEGRITY_CHECKS,
         )
     )
     text_report = report.to_text()

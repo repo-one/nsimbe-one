@@ -26,6 +26,11 @@ ledger entry's project belongs to the entry's company) and integrity checks for 
 retention releases, WIP valuations and the segregation of duties of every Day 6 workflow record, in
 validation_day6.py. The seed creates no Day 6 workflow records, so all but the master-data check
 are NOT APPLICABLE on a fresh seed.
+
+Day 7 adds employee master integrity, employee pay data, the stored payroll rule set, allocation
+shares and expense categories (PASS on the seed) and the 1190 loans, 2240 sub-ledger, payroll run
+journal and workforce segregation-of-duties checks (NOT APPLICABLE on a fresh seed), in
+validation_day7.py, with the same convention.
 """
 
 import re
@@ -44,6 +49,7 @@ from app.demo_data.day3_access import DAY3_PERMISSIONS, DAY3_ROLE_PERMISSIONS
 from app.demo_data.day4_access import DAY4_PERMISSIONS, DAY4_ROLE_PERMISSIONS
 from app.demo_data.day5_access import DAY5_PERMISSIONS, DAY5_ROLE_PERMISSIONS
 from app.demo_data.day6_access import DAY6_PERMISSIONS, DAY6_ROLE_PERMISSIONS
+from app.demo_data.day7_access import DAY7_PERMISSIONS, DAY7_ROLE_PERMISSIONS
 from app.demo_data.exchange_rates import DEMO_RATE_COUNT, EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
@@ -143,7 +149,29 @@ DAY6_TRANSACTION_TABLES = (
     "project_retention",
 )
 
-# Record counts promised by docs/architecture/day-01-plan.md to day-06-plan.md.
+# Day 7 seeds 250 employees (salary history, pay elements, one loan, allocation shares), the
+# illustrative payroll rule set and 18 expense categories (6 per company), and no payroll runs,
+# expense claims, reimbursement batches or requisitions (journeys create them through the app).
+DAY7_COUNTS = {
+    "employees": 250,
+    "employee_loans": 1,
+    "payroll_rule_sets": 1,
+    "expense_categories": 18,
+}
+DAY7_WORKFLOW_TABLES = (
+    "payroll_runs",
+    "payroll_employees",
+    "payroll_components",
+    "payroll_cost_allocations",
+    "expense_reports",
+    "expense_lines",
+    "expense_approvals",
+    "expense_reimbursement_batches",
+    "purchase_requisitions",
+    "purchase_requisition_lines",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md to day-07-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
@@ -154,16 +182,18 @@ EXPECTED_COUNTS = {
     + len(DAY3_PERMISSIONS)
     + len(DAY4_PERMISSIONS)
     + len(DAY5_PERMISSIONS)
-    + len(DAY6_PERMISSIONS),
+    + len(DAY6_PERMISSIONS)
+    + len(DAY7_PERMISSIONS),
     "role_permissions": 107
     + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY4_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY5_ROLE_PERMISSIONS.values())
-    + sum(len(codes) for codes in DAY6_ROLE_PERMISSIONS.values()),
+    + sum(len(codes) for codes in DAY6_ROLE_PERMISSIONS.values())
+    + sum(len(codes) for codes in DAY7_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
-    "chart_of_accounts": 42,  # 33 bar accounts + 7 bank GL accounts + 1300 and 2300
+    "chart_of_accounts": 46,  # 33 bar + 7 bank GL + 1300, 2300 + 2240, 6200, 6210, 6220
     "projects": 12,
     "journal_headers": 0,
     "journal_lines": 0,
@@ -179,6 +209,8 @@ EXPECTED_COUNTS = {
     **{table: 0 for table in DAY4_TRANSACTION_TABLES},
     **{table: 0 for table in DAY5_TRANSACTION_TABLES},
     **{table: 0 for table in DAY6_TRANSACTION_TABLES},
+    **DAY7_COUNTS,
+    **{table: 0 for table in DAY7_WORKFLOW_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -628,7 +660,7 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1 to 6 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1 to 7 data."""
     failures: list[str] = []
     expected_permissions = {
         p["code"]: p["module"]
@@ -639,6 +671,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             *DAY4_PERMISSIONS,
             *DAY5_PERMISSIONS,
             *DAY6_PERMISSIONS,
+            *DAY7_PERMISSIONS,
         )
     }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
@@ -686,6 +719,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             | set(DAY4_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY5_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY6_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY7_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -750,10 +784,18 @@ def run_data_quality(session: Session) -> DataQualityReport:
     from app.demo_data.validation_day4 import DAY4_CHECKS
     from app.demo_data.validation_day5 import DAY5_CHECKS
     from app.demo_data.validation_day6 import DAY6_CHECKS
+    from app.demo_data.validation_day7 import DAY7_CHECKS
 
     results = [
         check(session)
-        for check in (*CHECKS, *DAY3_CHECKS, *DAY4_CHECKS, *DAY5_CHECKS, *DAY6_CHECKS)
+        for check in (
+            *CHECKS,
+            *DAY3_CHECKS,
+            *DAY4_CHECKS,
+            *DAY5_CHECKS,
+            *DAY6_CHECKS,
+            *DAY7_CHECKS,
+        )
     ]
     results += [
         CheckResult(name, NOT_APPLICABLE, 0, note=reason) for name, reason in NOT_APPLICABLE_CHECKS
