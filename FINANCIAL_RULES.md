@@ -66,7 +66,7 @@ Plan: `docs/architecture/day-03-plan.md`.
   self-bill preparer.
 - **Customer invoices and retention.** Retention = HALF_UP(gross x rate / 100), rate 0-20 % per invoice; amount
   due = gross - retention. Journal: Dr 1100 amount due, Dr 1110 retention (contract asset, IFRS 15.107),
-  Cr 4000 per line (bar C-J1). Release of retention is Day 6.
+  Cr 4000 per line (bar C-J1). Release of retention: Day 6 rules below.
 - **Payments.** Batches are created, approved and released by three different users (engine, API, database
   CHECKs). Release posts one journal per counterparty payment, all or nothing: Dr 2100 per document cleared at
   its carrying amount, realised FX to 7100, Cr 1010 for the functional amount paid (bar A-J2, B-J2).
@@ -148,5 +148,29 @@ Engines: `backend/app/engines/fx/`, `engines/treasury/`, `engines/settlement.py`
 - **Bank reconciliation (Day 4 amended).** Fee and suspense adjustments on a foreign-currency account post in its
   currency at the period-end rate; revaluation lines are not reconciliation items.
 
+## Rules in force from Day 6 (construction project finance)
+- **Basis.** Every project figure is in the company's functional currency, as at a date. Percentages: 2 dp `HALF_UP`
+  from unrounded values (CONVENTIONS §3).
+- **Actual cost** = approved project take-on (brought forward, not posted) + posted ledger entries carrying the project
+  on cost_of_sales/expense accounts, GL date ≤ as-at. Finance accounts (FX 7100/7200) are never project cost.
+- **Committed cost** = open value of approved PO lines carrying the project (ordered − approved invoices matched to the
+  line, invoice date ≤ as-at). Never posted; never mixed with actual (PART 8.5).
+- **EAC** = actual + committed + uncommitted estimate (latest approved forecast ≤ as-at); **ETC** = EAC − actual.
+- **Margins.** Original margin = original contract value − original budget; revised margin = revised contract value
+  (+ approved variations) − EAC; margin erosion = original − revised. Overrun flag: actual + committed > original
+  budget. Onerous-contract provision (shown, not posted) = max(0, EAC − revised contract value).
+- **Progress (policy named, CONVENTIONS §9):** cost-to-cost input method; % complete = actual ÷ EAC (exact fraction,
+  capped at 100 %); earned revenue = `HALF_UP`(revised contract value × actual ÷ EAC). Contract position = earned −
+  billed (asset "under-billed / WIP" if positive, liability if negative). Illustrative; not posted.
+- **Billed to date** = take-on billed + approved standard customer-invoice lines carrying the project; retention-release
+  invoices are not billing.
+- **Retention release.** On a certificate: practical completion releases `HALF_UP`(held × release-1 share); making good
+  defects releases all remaining held. Approval (≠ preparer) creates and posts a retention-release invoice: Dr 1100
+  (customer) / Cr 1110 (customer, project) — bar C-J3/C-J5; its receipt uses the Day 3 receipt flow (C-J4/C-J6).
+  Retention due after more than one year (tranche expected after as-at + 1 year) is disclosed (bar C: £12,500.00 at
+  31 Oct 2026).
+- **Workflows.** Budgets, take-ons, forecasts, variations, WIP valuations and retention releases are prepared and then
+  approved by a different user; approved records are immutable.
+
 ## Added by later stages
-project finance (Day 6), payroll (Day 7), reporting (Day 8), close (Day 9).
+payroll (Day 7), reporting (Day 8), close (Day 9).

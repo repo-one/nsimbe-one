@@ -589,6 +589,43 @@ DAY5_ROUTES = {
 }
 
 
+DAY6_ROUTES = {
+    ("GET", "/project-finance"),
+    ("GET", "/projects/{project_id}/finance"),
+    ("GET", "/projects/{project_id}/cost-report"),
+    ("GET", "/projects/{project_id}/actual-costs"),
+    ("GET", "/projects/{project_id}/commitments"),
+    ("GET", "/projects/{project_id}/billing"),
+    ("GET", "/projects/{project_id}/budgets"),
+    ("POST", "/projects/{project_id}/budgets"),
+    ("POST", "/project-budgets/{budget_id}/approve"),
+    ("POST", "/project-budgets/{budget_id}/reject"),
+    ("GET", "/projects/{project_id}/take-on"),
+    ("POST", "/projects/{project_id}/take-on"),
+    ("POST", "/project-take-ons/{take_on_id}/approve"),
+    ("POST", "/project-take-ons/{take_on_id}/reject"),
+    ("GET", "/projects/{project_id}/variations"),
+    ("POST", "/projects/{project_id}/variations"),
+    ("POST", "/project-variations/{variation_id}/approve"),
+    ("POST", "/project-variations/{variation_id}/reject"),
+    ("GET", "/projects/{project_id}/forecasts"),
+    ("POST", "/projects/{project_id}/forecasts"),
+    ("POST", "/project-forecasts/{forecast_id}/approve"),
+    ("POST", "/project-forecasts/{forecast_id}/reject"),
+    ("GET", "/work-in-progress"),
+    ("POST", "/projects/{project_id}/wip"),
+    ("GET", "/work-in-progress/{wip_id}"),
+    ("POST", "/work-in-progress/{wip_id}/approve"),
+    ("POST", "/work-in-progress/{wip_id}/reject"),
+    ("GET", "/contracts/{contract_id}/retention"),
+    ("GET", "/retention"),
+    ("POST", "/contracts/{contract_id}/retention-releases"),
+    ("GET", "/retention-releases/{release_id}"),
+    ("POST", "/retention-releases/{release_id}/approve"),
+    ("POST", "/retention-releases/{release_id}/reject"),
+}
+
+
 def seeded_template(directory: Path) -> Path:
     """A migrated database with the real seed (every demo actor, empty of transactions)."""
     from app.demo_data.seed import run_seed
@@ -1044,5 +1081,47 @@ def d4_adjusted_env(d4_adjusted_template, tmp_path):
 @pytest.fixture
 def d4_closed_env(d4_closed_template, tmp_path):
     env = open_env(d4_closed_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+# --- Day 6 worlds -----------------------------------------------------------------------
+# The Day 5 ledger world plus, through the API, scenario F's state (BTH contract, take-on, budget,
+# two POs, forecast, a pending variation, the October WIP valuation: no journal) and the TIU
+# contract with retention release 1 posted (C-J3, 20 Nov 2026). Tests copy this database
+# (`open_env`); nobody changes the template. Dec 2026, Nov 2027 and Dec 2027 stay future here:
+# C-J4 to C-J6 are walked in an isolated database (`d6_future_env`).
+
+
+@pytest.fixture(scope="session")
+def d6_ledger_template(d5_ledger_template, tmp_path_factory) -> Path:
+    import bar_journeys
+
+    env = open_env(d5_ledger_template, tmp_path_factory.mktemp("d6_ledger_env"))
+    try:
+        bar_journeys.walk_day6(d4_context(env))
+        env.engine.dispose()
+        return Path(env.engine.url.database)
+    finally:
+        env.close()
+
+
+@pytest.fixture
+def d6_ledger_env(d6_ledger_template, tmp_path):
+    env = open_env(d6_ledger_template, tmp_path)
+    yield env
+    close_env(env)
+
+
+FUTURE_PERIODS = ("Dec 2026", "Nov 2027", "Dec 2027")
+
+
+@pytest.fixture
+def d6_future_env(d4_ledger_template, tmp_path):
+    """An ISOLATED copy of the Day 4 ledger world with Dec 2026, Nov 2027 and Dec 2027 set open
+    (the test helper `set_period_status`), for the retention releases dated in those months."""
+    env = open_env(d4_ledger_template, tmp_path)
+    for name in FUTURE_PERIODS:
+        env.set_period_status("MCUK", name, "open")
     yield env
     close_env(env)

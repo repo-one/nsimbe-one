@@ -6,11 +6,11 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
 - All company, user and organisation data is synthetic. Registration numbers carry a `SYN-` prefix; email addresses use the reserved `.example` domain. No real person or company is represented.
 
 ## Incomplete features
-- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3) Banking and Reconciliation (Day 4) and FX and Treasury (Day 5). The other 6 destinations are shown disabled as "Not built yet".
+- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3) Banking and Reconciliation (Day 4) FX and Treasury (Day 5) and Project Finance (Day 6). The other 5 destinations are shown disabled as "Not built yet".
 - No create/edit screens for users, roles, departments or periods on Day 1 (records come from the seed).
 - `subsidiaries` table not built; group facts are `system_settings` rows until consolidation work needs a table.
 - Exchange rates: exact date only, no inverse or cross-rate derivation; a missing pair/date is refused (`rate_not_found`). EURGBP has only the 8 bar rates (CONVENTIONS §4); other pairs have synthetic demo rates for 30 Sep – 30 Nov 2026; further rates are entered by hand (insert-only, no edit or delete). No live market data. Manual journals stay functional-currency only (`foreign_currency_not_supported`); sub-ledger documents may be in a foreign currency and apply the §6 rounding-residue rule.
-- General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are a minimal reference list (12) for the journal project dimension; budgets, contracts and costs are Day 6. From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is a Day 9 control), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
+- General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are the 12 reference projects for the journal project dimension; Day 6 added project master data, budgets, costs, commitments, forecasts and contracts (see Project finance (Day 6)). From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is a Day 9 control), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
 - Trial balance and ledger are cumulative from the first ledger entry; income and expense are not yet rolled into retained earnings at year end (Day 9). No cached balances or reporting snapshots (Day 8). No pagination on journal, ledger or account lists.
 - Drafts cannot be deleted; a rejected journal is final (start a new one). No "copy journal" action.
 - AP and AR post through the ledger engine from Day 3, bank adjustments and suspense clearances from Day 4; payroll postings arrive on Day 7.
@@ -37,7 +37,7 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
 - **Credit notes** exist for suppliers only (no customer credit notes); a supplier credit note cannot be cancelled.
 - **Numbers.** A rejected or cancelled supplier invoice number cannot be reused; a rejected self-bill blocks its
   timesheet for good (B3-P3-1). Zero-padded variants of a document number are accepted as distinct (B3-P1-2).
-- **Retention release** (scenario C releases 1 and 2) is Day 6.
+- **Retention release** (scenario C releases 1 and 2): built on Day 6 (see Project finance (Day 6)).
 - **Tax.** VAT and CIS are out of scope (bar CONVENTIONS §7); no tax lines are produced.
 - **Data-quality report** checks sub-ledger to control-account agreement (1100, 1110, 2100), payment allocation
   and journal traceability; three of its checks are seed-time checks that would FAIL on a database in use (B3-P4-2).
@@ -87,7 +87,8 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
   `fx_positions`, `fx_realised_gains_losses`, `currency_exposures`, `treasury_accounts`, `treasury_movements`,
   `liquidity_forecasts` are not stored tables.
 - **Contracts** are a minimal register (value, signing rate, milestones linked to invoices) for exposure only; Day 6
-  extends them (retention, variations, budgets). Contract FX ignores retention held on 1110 (B5-P4-1).
+  extended them (billing basis, retention terms, variations, budgets). Contract FX ignores retention held on 1110
+  (B5-P4-1).
 - **Liquidity forecast**: receipts/payments by due date only, no probability weighting, no payroll or tax flows; AP
   amounts are current, not as at the forecast date.
 - **Intercompany**: funding transfers only (same currency, bank to bank); no settlement, recharge or elimination
@@ -95,6 +96,32 @@ Updated: Day 5 (2026-11-18). Each entry says what is missing, why, and when it i
   pair would touch MIEG or MCUK); intercompany posting is asserted at engine and API level.
 - **FX transactions / IC approvals** do not re-check that the bank accounts are still active.
 - Further non-blocking items: `docs/stage-reports/day-05-backlog.md`.
+
+## Project finance (Day 6)
+- **Revenue recognition is illustrative** (cost-to-cost percentage of completion, CONVENTIONS §9); not a full IFRS 15
+  implementation. Earned revenue, contract asset/liability and the onerous-contract provision are computed and shown,
+  **never posted**; WIP valuations are stored and approved without a journal (Day 9 may add WIP journals).
+- **Project take-on.** Pre-go-live job-cost history (cost to date by category, billed to date) enters as an approved
+  take-on record dated in a closed period, **not posted to this ledger** (FY2025/26 and earlier are closed). BTH (F)
+  uses it. Actual cost = take-on + posted ledger entries with the project on cost_of_sales/expense accounts.
+- **Cost categories** come from the GL account (5100 materials, 5200 subcontract, 6000-6110 labour, 6300/6700/6800
+  plant and preliminaries, other cost accounts "other"); a labour-only contractor self-bill on 5200 shows as
+  subcontract. No cost codes, phases (`project_phases`) or cost allocations (`project_cost_allocations`).
+- **Commitments** are read live from approved purchase-order lines (open = ordered − invoiced as at the date); there
+  is no separate subcontract-order entity and no commitment copy table; contractor assignments (hourly) are not
+  commitments. Foreign POs use the as-at rate; a missing rate excludes the line (flagged).
+- **Variations**: a variation's cost change moves the current budget, not the EAC, until the project manager updates
+  the forecast; variation cost has no category. One original budget per project (no budget revisions other than
+  approved variations).
+- **Reporting currency** of every project figure is the company's functional currency.
+- **Retention**: held = 1110 ledger entries for the contract's customer and project; actions need exactly one active
+  contract per customer+project; releases only for functional-currency contracts; two tranches (practical completion
+  share, then making-good-defects remainder). The contract's retention rate is a recorded term and is not applied to
+  AR invoices automatically (each invoice carries its own rate, Day 3).
+- **Future periods**: C-J4..C-J6 (Dec 2026 – Dec 2027) are demonstrated in test databases with those periods open and
+  in a second Playwright backend seeded with demo date 2027-12-31; the shared demo/e2e databases never open them.
+- Demo data: project master data is demo; budgets, take-ons, forecasts, variations, WIP and contracts exist only where
+  the bar journeys create them. Non-blocking items: `docs/stage-reports/day-06-backlog.md`.
 
 ## Security limitations
 - Local username/password only; no SSO, MFA, password reset or account lockout. No login rate limiting.

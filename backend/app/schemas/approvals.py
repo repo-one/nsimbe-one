@@ -29,6 +29,17 @@ ApprovalType = Literal[
     "fx_revaluation",
     "fx_transaction",
     "intercompany_transaction",
+    # Day 6: `counterparty` is the project code and `project_id` the project to open it under.
+    # `project_budget` id = budget id; `project_take_on` id = take-on id (number = its
+    # reference); `project_variation` id = variation id (number VO-...); `project_forecast` id =
+    # forecast id; `work_in_progress` id = valuation id; `retention_release` id = release id
+    # (number = the certificate number).
+    "project_budget",
+    "project_take_on",
+    "project_variation",
+    "project_forecast",
+    "work_in_progress",
+    "retention_release",
 ]
 ApprovalAction = Literal["approve", "release", "sign_off", "review"]
 
@@ -43,13 +54,16 @@ class ApprovalItem(BaseModel):
     submitted_at: datetime | None
     action: ApprovalAction
     period_id: int | None = None  # the financial period of a `bsr_review` item
+    project_id: int | None = None  # the project of a Day 6 project finance item
 
     @model_serializer(mode="wrap")
     def _omit_empty_period(self, handler):
-        """Only a `bsr_review` item carries `period_id`; every other item keeps its Day 3 shape."""
+        """Only a `bsr_review` item carries `period_id` and only a project item `project_id`;
+        every other item keeps its Day 3 shape."""
         data = handler(self)
-        if data.get("period_id") is None:
-            data.pop("period_id", None)
+        for key in ("period_id", "project_id"):
+            if data.get(key) is None:
+                data.pop(key, None)
         return data
 
 

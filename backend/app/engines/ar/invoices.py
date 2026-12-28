@@ -6,6 +6,16 @@ Journal at approval (`ar_invoice`, description `Invoice {number}`, GL date = inv
     Dr 1110 retention    (customer, header project)         only when retention > 0
     Cr 4000 per invoice line (project)
 
+Day 6: an invoice of kind `retention_release` (certificate release of retention held, created and
+approved ONLY by `engines/projects/retention.py`, via `create_and_post_retention_release_invoice`)
+has one line on 1110 with its project, no retention and no 4000 line; its journal is
+
+    Dr 1100 gross   (customer, reference = invoice number)
+    Cr 1110 gross   (customer, project, reference = invoice number)
+
+The generic draft and update functions refuse that kind (422 `invoice_kind_not_allowed`, 409
+`retention_release_locked`).
+
 Write order matters to the P1 triggers: lines are replaced while the invoice is a draft, and the
 `journal_id` is set in the same UPDATE that sets status `approved`.
 """
@@ -47,6 +57,8 @@ from app.models import (
 )
 
 REVENUE_ACCOUNT = "4000"
+RETENTION_ACCOUNT = "1110"
+RELEASE_KIND = "retention_release"
 MAX_INVOICE_LINES = 100
 MAX_AMOUNT_MINOR = 10**13
 _HUNDRED = Decimal(100)
@@ -234,9 +246,21 @@ def _load(session: Session, invoice_id: int) -> CustomerInvoice:
     return invoice
 
 
+def _refuse_release_kind(data: Mapping) -> None:
+    """The generic path only creates standard invoices; a retention release has its own workflow."""
+    kind = data.get("invoice_kind")
+    if kind is not None and kind != "standard":
+        raise err(
+            "invoice_kind_not_allowed",
+            "A retention release invoice is created only by the retention release workflow "
+            "(Project Finance > Retention), not as a draft invoice.",
+        )
+
+
 def create_customer_invoice_draft(session: Session, user_id: int, data: Mapping) -> CustomerInvoice:
     """Create a draft. `number` (INV-UK-NNNN) is optional; blank means 1 + the highest in use."""
     require_user(session, user_id)
+    _refuse_release_kind(data)
     valid = validate_customer_invoice(session, data)
     number = data.get("number")
     if number:
@@ -286,6 +310,13 @@ def update_customer_invoice_draft(
     """Replace a draft's content (the company and the user who prepared it stay)."""
     require_user(session, user_id)
     invoice = _load(session, invoice_id)
+    if invoice.invoice_kind == RELEASE_KIND:
+        raise err(
+            "retention_release_locked",
+            "A retention release invoice is managed by the retention release workflow.",
+            409,
+        )
+    _refuse_release_kind(data)
     if invoice.status != "draft":
         raise invalid_status("customer invoice", invoice.status, "a draft")
     if user_id != invoice.prepared_by_user_id:
@@ -342,6 +373,8 @@ def submit_customer_invoice(session: Session, user_id: int, invoice_id: int) -> 
 def _journal_lines(session: Session, invoice: CustomerInvoice) -> list[SubledgerLine]:
     customer = session.get(Customer, invoice.customer_id)
     project = session.get(Project, invoice.project_id) if invoice.project_id else None
+    if invoice.invoice_kind == RELEASE_KIND:
+        return _release_journal_lines(session, invoice, customer, project)
     lines = [
         SubledgerLine(
             account_code="1100",
@@ -387,6 +420,44 @@ def _journal_lines(session: Session, invoice: CustomerInvoice) -> list[Subledger
     return lines
 
 
+def _release_journal_lines(
+    session: Session, invoice: CustomerInvoice, customer: Customer, project: Project
+) -> list[SubledgerLine]:
+    """Dr 1100 (customer, invoice reference) then Cr 1110 (customer, project, same reference)."""
+    lines = [
+        SubledgerLine(
+            account_code="1100",
+            side="Dr",
+            currency_code=invoice.currency_code,
+            transaction_amount_minor=invoice.amount_due_minor,
+            exchange_rate=invoice.exchange_rate,
+            counterparty_type="customer",
+            counterparty_code=customer.code,
+            reference=invoice.invoice_number,
+        )
+    ]
+    for line in session.scalars(
+        select(CustomerInvoiceLine)
+        .where(CustomerInvoiceLine.customer_invoice_id == invoice.id)
+        .order_by(CustomerInvoiceLine.line_number)
+    ):
+        lines.append(
+            SubledgerLine(
+                account_code=RETENTION_ACCOUNT,
+                side="Cr",
+                currency_code=invoice.currency_code,
+                transaction_amount_minor=line.amount_minor,
+                exchange_rate=invoice.exchange_rate,
+                description=line.description,
+                project_code=project.code,
+                counterparty_type="customer",
+                counterparty_code=customer.code,
+                reference=invoice.invoice_number,
+            )
+        )
+    return lines
+
+
 def approve_customer_invoice(session: Session, user_id: int, invoice_id: int) -> CustomerInvoice:
     """pending_approval -> approved by a user other than the preparer; posts the journal."""
     require_user(session, user_id)
@@ -417,7 +488,8 @@ def approve_customer_invoice(session: Session, user_id: int, invoice_id: int) ->
         if code in posted:
             posted[code] += row.functional_amount_minor * (1 if row.side == "Dr" else -1)
     invoice.functional_amount_due_minor = posted["1100"]
-    invoice.functional_retention_minor = posted["1110"]
+    if invoice.invoice_kind != RELEASE_KIND:  # a release credits 1110; it holds no retention
+        invoice.functional_retention_minor = posted["1110"]
     invoice.journal_id = journal.id
     invoice.approved_by_user_id = user_id
     invoice.approved_at = utc_now()
@@ -482,3 +554,96 @@ def cancel_customer_invoice(session: Session, user_id: int, invoice_id: int) -> 
         number=invoice.invoice_number,
     )
     return invoice
+
+
+def create_and_post_retention_release_invoice(
+    session: Session,
+    *,
+    company_id: int,
+    customer_id: int,
+    project_id: int,
+    invoice_number: str,
+    invoice_date: date,
+    amount_minor: int,
+    prepared_by_user_id: int,
+    approved_by_user_id: int,
+    description: str,
+    contract_reference: str | None = None,
+) -> CustomerInvoice:
+    """INTERNAL (used only by `engines/projects/retention.py`): create a `retention_release`
+    invoice in the customer's currency and approve it, which posts Dr 1100 / Cr 1110 (source
+    `ar_invoice`, GL date = invoice date). The number follows the Day 3 `INV` manual-number rules.
+    The approver must differ from the preparer and the invoice date must be in an open period; any
+    failure raises before anything is written (the caller owns the transaction).
+    """
+    require_user(session, prepared_by_user_id)
+    require_user(session, approved_by_user_id)
+    company = session.get(Company, company_id)
+    customer = session.get(Customer, customer_id)
+    project = session.get(Project, project_id)
+    if company is None or customer is None or customer.company_id != company.id:
+        raise err("unknown_customer", "The customer must be a customer of the company.")
+    if project is None or project.company_id != company.id:
+        raise err("unknown_project", "The project must be a project of the company.")
+    if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
+        raise err(
+            "invalid_amount", "The release amount must be a positive whole number of minor units."
+        )
+    if prepared_by_user_id == approved_by_user_id:
+        raise segregation("The approver must be a different user from the preparer.")
+    require_open_period(session, company.id, invoice_date)
+    number = validate_number(session, company, "customer_invoice", invoice_number, invoice_date)
+    currency = customer.currency_code
+    rate = format_rate(rate_for(session, currency, company.functional_currency_code, invoice_date))
+    functional = convert(amount_minor, rate)
+    invoice = CustomerInvoice(
+        company_id=company.id,
+        invoice_number=number,
+        invoice_kind=RELEASE_KIND,
+        prepared_by_user_id=prepared_by_user_id,
+        status="draft",
+        customer_id=customer.id,
+        project_id=project.id,
+        contract_reference=contract_reference,
+        invoice_date=invoice_date,
+        due_date=invoice_date + timedelta(days=customer.payment_terms_days),
+        currency_code=currency,
+        exchange_rate=rate,
+        gross_minor=amount_minor,
+        retention_rate="0",
+        retention_minor=0,
+        amount_due_minor=amount_minor,
+        functional_gross_minor=functional,
+        functional_retention_minor=0,
+        functional_amount_due_minor=functional,
+        description=description,
+    )
+    session.add(invoice)
+    session.flush()
+    session.add(
+        CustomerInvoiceLine(
+            customer_invoice_id=invoice.id,
+            line_number=1,
+            description=description,
+            account_id=_account_id(session, RETENTION_ACCOUNT),
+            project_id=project.id,
+            amount_minor=amount_minor,
+            functional_amount_minor=functional,
+        )
+    )
+    session.flush()
+    audit(
+        session,
+        prepared_by_user_id,
+        company.id,
+        "customer_invoice",
+        invoice.id,
+        "created",
+        number=number,
+        customer=customer.code,
+        gross_minor=amount_minor,
+        retention_minor=0,
+        invoice_kind=RELEASE_KIND,
+    )
+    submit_customer_invoice(session, prepared_by_user_id, invoice.id)
+    return approve_customer_invoice(session, approved_by_user_id, invoice.id)

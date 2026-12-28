@@ -1,10 +1,10 @@
-# Database design (Day 1, Day 2, Day 3, Day 4 and Day 5)
+# Database design (Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
-`0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation` and
-`0005_day5_fx_treasury`, as it exists after Day 5 (59 tables including `alembic_version`, 132 triggers). Sections 1 to 8
+`0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`,
+`0005_day5_fx_treasury` and `0006_day6_project_finance`, as it exists after Day 6 (69 tables including `alembic_version`, 182 triggers). Sections 1 to 8
 are the Day 1 and Day 2 design, updated where later days change them; section 9 is the Day 3 design, section 10 the
-Day 4 design and section 11 the Day 5 design. This is a design document: it explains the
+Day 4 design, section 11 the Day 5 design and section 12 the Day 6 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -17,7 +17,7 @@ repeated here; see:
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
 The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
-`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py` and `0005_day5_fx_treasury.py` (schema and triggers), `backend/app/models/` (ORM),
+`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py`, `0005_day5_fx_treasury.py` and `0006_day6_project_finance.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
 engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/engines/fx/` and `backend/app/engines/treasury/` (the Day 5 engines), `backend/app/demo_data/` (seed and validation).
 
@@ -26,7 +26,7 @@ All data in the database is synthetic. `system_settings` holds `data.classificat
 ## 1. Domain map
 
 Day 1 builds 13 tables, Day 2 adds 6 and Day 3 adds 21 (plus Alembic's own `alembic_version`): 40 application
-tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10) and Day 5 adds 6 (section 11): 58 application tables after Day 5. PART 5.2 says to implement domains progressively rather than create unused empty
+tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10), Day 5 adds 6 (section 11) and Day 6 adds 10 (section 12): 68 application tables after Day 6. PART 5.2 says to implement domains progressively rather than create unused empty
 tables, so everything else is deliberately absent.
 
 ### 1.1 Day 1 tables
@@ -45,7 +45,7 @@ tables, so everything else is deliberately absent.
 | General ledger | `journal_headers`, `journal_lines` | A manual journal: workflow state, who did each step, totals, rejection record, and its lines with transaction and functional amounts, rate and dimensions. |
 | General ledger | `ledger_entries` | One immutable row per line of a posted journal. The only source of the trial balance and the account ledger. |
 | General ledger (supporting) | `journal_sequences` | Gapless journal numbering per company, series, year and month. Not a PART 5.2 name; it is the counter behind `journal_number`. |
-| Projects and contracts (slice) | `projects` | The 12 projects, so lines carry a real project dimension. Day 6 extends it (budgets, contracts and so on). |
+| Projects and contracts (slice) | `projects` | The 12 projects, so lines carry a real project dimension. Day 6 adds the project master columns (dates, client, project manager, description) and the project-finance tables that refer to it (section 12). |
 
 Relationships in outline (full diagram in `erd.md`): `companies` is the hub. `cost_centres`,
 `financial_periods`, `users` (home company) and `user_roles` (scope) point at it; `user_roles` ties
@@ -61,13 +61,12 @@ header, an account, a project and a cost centre; `ledger_entries` point at the h
 
 Not built on Day 1 or Day 2 (each arrives with the day that has a consumer for it). Day 3 has since built
 `exchange_rates` and the AP, procurement, AR and contractor slices (section 9; what Day 3 left out is listed in 9.10), and
-Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 left out is listed in 10.11) and Day 5 the FX and treasury tables, the minimal contract register and intercompany records (section 11; what Day 5 left out is listed in 11.13).
+Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 left out is listed in 10.11) and Day 5 the FX and treasury tables, the minimal contract register and intercompany records (section 11; what Day 5 left out is listed in 11.13), and Day 6 the project-finance tables (budgets, take-on, variations, forecasts, work in progress and retention releases, section 12; what Day 6 left out is listed in 12.12).
 
 - In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
   (synthetic bar rates only on Day 3; Day 5 adds demo rates, manual rates and insert-only triggers, section 11.4).
-- Whole domains: People and relationships (beyond the Day 3 `contractors`); Projects and contracts (beyond the
-  minimal `projects` and the Day 5 `contracts` and `contract_milestones`); Payroll and expenses; Reporting and FP&A.
-  (FX and treasury was built on Day 5, section 11.)
+- Whole domains: People and relationships (beyond the Day 3 `contractors`); Payroll and expenses; Reporting and FP&A.
+  (FX and treasury was built on Day 5, section 11; the Projects and contracts domain was built on Day 6, section 12, apart from the tables listed in 12.12.)
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
 - Remaining Infrastructure tables (`import_jobs`, `export_jobs`, `notifications`, `attachments`,
@@ -563,6 +562,32 @@ every journal.
    changed type, a changed CHECK, a changed trigger event: 3 of 3 found). Result on the finished file: 0 differences over
    59 tables, 769 columns, 235 foreign keys, 253 CHECK constraints, 71 UNIQUE constraints, 59 primary keys, 89 indexes and
    132 triggers.
+4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the
+   dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description,
+   are hand-written and are not machine-checked.
+
+**Day 6 (P8)** repeated the method for all 69 tables:
+
+1. A temporary SQLite file outside the repository was migrated with `NSIMBE_DATABASE_URL=sqlite:///<temp>.sqlite3
+   backend\.venv\Scripts\python.exe -m alembic upgrade head` (never the development database), giving
+   `alembic_version` `0006_day6_project_finance`.
+2. A generator script read `PRAGMA table_info` for type, nullability, default and primary key, the table DDL in
+   `sqlite_master` for constraint names, CHECK expressions, UNIQUE and FK constraints (the CHECKs and foreign keys that
+   `ALTER TABLE ... ADD COLUMN` writes inline in a column definition included), `sqlite_master` for the 107 named
+   indexes (partial-index WHERE clauses included) and the 182 triggers (table, event and the `RAISE(ABORT, ...)` messages),
+   and wrote the ten Day 6 table sections, the new columns, constraints and trigger names of the four extended tables, the
+   Day 6 trigger table and the two ERD diagrams (from `PRAGMA foreign_key_list`). Only the meanings (purposes, column
+   descriptions, "fires when" and "what it prevents") are hand-written.
+3. A separate comparison script parsed the finished markdown and compared it with the database for **every** table, the
+   Day 1 to Day 5 sections included: column names, order, type, nullability, default and primary-key flag; the primary key,
+   every foreign key (name, columns, referenced table and columns), CHECK (name and expression), UNIQUE and index (name,
+   columns, uniqueness, partial WHERE clause); each table's trigger list; every trigger's table, event and message in the
+   trigger tables; and the Alembic head. Before the Day 6 text was added, the same script run against the Day 5 dictionary
+   reported differences only in the Day 6 objects (a check that the script reads the Day 1 to Day 5 sections correctly). It
+   was checked to detect errors by deliberately corrupting a copy (a changed type, a changed CHECK, a changed trigger event,
+   a changed default and a changed partial-index WHERE clause: 5 of 5 found). Result on the finished file: 0 differences over
+   69 tables, 899 columns, 273 foreign keys, 326 CHECK constraints, 75 UNIQUE constraints, 69 primary keys, 107 indexes and
+   182 triggers.
 4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the
    dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description,
    are hand-written and are not machine-checked.
@@ -1293,3 +1318,142 @@ Where the code differs from `docs/architecture/day-05-plan.md`, the code is what
 - The plan's trigger list ("revaluation lines insert-only; a posted revaluation, FX transaction or IC record is immutable; a posted
   revaluation's journal is posted; milestone link set once; exchange rates insert-only") is as built, with the additions of the
   settlement bank-account triggers, the party and bank-account insert checks and the no-delete triggers: 29 in all.
+
+## 12. Day 6: project finance and retention (revision 0006)
+
+Source: `backend/migrations/versions/0006_day6_project_finance.py`, `backend/app/models/project_finance.py` (and `projects.py`, `treasury.py`, `receivables.py`), `backend/app/engines/projects/`, `backend/app/engines/treasury/contracts.py`, `backend/app/engines/ar/invoices.py`, seed `backend/app/demo_data/{project_master,day6_access,validation_day6}.py`. Column-level detail is in `docs/database/data-dictionary.md`; the diagrams (9 and 10) are in `docs/database/erd.md`; the endpoints are in `API_SPECIFICATION.md` sections 19 to 21. **Every figure the project-finance tables hold is synthetic**, and the revenue figures are **illustrative cost-to-cost percentage of completion, not a full IFRS 15 implementation** (PART 8.5): the work-in-progress valuation and the onerous-contract provision are shown and stored for information, and **no journal is posted for either** on Day 6.
+
+### 12.1 What Day 6 adds
+
+| Part | Tables or columns | Role |
+|---|---|---|
+| Project master | `projects` (+5 columns) | Start date, planned completion date, client customer, project manager and a description. |
+| Contract terms | `contracts` (+5 columns), `contract_milestones` (+1 column) | Billing basis (`milestones` or `applications`), retention rate, release-1 share, defects period, expected practical completion; an optional planned date on a milestone. |
+| Release invoices | `customer_invoices` (+1 column) | `invoice_kind`: `standard` or `retention_release`. |
+| Budget | `project_budgets`, `project_budget_lines` | The original budget by cost category. |
+| Take-on | `project_take_ons`, `project_costs`, `project_revenue` | Job-cost history brought forward at go-live: a sub-ledger record, not a journal. |
+| Variations | `project_variations` | Signed revenue and cost changes with an effective date. |
+| Forecasts | `project_forecasts`, `project_forecast_lines` | The uncommitted estimate to complete by category, with a snapshot of the figures on approval. |
+| Work in progress | `work_in_progress` | A stored period-end snapshot of a project's revenue figures. |
+| Retention | `project_retention` | A release of retention on a certificate, tied to its release invoice. |
+
+10 new tables, 38 new foreign keys (36 from the new tables, 2 on `projects`), 18 new indexes (all on the new tables; 5 of them partial unique), 73 net new CHECKs (67 on the new tables, 6 on the extended tables), 4 new UNIQUE constraints, 130 new columns (118 in the new tables, 12 added to existing ones) and 50 new triggers (44 on the new tables, 6 on `projects`, `customer_invoices` and `customer_invoice_lines`). At head the database has 69 tables including `alembic_version` (68 application tables), 899 columns, 273 foreign keys, 326 CHECKs, 75 UNIQUE constraints, 107 named indexes and 182 triggers. The tables the Day 6 plan names all exist; none is added beyond them. The plan's `project_phases`, `project_cost_allocations` and a `project_commitments` copy table are not built (12.12).
+
+### 12.2 Money, signs and percentages
+
+Money is integer minor units in the **company's functional currency** (the figures are stated in that currency on screen). Signed columns on Day 6: `project_variations.revenue_change_minor` and `cost_change_minor` (a change may be negative), `work_in_progress.contract_position_minor` (earned less billed: above zero a contract asset, "under-billed", below zero a contract liability, "over-billed") and `project_forecasts.actual_minor`, `eac_minor` and `revised_margin_minor` (the snapshot; a margin can be negative). Every other Day 6 amount is not negative or above zero (CHECK): `total_minor` of a budget and `release_minor` of a retention release are greater than zero; budget, forecast, take-on and WIP amounts are not negative. Percentages are text with two decimals (`retention_rate`, `retention_release_1_share`, `work_in_progress.percent_complete`) with the same GLOB format CHECK as the Day 5 milestone share, `HALF_UP` from exact fractions (`engines/projects/margin_math.py`, integers and `Fraction`; no float anywhere). Division by zero gives a null figure with a stated reason, never 0.
+
+**The percentage-of-completion basis** (`CONVENTIONS.md` section 9, named as required): cost-to-cost input method. % complete = actual cost to date / estimate at completion (EAC), kept as an exact fraction and capped at 100 %; earned revenue = `HALF_UP(revised contract value x actual / EAC)` to the minor unit, and the displayed percentage is the same fraction rounded `HALF_UP` to two decimals. No cost is excluded from progress: wasted cost and uninstalled materials are not modelled. This is a demonstration of project profitability, not a complete revenue-recognition standard.
+
+### 12.3 Changes to existing tables
+
+Nothing is rebuilt. The migration uses `ALTER TABLE ... ADD COLUMN` (SQLite accepts a named column CHECK and REFERENCES there, so the value lists are real constraints, not emulating triggers), and every new column is NULL or defaulted, so a Day 5 row reads as Day 5:
+
+| Table | New columns | Constraints |
+|---|---|---|
+| `projects` | `start_on`, `planned_completion_on`, `client_customer_id` (FK `customers`), `project_manager_user_id` (FK `users`), `description` | CHECK `completion_after_start`; triggers `client_insert` and `client_update` (the client is a customer of the project's company). |
+| `contracts` | `billing_basis` (`milestones` default), `retention_rate` (`0.00`), `retention_release_1_share` (`50.00`), `defects_period_months` (12), `expected_completion_on` | CHECKs `billing_basis_values`, `retention_rate_format` (0 to 20), `retention_release_1_share_format` (above 0, below 100), `defects_period_range` (0 to 60). |
+| `contract_milestones` | `planned_on` | none. |
+| `customer_invoices` | `invoice_kind` (`standard` default) | CHECK `invoice_kind_values`; triggers `kind_fixed` (never changes), `release_shape` (a release invoice has no retention and a project) and, on `customer_invoice_lines`, `release_insert` and `release_update` (a release invoice has one line, number 1, on account 1110, with the invoice's project). |
+
+Day 3 has no trigger or CHECK that refuses a customer invoice line on a non-income account, so nothing from Day 3 had to be relaxed for release invoices. The generic AR draft API refuses `retention_release` (422 `invoice_kind_not_allowed`, 409 `retention_release_locked`); only the retention workflow creates one. **The contract's `retention_rate` is a recorded term**: Day 6 does not apply it to invoices (each Day 3 customer invoice carries its own retention rate and holds it in 1110 as before); the retention that has actually been held is the ledger balance of 1110 for the contract's customer and project.
+
+### 12.4 The shared workflow shape
+
+Six tables are workflow records: `project_budgets`, `project_take_ons`, `project_variations`, `project_forecasts`, `work_in_progress` (statuses `pending_approval`, `approved`, `rejected`) and `project_retention` (`pending_approval`, `posted`, `rejected`: a release is posted by its approval). They share one pattern, enforced in the database by generated CHECKs and triggers:
+
+- Inserted only as `pending_approval` (`insert_pending`, six triggers).
+- The one UPDATE that moves a pending row to approved (or posted) or rejected is allowed; any later UPDATE or DELETE of a decided row is refused (`decided_no_update` and `decided_no_delete`, twelve triggers). So a decided record, and for a forecast its snapshot, is immutable.
+- Segregation of duties as CHECKs on every table: `approver_not_preparer` and `rejector_not_preparer`; plus `approved_has_approver` (or `posted_has_approver`) and `approver_only_when_approved` (or `..._posted`), and `rejected_has_who_and_why` and `rejector_only_when_rejected`, because an approver CHECK passes while the approver is NULL.
+- The lines of a budget, a forecast or a take-on (`project_budget_lines`, `project_forecast_lines`, `project_costs`, `project_revenue`) can be inserted, changed or deleted only while the parent is `pending_approval` (twelve triggers). The engine writes the header first and then its lines, so the header can be approved only when the lines are complete.
+
+The engine owns the permission and the company (the new tables have no `company_id`: a record's company is its project's company). The API answers 403 `segregation_of_duties` when the preparer tries to decide their own record; the database refuses the same thing even to raw SQL.
+
+### 12.5 The tables
+
+- **`project_budgets` and `project_budget_lines`.** One live (pending or approved) original budget per project: partial unique (`project_id`, `budget_type` WHERE `status <> 'rejected'`). `budget_type` allows only `original`. Total greater than zero (CHECK); the trigger `total_matches_lines` refuses an approval where the total differs from the sum of the lines, which is a check made at the decision so the insert order (header, then lines) is not constrained. Lines are by cost category (materials, subcontract, labour, plant_and_preliminaries, other, contingency), UNIQUE (`budget_id`, `category`), amount not negative. **Current budget** is not stored: it is the original budget plus the cost change of approved variations whose effective date is on or before the as-at date, computed on read (a variation's cost change is not split by category).
+- **`project_take_ons`, `project_costs` and `project_revenue`** (lead decision D1). A project's pre-go-live job-cost history is entered as a take-on dated in a **closed period** of the project's company (triggers on insert and on a change of date or project), and is a **sub-ledger record, not a journal**: it posts nothing, and every screen says "Brought forward at go-live (30 Sep 2026) - not posted to this ledger" (the server's label, `LABEL` in `engines/projects/take_on.py`, which the UI renders as it receives it). The reason is that the ledger starts with the Day 4 opening-balance journal at 30 September 2026, whose income and expense accounts are already closed to retained earnings; posting a project's history into October would change the October bar figures. One live take-on per project (partial unique). `project_costs` holds one row per category (no contingency: CHECK) and `project_revenue` the billed-to-date amount (kind `billed`); both carry the take-on's project (four triggers keep them equal).
+- **`project_variations`.** `variation_number` is `VO-{project code}-{NNN}` (CHECK on the shape, UNIQUE; triggers check the project code, and the engine numbers it per project). At least one of the revenue and cost changes is not zero (CHECK). `contract_id` is nullable and, when set, belongs to the variation's project (triggers). Only an approved variation whose effective date is on or before the as-at date changes the revised contract value and the current budget; a pending one changes nothing and is shown as "Not approved - not in the forecast".
+- **`project_forecasts` and `project_forecast_lines`.** A forecast is the uncommitted estimate to complete by category at a forecast date (contingency allowed); several may exist per project (an index, not a UNIQUE). The five snapshot columns are NULL until the approval writes them in the same UPDATE that sets `approved` (the row is frozen afterwards), and CHECK `approved_has_snapshot` requires all five when approved: this is the forecast history. The latest approved forecast dated on or before the as-at date gives a project's uncommitted estimate; none gives 0, and the screens say so.
+- **`work_in_progress`.** A stored snapshot of a project's figures at a period end (contract value, actual, EAC, % complete, earned revenue, billed, contract position, onerous provision). CHECKs: the amounts are not negative; `contract_position_minor = earned_revenue_minor - billed_minor`; `percent_complete` is two-decimal text between 0 and 100 or NULL. The trigger `period_matches_project` requires the period to be a period of the project's company that contains the valuation date. One live valuation per project and period (partial unique). **`journal_id` is always NULL on Day 6**: a WIP valuation posts no journal (the bar's only WIP journal, H-J4, belongs to a later day). That the period is open or closed (not future) is an engine rule.
+- **`project_retention`.** A release on a `practical_completion` or `making_good_defects` certificate: certificate number and date, `held_before_minor` (the retention held at the certificate date when prepared; approval recomputes it and refuses a change, `retention_stale`), `release_minor` (greater than zero and not above the held amount: CHECK), the manual `release_invoice_number` (Day 3 `INV` rules; unique among live releases) and `customer_invoice_id` (nullable and UNIQUE until posted). One live release per contract and certificate type (partial unique). Triggers: `contract_matches` (the customer and project are the contract's) and `posted_needs_release_invoice` (a release can be `posted` only against an **approved** `retention_release` invoice of the contract's company with the same customer, project, gross amount, number and date as the release). The release invoice's journal (source `ar_invoice`; Dr 1100 / Cr 1110, GL date the certificate date) is written by the Day 3 invoice engine, so **no new journal source exists**; its receipt uses the Day 3 receipt flow unchanged.
+
+### 12.6 What is computed on read, and what is deliberately not stored
+
+Nothing about a project's cost or revenue is stored where it could drift from the ledger or the sub-ledgers. Computed on read, per project and as-at date (`engines/projects/`):
+
+- **Actual cost to date** = the approved take-on's cost (take-on date on or before the as-at date) plus **posted** ledger entries that carry the project on an account of type `cost_of_sales` or `expense`, GL date on or before the as-at date (reversals net; accounts of type `finance`, the FX gains and losses, are never project cost). Each line is traceable: a take-on line to its take-on, a ledger line to its journal number and line. The cost categories are fixed by account code: materials 5100; subcontract 5200; labour 6000, 6010, 6020, 6100, 6110; plant and preliminaries 6300, 6700, 6800; other = every other cost-of-sales or expense account; contingency exists in budgets and forecasts only.
+- **Open commitments** = for each **approved** purchase order (order date on or before the as-at date) line carrying the project, the line amount less the approved supplier-invoice lines matched to it with an invoice date on or before the as-at date, never below 0, converted at the as-at rate when the order is in another currency (a missing rate lists the line with its reason and leaves it out of the totals). Commitments come from the Day 3 purchase-order tables: **there is no copy table**. **Actual and committed are never mixed** (PART 8.5): committed cost is not in the ledger, and "actual + committed" is shown only as a labelled sum.
+- **Estimate at completion, cost to complete and margin**: EAC = actual + committed + uncommitted (the latest approved forecast); ETC = EAC - actual; forecast overrun = EAC - original budget; revised margin = revised contract value - EAC; the overrun flag is actual + committed above the original budget; the onerous provision is max(0, EAC - revised contract value), **display only and not posted**.
+- **Billed to date** = the approved take-on's billed amount plus the functional gross of approved **standard** customer invoice lines carrying the project (a `retention_release` invoice is not billing). Ledger revenue (4000 with the project) is shown separately.
+- **Retention held** = the signed 1110 ledger entries for the contract's customer and project, GL date on or before the as-at date. Exactly one active contract per customer and project is required for a retention action (409 `retention_contract_ambiguous` otherwise), because the ledger carries a customer and a project, not a contract. The retention schedule's tranches and the amount **due after more than one year** (the disclosure) are computed from the held balance, the contract's terms and the releases.
+
+These figures reproduce the frozen bar's scenario F and scenario C releases exactly; they are asserted from the YAML at run time by the Day 6 tests, not copied into code.
+
+### 12.7 Segregation of duties in the database
+
+| Table | CHECKs | Rule |
+|---|---|---|
+| `project_budgets`, `project_take_ons`, `project_variations`, `project_forecasts`, `work_in_progress` | `approver_not_preparer`, `rejector_not_preparer`, `approved_has_approver`, `approver_only_when_approved`, `rejected_has_who_and_why`, `rejector_only_when_rejected` | the approver and the rejecter are not the preparer; approved needs an approver and a time and only approved has them; rejected needs who, when and why and only rejected has them |
+| `project_retention` | `approver_not_preparer`, `rejector_not_preparer`, `posted_has_approver`, `approver_only_when_posted`, `rejected_has_who_and_why`, `rejector_only_when_rejected`, `posted_has_invoice` | as above, with `posted` in place of `approved`, and a posted release has its release invoice |
+| `journal_headers` | `approver_not_preparer`, `approved_has_distinct_approver` (Day 3) | covers the release invoice's journal; the retention engine passes the release's preparer and approver to the invoice, so the invoice's own approver is the release's approver |
+
+Not enforced by the database, only by the engine and the API: that the user holds the permission in the record's company (`projects.finance.approve` for every approval or rejection, and the matching `.prepare` permission to create), and the 403 `segregation_of_duties` answer when the preparer tries to decide.
+
+### 12.8 The 50 Day 6 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md` ("Day 6 triggers: project finance"). By group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Inserted pending | 6 | Budgets, take-ons, variations, forecasts, WIP valuations and retention releases are created `pending_approval`. |
+| Decided rows frozen | 12 | A decided record cannot be updated or deleted (`decided_no_update`, `decided_no_delete`). |
+| Lines of a pending parent | 12 | Budget lines, forecast lines, take-on costs and take-on revenue can be inserted, updated and deleted only while the parent is pending. |
+| Budget total | 1 | The total equals the sum of the lines when the budget is approved. |
+| Take-on | 6 | The date is in a closed period of the project's company (insert and update); a cost or revenue row carries the take-on's project (insert and update on each of the two tables). |
+| Variations | 4 | The number is `VO-{project code}-{NNN}` and the contract belongs to the project (insert and update each). |
+| Work in progress | 1 | The period is the project company's and contains the valuation date. |
+| Retention releases | 2 | The customer and project are the contract's; a release is posted only against its approved release invoice. |
+| Projects | 2 | The client is a customer of the project's company (insert and update). |
+| Release invoices | 4 | The invoice kind never changes; a release invoice has no retention and a project (`customer_invoices`); its one line is line 1 on 1110 with the invoice's project (`customer_invoice_lines`, insert and update). |
+
+The 132 earlier triggers are unchanged (no table is rebuilt).
+
+### 12.9 Migration 0006: upgrade and downgrade behaviour
+
+`upgrade()` opens one transaction with foreign-key checks deferred to commit, then `ALTER TABLE ... ADD COLUMN` for the 12 added columns, the ten `CREATE TABLE` statements (frozen text in the migration, not compiled from the models at run time), the 18 indexes and the 50 triggers.
+
+- **Upgrade of a database that holds data.** A populated Day 5 database (posted journals, contracts, invoices, receipts, a revaluation) upgrades with every row, index and Day 1 to Day 5 trigger kept, and every existing contract reads as `milestones` with retention `0.00`, release share `50.00`, defects period 12 months and no expected completion (`test_d6_schema.py::test_a_populated_day5_database_upgrades_keeping_every_row_index_and_trigger`, `::test_existing_rows_read_as_day5_after_the_upgrade`, `::test_the_day1_to_day5_triggers_still_work_after_the_upgrade`).
+- **`downgrade()` refuses, changing nothing** (`RuntimeError`, "Cannot downgrade 0006_day6_project_finance to 0005_day5_fx_treasury ... Restore a Day 5 backup instead."), when any of these exist: a row in any of the ten new tables (named with counts), a contract with non-default Day 6 terms, a milestone with a planned date, or a `retention_release` invoice (`test_downgrade_refuses_when_a_day6_table_holds_a_row`, `test_downgrade_refuses_each_kind_of_day6_contract_term`, `test_downgrade_refuses_a_milestone_with_a_planned_date`, `test_downgrade_refuses_a_retention_release_invoice`). The project master columns do not block it: they are demonstration master data written by the seed, not a Day 6 record, and are dropped with their values (`test_downgrade_keeps_default_contracts_and_drops_project_master_columns`).
+- **Otherwise** it drops the 50 triggers, drops the ten tables (children first) and rebuilds `customer_invoices`, `contract_milestones`, `contracts` and `projects` without the added columns (rows copied by id, every index and trigger read from `sqlite_master` and recreated verbatim), so the 0005 schema returns exactly and upgrade after downgrade works (`::test_the_downgrade_restores_the_0005_schema_and_rows_exactly_and_can_go_up_again`, `::test_the_empty_database_round_trips_exactly`). As on Day 3 to Day 5, downgrade is a development convenience, not a rollback for a database in use: there is no backup procedure (section 7).
+- Tests: `backend/tests/test_d6_schema.py` (migration, CHECKs, triggers, constraints of each table) and the older migration-head and trigger-count pins.
+
+### 12.10 What the seed does and does not load
+
+Seed version `day06.1` adds the 8 Day 6 permissions and their 22 role grants (judged per company; `projects.finance.read`, `projects.budgets.prepare`, `projects.take_on.prepare`, `projects.forecasts.prepare`, `projects.variations.prepare`, `projects.wip.prepare`, `projects.retention.prepare`, `projects.finance.approve`) and the **project master data of all 12 projects** (start and planned completion dates, client customer, project manager and a one-sentence description: deterministic **demonstration values**, not bar figures). It loads **no** row into the ten new tables, **no** contract, **no** purchase order and no journal: the ledger stays empty. The bar journeys create the BTH budget, take-on, purchase orders, forecast and valuation and the TIU contract and retention releases through the application. The Day 6 data-quality checks (`validation_day6.py`) run on the master data and report NOT APPLICABLE on a fresh seed where they need transactions (never a PASS on empty data).
+
+### 12.11 Scenario F and scenario C: where the history lives
+
+Scenario F's BTH contract dates from 2024 and its cost and billing were posted in closed financial years that are not in this ledger, so they are **not** posted to the MCUK October ledger (that would break scenario H, whose closing trial balance is a bar figure). They enter as an approved **take-on** dated on or before 30 September 2026 (12.5), and the 24 figures of scenario F come from the take-on, the BTH purchase orders (open commitments), an approved original budget, the registered contract and an approved forecast at 31 October 2026. The engine's equivalence test builds the same figures from the ledger alone, with no take-on, in an isolated database. Scenario F has no journal. Scenario C's release 1 (C-J3) is posted through the retention workflow in an open period; releases 2 and their receipts fall in future periods and are exercised in isolated databases whose periods are opened by the test helper, never in the shared demonstration database (see the Day 6 plan, decision D2).
+
+### 12.12 Not built on Day 6
+
+- **A WIP journal and an onerous-contract provision journal.** The valuation and the provision are computed, stored (valuation only) and shown; nothing is posted. The bar's WIP journal (H-J4) belongs to a later day.
+- **Full revenue recognition.** Only the cost-to-cost method, with no exclusion of wasted cost or uninstalled materials, no output or milestone method, no variable consideration or contract modification accounting. Not a full IFRS 15 implementation.
+- **Project phases and cost allocation.** `project_phases` and `project_cost_allocations` (PART 5.2) are not built: there is no work breakdown structure and no allocation of overhead or payroll to a project beyond the project dimension on a journal line (payroll is Day 7).
+- **A stored commitments table.** `project_commitments` is not built: commitments are read live from the Day 3 purchase orders (a stored copy would be a second copy of the truth).
+- **Subcontract applications, certificates of payment and pay-less notices** on the supplier side; **interim payment applications on the customer side** beyond the ordinary customer invoice; **retention on the supplier side** (payables retention); **advance payments and bonds**.
+- **Cost-to-complete by category for approved variations** (a variation's cost change moves the current budget in total only) and **a budget revision workflow** beyond variations (only the original budget is stored; an approved budget cannot be edited).
+- **Foreign-currency retention.** A release is refused when the contract is not in the company's functional currency (422 `retention_currency_unsupported`): the held balance is a functional-currency ledger figure.
+- **Application of the contract's retention rate to invoices** (12.3), and several active contracts for one customer and project (retention actions refuse with 409 `retention_contract_ambiguous`).
+- **Day 7 to Day 10 tables** as in 1.3.
+
+### 12.13 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-06-plan.md`, the code is what this document and the dictionary describe:
+
+- Columns, CHECKs and triggers beyond the plan's lists: `rejector_not_preparer`, `approved_has_approver`, `approver_only_when_approved`, `rejected_has_who_and_why` and `rejector_only_when_rejected` on every workflow table; the `project_retention` CHECKs `release_within_held`, `posted_has_invoice`, `certificate_not_blank` and `invoice_not_blank`; the partial unique index on `project_retention.release_invoice_number`; the `work_in_progress` CHECKs for non-negative amounts, the percentage format and `position_equals_earned_less_billed`; the forecast CHECKs `approved_has_snapshot` and `snapshot_non_negative`; the trigger `total_matches_lines` and the project, variation and contract-match triggers; and the `projects` CHECK `completion_after_start`.
+- The plan's list of triggers ("approved/posted records immutable; lines of an approved budget/forecast/take-on frozen; take-on date in a closed period; SoD CHECKs; no deletes of approved rows") is as built, with the additions above: 50 triggers in all.
+- The plan lists `project_costs.category` and `project_revenue.kind`; `project_costs` allows five categories (no contingency) and `project_revenue` only `billed`. `project_take_ons` gets a `reference` (not blank).
+- `work_in_progress.percent_complete` is nullable text (the engine refuses a valuation whose EAC is zero rather than storing a null percentage), and `project_forecasts` has no `unique` on the forecast date: several forecasts may share a project.
+- The plan's "`contracts` + `billing_basis` ... `defects_period_months` int (0-60) default 12" is built as a `NOT NULL DEFAULT '12'` integer column (SQLite stores the default text `'12'`); the same default appears in the data dictionary as `'12'`.

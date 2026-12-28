@@ -362,8 +362,9 @@ def check_revaluation_integrity(session: Session) -> CheckResult:
 def check_contract_integrity(session: Session) -> CheckResult:
     """A contract carries its company's number prefix, a customer and project of its company, and
     (for a foreign currency) the rate of its signing date; its milestone amounts add to the contract
-    value and shares to 100.00; a milestone linked to an invoice names an approved customer invoice
-    of the same company, customer and currency whose gross amount is the milestone amount."""
+    value and shares to 100.00 (an `applications` contract may have none); a milestone linked to an
+    invoice names an approved customer invoice of the same company, customer and currency whose
+    gross amount is the milestone amount."""
     failures: list[str] = []
     companies = {row.id: row for row in session.scalars(select(Company))}
     contracts = session.scalars(select(Contract).order_by(Contract.id)).all()
@@ -402,15 +403,18 @@ def check_contract_integrity(session: Session) -> CheckResult:
             .where(ContractMilestone.contract_id == contract.id)
             .order_by(ContractMilestone.code)
         ).all()
-        amount = sum(row.amount_minor for row in milestones)
-        if amount != contract.contract_value_minor:
-            failures.append(
-                f"{label}: milestone amounts add to {amount}, the value is "
-                f"{contract.contract_value_minor}"
-            )
-        share = sum((Decimal(row.share_percent) for row in milestones), Decimal(0))
-        if share != Decimal("100.00"):
-            failures.append(f"{label}: milestone shares add to {share}, not 100.00")
+        # Day 6: an `applications` contract (interim applications) may have no milestones; any it
+        # does have, like every milestone-basis contract's, add to the value and to 100.00
+        if milestones or contract.billing_basis == "milestones":
+            amount = sum(row.amount_minor for row in milestones)
+            if amount != contract.contract_value_minor:
+                failures.append(
+                    f"{label}: milestone amounts add to {amount}, the value is "
+                    f"{contract.contract_value_minor}"
+                )
+            share = sum((Decimal(row.share_percent) for row in milestones), Decimal(0))
+            if share != Decimal("100.00"):
+                failures.append(f"{label}: milestone shares add to {share}, not 100.00")
         for milestone in milestones:
             if milestone.customer_invoice_id is None:
                 continue

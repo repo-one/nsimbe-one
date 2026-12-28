@@ -48,6 +48,17 @@ TREASURY_INTERCOMPANY_APPROVE = "treasury.intercompany.approve"
 CONTRACTS_READ = "contracts.read"
 CONTRACTS_MANAGE = "contracts.manage"
 
+# Day 6: project finance (day-06-plan.md, "Permissions added on Day 6"). Constants only: the role
+# grants are seed data.
+PROJECTS_FINANCE_READ = "projects.finance.read"
+PROJECTS_BUDGETS_PREPARE = "projects.budgets.prepare"
+PROJECTS_TAKE_ON_PREPARE = "projects.take_on.prepare"
+PROJECTS_FORECASTS_PREPARE = "projects.forecasts.prepare"
+PROJECTS_VARIATIONS_PREPARE = "projects.variations.prepare"
+PROJECTS_WIP_PREPARE = "projects.wip.prepare"
+PROJECTS_RETENTION_PREPARE = "projects.retention.prepare"
+PROJECTS_FINANCE_APPROVE = "projects.finance.approve"
+
 # A balance sheet reconciliation can be read by the people who prepare or review one as well as
 # by bank readers.
 BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)

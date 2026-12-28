@@ -6,13 +6,23 @@ Inputs, outputs and rules
     data: company_id, contract_number (`CT-{UK|EU|ME}-YYYY-NNN`, the prefix must be the company's),
     customer_id and project_id (both of the company; the customer active), title, currency_code
     (active), contract_value_minor (> 0), signed_on, milestones: [{code, description,
-    share_percent, amount_minor}]. The signing rate is LOOKED UP (`rate_for`, exact date) for
+    share_percent, amount_minor, planned_on?}]. The signing rate is LOOKED UP (`rate_for`, exact
+    date) for
     `signed_on` and stored; a functional-currency contract stores "1.0000"; a missing rate is 422
     `rate_not_found`. Milestone codes are unique, shares (2 dp) add to 100.00, amounts add to the
     value. Audit `contract.created`.
+    Day 6 (AC2) optional terms; a caller passing none gets exactly the Day 5 behaviour:
+    `billing_basis` `milestones` (default; at least one milestone, every Day 5 rule) or
+    `applications` (interim applications: milestones optional, but any given are validated as on
+    Day 5 and must add up); `retention_rate` (0-20, 2 dp text, default "0.00");
+    `retention_release_1_share` (above 0, below 100, 2 dp, default "50.00");
+    `defects_period_months` (0-60, default 12); `expected_completion_on` (optional date);
+    milestone `planned_on` (optional date). 422 `invalid_billing_basis`, `invalid_retention_rate`,
+    `invalid_release_share`, `invalid_defects_period`.
 
 `link_milestone_invoice(session, user_id, contract_id, milestone_id, customer_invoice_id)` links one
-    APPROVED customer invoice of the contract's company, customer and currency whose gross amount
+    APPROVED standard (not retention_release) customer invoice of the contract's company, customer
+    and currency whose gross amount
     (amount due + retention) equals the milestone amount; the invoice may be linked to one
     milestone only, a milestone is linked once. Audit `contract.milestone_linked`.
 
@@ -80,6 +90,12 @@ from app.models import (
     Project,
     ReceiptAllocation,
 )
+from app.models.project_finance import (
+    BILLING_BASES,
+    DEFAULT_DEFECTS_PERIOD_MONTHS,
+    DEFAULT_RELEASE_1_SHARE,
+    DEFAULT_RETENTION_RATE,
+)
 
 CONTRACT_NUMBER = re.compile(r"^CT-(UK|EU|ME)-\d{4}-\d{3}\Z")
 SHARE_PERCENT = re.compile(r"^\d{1,3}(\.\d{1,2})?\Z")
@@ -121,7 +137,72 @@ def _share(value: object, label: str) -> str:
     return format(share.quantize(Decimal("0.01")), "f")
 
 
-def _parse_milestones(raw: object, value_minor: int) -> list[dict]:
+def _two_dp(
+    value: object,
+    field: str,
+    code: str,
+    low: Decimal,
+    high: Decimal,
+    *,
+    open_low: bool,
+    open_high: bool,
+) -> str:
+    """A percentage as 2 dp text (never a float), between `low` and `high`."""
+    if isinstance(value, bool) or isinstance(value, float):
+        raise err(code, f"{field} must be text such as '5.00', not a float.")
+    text = format(value, "f") if isinstance(value, Decimal) else str(value).strip()
+    if not SHARE_PERCENT.match(text):
+        raise err(code, f"{field} must be a percentage with at most 2 decimal places.")
+    number = Decimal(text)
+    below = number <= low if open_low else number < low
+    above = number >= high if open_high else number > high
+    if below or above:
+        raise err(code, f"{field} {text} is outside the allowed range.")
+    return format(number.quantize(Decimal("0.01")), "f")
+
+
+def _retention_terms(data: Mapping) -> dict:
+    """Retention terms of a contract with their defaults (Day 6 AC2)."""
+    rate = data.get("retention_rate")
+    share = data.get("retention_release_1_share")
+    months = data.get("defects_period_months")
+    if months is None:
+        months = DEFAULT_DEFECTS_PERIOD_MONTHS
+    elif isinstance(months, bool) or not isinstance(months, int) or not 0 <= months <= 60:
+        raise err("invalid_defects_period", "defects_period_months must be a whole number 0 to 60.")
+    return {
+        "retention_rate": DEFAULT_RETENTION_RATE
+        if rate is None
+        else _two_dp(
+            rate,
+            "retention_rate",
+            "invalid_retention_rate",
+            Decimal(0),
+            Decimal(20),
+            open_low=False,
+            open_high=False,
+        ),
+        "retention_release_1_share": DEFAULT_RELEASE_1_SHARE
+        if share is None
+        else _two_dp(
+            share,
+            "retention_release_1_share",
+            "invalid_release_share",
+            Decimal(0),
+            Decimal(100),
+            open_low=True,
+            open_high=True,
+        ),
+        "defects_period_months": months,
+        "expected_completion_on": as_date(
+            data.get("expected_completion_on"), "expected_completion_on", required=False
+        ),
+    }
+
+
+def _parse_milestones(raw: object, value_minor: int, *, required: bool = True) -> list[dict]:
+    if not required and (raw is None or (isinstance(raw, list | tuple) and not raw)):
+        return []
     if not isinstance(raw, list | tuple) or not raw:
         raise err("milestones_required", "A contract needs at least one milestone.")
     parsed: list[dict] = []
@@ -143,6 +224,9 @@ def _parse_milestones(raw: object, value_minor: int) -> list[dict]:
                 "share_percent": _share(item.get("share_percent"), label),
                 "amount_minor": as_int(
                     item.get("amount_minor"), f"{label} amount_minor", 1, MAX_AMOUNT_MINOR
+                ),
+                "planned_on": as_date(
+                    item.get("planned_on"), f"{label} planned_on", required=False
                 ),
             }
         )
@@ -199,7 +283,15 @@ def create_contract(session: Session, user_id: int, data: Mapping) -> Contract:
     value = as_int(data.get("contract_value_minor"), "contract_value_minor", 1, MAX_AMOUNT_MINOR)
     signed_on = as_date(data.get("signed_on"), "signed_on")
     title = as_text(data.get("title"), "title", maximum=200)
-    milestones = _parse_milestones(data.get("milestones"), value)
+    basis = data.get("billing_basis")
+    if basis is None:
+        basis = "milestones"
+    if basis not in BILLING_BASES:
+        raise err(
+            "invalid_billing_basis", f"billing_basis must be one of {', '.join(BILLING_BASES)}."
+        )
+    terms = _retention_terms(data)
+    milestones = _parse_milestones(data.get("milestones"), value, required=basis == "milestones")
     signing_rate = rate_for(session, currency, company.functional_currency_code, signed_on)
 
     contract = Contract(
@@ -213,7 +305,9 @@ def create_contract(session: Session, user_id: int, data: Mapping) -> Contract:
         signed_on=signed_on,
         signing_rate=signing_rate,
         status="active",
+        billing_basis=basis,
         created_by_user_id=user_id,
+        **terms,
     )
     session.add(contract)
     session.flush()
@@ -234,6 +328,11 @@ def create_contract(session: Session, user_id: int, data: Mapping) -> Contract:
         contract_value_minor=value,
         signing_rate=signing_rate,
         milestones=len(milestones),
+        billing_basis=basis,
+        retention_rate=terms["retention_rate"],
+        retention_release_1_share=terms["retention_release_1_share"],
+        defects_period_months=terms["defects_period_months"],
+        expected_completion_on=terms["expected_completion_on"],
     )
     session.flush()
     return contract
@@ -326,6 +425,12 @@ def link_milestone_invoice(
     )
     if invoice is None or invoice.company_id != contract.company_id:
         raise err("unknown_invoice", "The invoice must be an invoice of the contract company.")
+    if invoice.invoice_kind != "standard":
+        raise err(
+            "invoice_kind_not_linkable",
+            f"Invoice {invoice.invoice_number} is a {invoice.invoice_kind} invoice; only a "
+            "standard invoice can be linked to a milestone.",
+        )
     if invoice.status != "approved":
         raise err(
             "invoice_not_approved",

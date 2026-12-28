@@ -3,8 +3,9 @@
 The immutability and consistency rules (a posted record is frozen, its journals must be posted, a
 milestone's invoice link is set once, bank accounts belong to the company and currency of the
 record) are SQLite triggers created by migration 0005; they are not expressible in the model.
-`contracts` / `contract_milestones` are the Day 5 minimal register; Day 6 extends them and must not
-rename them.
+`contracts` / `contract_milestones` are the Day 5 register; Day 6 (migration 0006) adds the billing
+basis, retention terms, expected completion and the milestone planned date. Existing rows read as
+Day 5: milestones, retention 0.00, release-1 share 50.00, defects period 12 months.
 """
 
 from datetime import date, datetime
@@ -14,6 +15,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, utc_now
 from app.models.checks import decimal_text, rate_text, values_in
+from app.models.project_finance import (
+    BILLING_BASES,
+    DEFAULT_DEFECTS_PERIOD_MONTHS,
+    DEFAULT_RELEASE_1_SHARE,
+    DEFAULT_RETENTION_RATE,
+    DEFECTS_PERIOD_MAX_MONTHS,
+    RELEASE_SHARE_CHECK,
+    RETENTION_RATE_CHECK,
+)
 
 CONTRACT_STATUSES = ("active", "completed", "cancelled")
 TREASURY_STATUSES = ("pending_approval", "posted", "rejected")
@@ -33,6 +43,13 @@ class Contract(Base):
         CheckConstraint("contract_value_minor > 0", name="value_positive"),
         CheckConstraint(rate_text("signing_rate"), name="signing_rate_format"),
         CheckConstraint("length(trim(title)) > 0", name="title_not_blank"),
+        CheckConstraint(values_in("billing_basis", BILLING_BASES), name="billing_basis_values"),
+        CheckConstraint(RETENTION_RATE_CHECK, name="retention_rate_format"),
+        CheckConstraint(RELEASE_SHARE_CHECK, name="retention_release_1_share_format"),
+        CheckConstraint(
+            f"defects_period_months BETWEEN 0 AND {DEFECTS_PERIOD_MAX_MONTHS}",
+            name="defects_period_range",
+        ),
         Index("ix_contracts_company_id_status", "company_id", "status"),
         Index("ix_contracts_customer_id", "customer_id"),
     )
@@ -50,6 +67,19 @@ class Contract(Base):
     status: Mapped[str] = mapped_column(String(15), default="active", server_default="active")
     created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    billing_basis: Mapped[str] = mapped_column(
+        String(12), default="milestones", server_default="milestones"
+    )
+    retention_rate: Mapped[str] = mapped_column(
+        String(6), default=DEFAULT_RETENTION_RATE, server_default=DEFAULT_RETENTION_RATE
+    )
+    retention_release_1_share: Mapped[str] = mapped_column(
+        String(6), default=DEFAULT_RELEASE_1_SHARE, server_default=DEFAULT_RELEASE_1_SHARE
+    )
+    defects_period_months: Mapped[int] = mapped_column(
+        default=DEFAULT_DEFECTS_PERIOD_MONTHS, server_default=str(DEFAULT_DEFECTS_PERIOD_MONTHS)
+    )
+    expected_completion_on: Mapped[date | None]
 
 
 class ContractMilestone(Base):
@@ -79,6 +109,7 @@ class ContractMilestone(Base):
     )
     linked_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     linked_at: Mapped[datetime | None]
+    planned_on: Mapped[date | None]
 
 
 class FxTransaction(Base):

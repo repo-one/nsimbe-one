@@ -24,7 +24,9 @@ router = APIRouter()
     "invoices and receipts, (Day 4) pending bank adjustments, reconciliation sign-offs, "
     "suspense clearances, opening-balance journals and balance sheet reconciliation reviews, and "
     "(Day 5) proposed FX revaluations, pending FX transactions and intercompany records "
-    "(approval needs `treasury.intercompany.approve` in both companies) in one company, "
+    "(approval needs `treasury.intercompany.approve` in both companies) and (Day 6) pending "
+    "project budgets, take-ons, variations, forecasts, work-in-progress valuations and "
+    "retention releases (`projects.finance.approve`) in one company, "
     "excluding the caller's own and those their permissions or segregation of duties do not "
     "allow them to decide. Oldest first.",
     responses=PROTECTED,

@@ -91,8 +91,8 @@ describe('navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Finance Home' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: 'Administration' })).toBeInTheDocument()
 
+    expect(within(nav).getByRole('link', { name: 'Project Finance' })).toHaveAttribute('href', '/projects?entity=MCUK')
     const disabled = [
-      'Project Finance',
       'Payroll',
       'Expenses',
       'Reporting',
@@ -106,8 +106,8 @@ describe('navigation', () => {
       expect(item).toHaveTextContent('Not built yet')
       expect(item).not.toHaveAttribute('tabindex')
     }
-    expect(within(nav).getAllByText('Not built yet')).toHaveLength(6)
-    expect(within(nav).getAllByRole('link')).toHaveLength(8)
+    expect(within(nav).getAllByText('Not built yet')).toHaveLength(5)
+    expect(within(nav).getAllByRole('link')).toHaveLength(9)
     expect(within(nav).getByRole('link', { name: 'FX and Treasury' })).toHaveAttribute('href', '/treasury/cash?entity=MCUK')
   })
 
@@ -136,7 +136,7 @@ describe('mobile navigation drawer', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     const close = within(dialog).getByRole('button', { name: 'Close menu' })
     expect(close).toHaveFocus()
-    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(6)
+    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(5)
 
     // Shift+Tab from the first control wraps to the last (Sign out); Tab wraps back.
     await user.tab({ shift: true })

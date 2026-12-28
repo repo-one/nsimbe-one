@@ -1,0 +1,65 @@
+# Day 6 DEMO INPUTS. These are NOT bar figures: the frozen bar (scenario-F.yaml, scenario-C.yaml)
+# fixes the totals only. Everything below that the bar leaves open (contract dates, billing basis,
+# how a total splits between categories, PO order dates and suppliers, the TIU demo contract) is a
+# demo choice, shared by the Day 6 engine tests, the API tests and the browser journeys.
+# The totals of every split here must equal the bar inputs; test_d6_bar_f.py asserts it.
+# All amounts are integer minor units (GBP pence).
+
+bth:
+  project_code: BTH
+  contract:
+    contract_number: CT-UK-2024-011
+    signed_on: "2024-06-14"
+    billing_basis: applications
+    retention_rate: "0.00"
+  take_on:
+    take_on_date: "2026-09-30"
+    reference: BTH-TAKEON-2026-09-30
+    notes: Brought forward at go-live (30 Sep 2026) - not posted to this ledger
+  budget_lines:           # sums to the bar's original cost budget
+    materials: 300000000
+    subcontract: 520000000
+    labour: 90000000
+    plant_and_preliminaries: 40000000
+    contingency: 50000000
+  forecast:
+    forecast_date: "2026-10-31"
+    commentary: PM forecast of cost not yet ordered
+    lines:                # sums to the bar's uncommitted estimate to complete
+      labour: 25000000
+      plant_and_preliminaries: 20000000
+  purchase_orders:
+    - key: subcontract
+      supplier_code: SUP-UK-MIDCV          # seeded MCUK subcontractor
+      order_date: "2026-10-12"
+      account_code: "5200"
+      description: Groundworks and civils subcontract package
+      amount_minor: 235000000              # a bar breakdown amount (open_commitments_breakdown)
+    - key: materials
+      supplier_code: SUP-UK-CARRIC2        # seeded MCUK GBP materials supplier
+      order_date: "2026-10-19"
+      account_code: "5100"
+      description: Structural steel supply
+      amount_minor: 75000000
+  demo_users:
+    preparer: hannah.doyle
+    budget_approver: richard.ashworth
+    take_on_approver: richard.ashworth
+    wip_approver: richard.ashworth
+    forecast_approver: james.holloway
+    variation_approver: james.holloway
+    variation_preparer: rachel.stanton
+    po_raiser: hannah.doyle
+    po_approver: james.holloway
+
+tiu:
+  project_code: TIU
+  contract:
+    contract_number: CT-UK-2025-004
+    contract_value_minor: 840000000
+    signed_on: "2025-03-03"
+    billing_basis: applications
+    retention_rate: "5.00"
+    retention_release_1_share: "50.00"
+    defects_period_months: 12
+    expected_completion_on: "2026-11-20"

@@ -5,6 +5,7 @@ from api_factories import (
     DAY3_ROUTES,
     DAY4_ROUTES,
     DAY5_ROUTES,
+    DAY6_ROUTES,
     DEMO_DATE,
     login_as,
     populate,
@@ -98,9 +99,10 @@ def test_protected_route_list_covers_the_contract():
     day3 = {(method, f"{API}{path}") for method, path in DAY3_ROUTES}
     day4 = {(method, f"{API}{path}") for method, path in DAY4_ROUTES}
     day5 = {(method, f"{API}{path}") for method, path in DAY5_ROUTES}
+    day6 = {(method, f"{API}{path}") for method, path in DAY6_ROUTES}
     assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75 and len(day4) == 34
-    assert len(day5) == 28
-    assert set(_protected_routes()) == day1 | day2 | day3 | day4 | day5
+    assert len(day5) == 28 and len(day6) == 33
+    assert set(_protected_routes()) == day1 | day2 | day3 | day4 | day5 | day6
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -120,7 +122,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0005_day5_fx_treasury",
+        "migration_revision": "0006_day6_project_finance",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",

@@ -885,3 +885,341 @@ def approve_bar_revaluation(ctx: dict) -> dict:
         f"/fx-revaluations/{ctx['e_revaluation']['id']}/approve",
     )
     return ctx["e_posted"]
+
+
+# =============================================================================================
+# Day 6: project finance (scenario F) and retention release 1 (scenario C, C-J3), via HTTP
+# =============================================================================================
+
+F = load("F")
+DEMO_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "day6_demo.yaml"
+DEMO6 = yaml.safe_load(DEMO_FIXTURE.read_text(encoding="utf-8"))
+# Demo variation of BTH (NOT a bar figure): prepared by rachel.stanton and left pending, so it
+# must not change any F figure.
+DEMO_VARIATION = {
+    "description": "Additional retaining wall to the east ramp (client instruction, pending)",
+    "revenue_change_minor": 12000000,
+    "cost_change_minor": 9000000,
+    "effective_on": "2026-10-28",
+}
+
+
+def f_costs() -> dict[str, int]:
+    """F `actual_cost_breakdown` keyed by category (the `_minor` suffix dropped)."""
+    return {k.removesuffix("_minor"): v for k, v in F["inputs"]["actual_cost_breakdown"].items()}
+
+
+def journal_count(env) -> int:
+    from sqlalchemy import func, select
+
+    from app.models import JournalHeader
+
+    with env.session() as db:
+        return db.scalar(select(func.count()).select_from(JournalHeader))
+
+
+def _party(ctx: dict, kind: str, code: str) -> dict:
+    items = api(ctx, "emma.whitfield", "GET", f"/{kind}", company_id=ctx["company"], search=code)
+    return next(c for c in items["items"] if c["code"] == code)
+
+
+def _project(ctx: dict, code: str) -> dict:
+    projects = api(ctx, "hannah.doyle", "GET", "/projects", company_id=ctx["company"])
+    return next(p for p in projects if p["code"] == code)
+
+
+def register_bth_contract(ctx: dict) -> dict:
+    """hannah.doyle registers CT-UK-2024-011 (applications basis, no retention) from F and the
+    demo fixture."""
+    inputs, demo = F["inputs"], DEMO6["bth"]["contract"]
+    customer = _party(ctx, "customers", inputs["project"]["customer_code"])
+    project = _project(ctx, inputs["project"]["code"])
+    ctx["bth_project"] = project
+    ctx["bth_contract_body"] = {
+        "company_id": ctx["company"],
+        "contract_number": demo["contract_number"],
+        "customer_id": customer["id"],
+        "project_id": project["id"],
+        "title": inputs["project"]["name"],
+        "currency_code": F["functional_currency"],
+        "contract_value_minor": inputs["contract_value_minor"],
+        "signed_on": demo["signed_on"],
+        "billing_basis": demo["billing_basis"],
+        "retention_rate": demo["retention_rate"],
+        "milestones": [],
+    }
+    ctx["bth_contract"] = api(
+        ctx, "hannah.doyle", "POST", "/contracts", ctx["bth_contract_body"], 201
+    )
+    return ctx["bth_contract"]
+
+
+def take_on_bth(ctx: dict) -> dict:
+    """hannah.doyle prepares the BTH take-on (F actual cost breakdown, billed to date), the
+    approver of the fixture approves it."""
+    demo, users = DEMO6["bth"], DEMO6["bth"]["demo_users"]
+    pid = ctx["bth_project"]["id"]
+    ctx["bth_take_on_draft"] = api(
+        ctx,
+        users["preparer"],
+        "POST",
+        f"/projects/{pid}/take-on",
+        {
+            "take_on_date": demo["take_on"]["take_on_date"],
+            "reference": demo["take_on"]["reference"],
+            "notes": demo["take_on"]["notes"],
+            "costs": [{"category": c, "amount_minor": a} for c, a in f_costs().items()],
+            "billed_minor": F["inputs"]["billed_to_date_minor"],
+        },
+        201,
+    )
+    ctx["bth_take_on"] = api(
+        ctx,
+        users["take_on_approver"],
+        "POST",
+        f"/project-take-ons/{ctx['bth_take_on_draft']['id']}/approve",
+    )
+    return ctx["bth_take_on"]
+
+
+def budget_bth(ctx: dict) -> dict:
+    users = DEMO6["bth"]["demo_users"]
+    pid = ctx["bth_project"]["id"]
+    ctx["bth_budget_draft"] = api(
+        ctx,
+        users["preparer"],
+        "POST",
+        f"/projects/{pid}/budgets",
+        {
+            "lines": [
+                {"category": c, "amount_minor": a} for c, a in DEMO6["bth"]["budget_lines"].items()
+            ],
+            "notes": "Original budget",
+        },
+        201,
+    )
+    ctx["bth_budget"] = api(
+        ctx,
+        users["budget_approver"],
+        "POST",
+        f"/project-budgets/{ctx['bth_budget_draft']['id']}/approve",
+    )
+    return ctx["bth_budget"]
+
+
+def pos_bth(ctx: dict) -> list[dict]:
+    """The two BTH purchase orders of the fixture: the raiser submits, the approver approves."""
+    users = DEMO6["bth"]["demo_users"]
+    orders = []
+    for spec in DEMO6["bth"]["purchase_orders"]:
+        po = api(
+            ctx,
+            users["po_raiser"],
+            "POST",
+            "/purchase-orders",
+            {
+                "company_id": ctx["company"],
+                "supplier_code": spec["supplier_code"],
+                "order_date": spec["order_date"],
+                "lines": [
+                    {
+                        "description": spec["description"],
+                        "account_code": spec["account_code"],
+                        "project_code": DEMO6["bth"]["project_code"],
+                        "quantity_centi": 100,
+                        "unit": "lot",
+                        "unit_price_minor": spec["amount_minor"],
+                    }
+                ],
+            },
+            201,
+        )
+        api(ctx, users["po_raiser"], "POST", f"/purchase-orders/{po['id']}/submit")
+        orders.append(
+            api(ctx, users["po_approver"], "POST", f"/purchase-orders/{po['id']}/approve")
+        )
+    ctx["bth_pos"] = orders
+    return orders
+
+
+def forecast_bth(ctx: dict) -> dict:
+    """The forecast dated `inputs.reporting_date` (hannah prepares, james.holloway approves)."""
+    demo, users = DEMO6["bth"]["forecast"], DEMO6["bth"]["demo_users"]
+    assert demo["forecast_date"] == F["inputs"]["reporting_date"]
+    pid = ctx["bth_project"]["id"]
+    ctx["bth_forecast_draft"] = api(
+        ctx,
+        users["preparer"],
+        "POST",
+        f"/projects/{pid}/forecasts",
+        {
+            "forecast_date": demo["forecast_date"],
+            "commentary": demo["commentary"],
+            "lines": [{"category": c, "uncommitted_minor": a} for c, a in demo["lines"].items()],
+        },
+        201,
+    )
+    ctx["bth_forecast"] = api(
+        ctx,
+        users["forecast_approver"],
+        "POST",
+        f"/project-forecasts/{ctx['bth_forecast_draft']['id']}/approve",
+    )
+    return ctx["bth_forecast"]
+
+
+def variation_bth(ctx: dict) -> dict:
+    """rachel.stanton (Project Manager) prepares a variation that stays pending."""
+    pid = ctx["bth_project"]["id"]
+    preparer = DEMO6["bth"]["demo_users"]["variation_preparer"]
+    ctx["bth_variation"] = api(
+        ctx, preparer, "POST", f"/projects/{pid}/variations", DEMO_VARIATION, 201
+    )
+    return ctx["bth_variation"]
+
+
+def wip_bth(ctx: dict) -> dict:
+    """The October valuation: hannah.doyle prepares, richard.ashworth approves."""
+    users = DEMO6["bth"]["demo_users"]
+    pid = ctx["bth_project"]["id"]
+    period = bar_period(ctx, F["inputs"]["reporting_date"])
+    ctx["bth_wip_period"] = period
+    ctx["bth_wip_draft"] = api(
+        ctx, users["preparer"], "POST", f"/projects/{pid}/wip", {"period_id": period["id"]}, 201
+    )
+    ctx["bth_wip"] = api(
+        ctx,
+        users["wip_approver"],
+        "POST",
+        f"/work-in-progress/{ctx['bth_wip_draft']['id']}/approve",
+    )
+    return ctx["bth_wip"]
+
+
+def register_tiu_contract(ctx: dict) -> dict:
+    """hannah.doyle registers CT-UK-2025-004 with the fixture's retention terms."""
+    demo = DEMO6["tiu"]["contract"]
+    customer = _party(ctx, "customers", C["inputs"]["customer"]["code"])
+    project = _project(ctx, C["inputs"]["project"]["code"])
+    ctx["tiu_project"] = project
+    ctx["tiu_contract_body"] = {
+        "company_id": ctx["company"],
+        "contract_number": demo["contract_number"],
+        "customer_id": customer["id"],
+        "project_id": project["id"],
+        "title": C["inputs"]["project"]["name"],
+        "currency_code": C["functional_currency"],
+        "contract_value_minor": demo["contract_value_minor"],
+        "signed_on": demo["signed_on"],
+        "billing_basis": demo["billing_basis"],
+        "retention_rate": demo["retention_rate"],
+        "retention_release_1_share": demo["retention_release_1_share"],
+        "defects_period_months": demo["defects_period_months"],
+        "expected_completion_on": demo["expected_completion_on"],
+        "milestones": [],
+    }
+    assert demo["contract_number"] == C["inputs"]["project"]["contract"]
+    ctx["tiu_contract"] = api(
+        ctx, "hannah.doyle", "POST", "/contracts", ctx["tiu_contract_body"], 201
+    )
+    return ctx["tiu_contract"]
+
+
+RELEASE_TYPES = {
+    "retention_release_1": "practical_completion",
+    "retention_release_2": "making_good_defects",
+}
+
+
+def prepare_release(ctx: dict, key: str) -> dict:
+    """emma.whitfield (AR officer) prepares the release of `retention_release_1|2` of C: the
+    certificate, its date and the release invoice number come from the YAML."""
+    spec = C["inputs"][key]
+    ctx[f"{key}_draft"] = api(
+        ctx,
+        "emma.whitfield",
+        "POST",
+        f"/contracts/{ctx['tiu_contract']['id']}/retention-releases",
+        {
+            "certificate_type": RELEASE_TYPES[key],
+            "certificate_number": spec["certificate"],
+            "certificate_date": spec["certificate_date"],
+            "release_invoice_number": spec["release_invoice"],
+        },
+        201,
+    )
+    return ctx[f"{key}_draft"]
+
+
+def approve_release(ctx: dict, key: str) -> dict:
+    """james.holloway approves (and so posts) the release: C-J3 / C-J5."""
+    ctx[key] = api(
+        ctx,
+        "james.holloway",
+        "POST",
+        f"/retention-releases/{ctx[f'{key}_draft']['id']}/approve",
+    )
+    return ctx[key]
+
+
+def receive_release(ctx: dict, key: str) -> dict:
+    """emma.whitfield records the receipt of the release invoice (Day 3 flow, unchanged) on the
+    YAML `received_date`, richard.ashworth approves it: C-J4 / C-J6."""
+    spec = C["inputs"][key]
+    release = ctx[key]
+    amount = release["release_minor"]
+    draft = api(
+        ctx,
+        "emma.whitfield",
+        "POST",
+        "/customer-receipts",
+        {
+            "company_id": ctx["company"],
+            "customer_code": C["inputs"]["customer"]["code"],
+            "receipt_date": spec["received_date"],
+            "amount_minor": amount,
+            "currency_code": C["functional_currency"],
+            "payer_reference": f"THAMESIDE RELEASE {spec['certificate']}",
+            "allocations": [
+                {"invoice_id": release["customer_invoice"]["id"], "amount_minor": amount}
+            ],
+        },
+        201,
+    )
+    api(ctx, "emma.whitfield", "POST", f"/customer-receipts/{draft['id']}/submit")
+    ctx[f"{key}_receipt"] = api(
+        ctx, "richard.ashworth", "POST", f"/customer-receipts/{draft['id']}/approve"
+    )
+    return ctx[f"{key}_receipt"]
+
+
+def walk_f(ctx: dict) -> dict:
+    """Scenario F's state: the BTH contract, original budget, take-on, two POs, forecast, a pending
+    variation and the October WIP valuation. Posts no journal."""
+    ctx["journals_before_f"] = journal_count(ctx["env"])
+    register_bth_contract(ctx)
+    budget_bth(ctx)
+    take_on_bth(ctx)
+    pos_bth(ctx)
+    forecast_bth(ctx)
+    variation_bth(ctx)
+    wip_bth(ctx)
+    ctx["journals_after_f"] = journal_count(ctx["env"])
+    return ctx
+
+
+def walk_c_release_1(ctx: dict) -> dict:
+    """The TIU contract and release 1 (C-J3): the only Day 6 journal."""
+    register_tiu_contract(ctx)
+    prepare_release(ctx, "retention_release_1")
+    approve_release(ctx, "retention_release_1")
+    ctx["journals_after_c_j3"] = journal_count(ctx["env"])
+    return ctx
+
+
+def walk_day6(ctx: dict) -> dict:
+    """Everything Day 6 asserts through the API, on top of the Day 2-5 walks (the shared journey):
+    scenario F's state (no journal) then retention release 1 (C-J3, dated 20 Nov 2026)."""
+    walk_f(ctx)
+    walk_c_release_1(ctx)
+    return ctx

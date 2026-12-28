@@ -269,14 +269,19 @@ export const contractSummary: ContractSummary = {
   milestones_linked_count: 0,
   created_by: tessaRef,
   created_at: '2025-06-03T09:00:00Z',
+  billing_basis: 'milestones',
+  retention_rate: '0.00',
+  retention_release_1_share: '50.00',
+  defects_period_months: 12,
+  expected_completion_on: null,
 }
 
 export const contract: Contract = {
   ...contractSummary,
   allowed_actions: ['link_invoice'],
   milestones: [
-    { id: 41, code: 'A1', description: 'First stage', share_percent: '40.00', amount_minor: 400_000, customer_invoice: null, linked_by: null, linked_at: null },
-    { id: 42, code: 'A2', description: 'Second stage', share_percent: '60.00', amount_minor: 600_000, customer_invoice: null, linked_by: null, linked_at: null },
+    { id: 41, code: 'A1', description: 'First stage', share_percent: '40.00', amount_minor: 400_000, customer_invoice: null, linked_by: null, linked_at: null, planned_on: null },
+    { id: 42, code: 'A2', description: 'Second stage', share_percent: '60.00', amount_minor: 600_000, customer_invoice: null, linked_by: null, linked_at: null, planned_on: null },
   ],
 }
 

@@ -55,6 +55,18 @@ class Account(BaseModel):
     is_active: bool
 
 
+class UserRef(BaseModel):
+    id: int
+    full_name: str
+    job_title: str
+
+
+class ProjectClient(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
 class ProjectRef(BaseModel):
     id: int
     code: str
@@ -64,12 +76,12 @@ class ProjectRef(BaseModel):
     project_type: str
     currency_code: str | None
     status: str
-
-
-class UserRef(BaseModel):
-    id: int
-    full_name: str
-    job_title: str
+    # Day 6 (AC1): project record fields; null when the project has none.
+    start_on: date | None = None
+    planned_completion_on: date | None = None
+    client: ProjectClient | None = None
+    project_manager: UserRef | None = None
+    description: str | None = None
 
 
 class DimensionRef(BaseModel):

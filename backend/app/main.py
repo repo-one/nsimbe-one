@@ -13,6 +13,7 @@ from app.api import (
     parties,
     payables,
     procurement,
+    projects,
     receivables,
     reconciliations,
     suspense,
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
         suspense,
         fx,
         treasury,
+        projects,
         approvals,
     ):
         api_router.include_router(module.router)

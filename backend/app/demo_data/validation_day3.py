@@ -584,8 +584,9 @@ def check_ar_reconciliation(session: Session) -> CheckResult:
 
 
 def check_retention_reconciliation(session: Session) -> CheckResult:
-    """Retention held per customer (approved invoices; releases arrive on Day 6) equals the ledger
-    1110 balance per customer."""
+    """Retention held per customer (retention withheld on approved invoices, less the gross of
+    approved `retention_release` invoices, which credit 1110 on Day 6) equals the ledger 1110
+    balance per customer."""
     codes = dict(session.execute(select(Customer.id, Customer.code)).all())
     expected: dict[tuple, list[int]] = {}
     for company_id, customer_id, functional, transaction in session.execute(
@@ -597,6 +598,18 @@ def check_retention_reconciliation(session: Session) -> CheckResult:
         ).where(CustomerInvoice.status == "approved")
     ):
         _add(expected, (company_id, codes.get(customer_id)), functional, transaction)
+    for company_id, customer_id, functional, transaction in session.execute(
+        select(
+            CustomerInvoice.company_id,
+            CustomerInvoice.customer_id,
+            CustomerInvoice.functional_gross_minor,
+            CustomerInvoice.gross_minor,
+        ).where(
+            CustomerInvoice.status == "approved",
+            CustomerInvoice.invoice_kind == "retention_release",
+        )
+    ):
+        _add(expected, (company_id, codes.get(customer_id)), -functional, -transaction)
     for key, adjustment in _revaluation_adjustments(session, "1110").items():
         _add(expected, key, adjustment, 0)
     expected = {key: value for key, value in expected.items() if value != [0, 0]}

@@ -75,6 +75,24 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Rates | Insert-only; exact-date lookup; synthetic demo rates for non-EURGBP pairs, none for EURGBP | The bar's 8 EURGBP rates stay the only EURGBP rates |
 | Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave | Day 5 lost hours to a queue of full runs behind one lock |
 
+## Technology decisions (Day 6)
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Pre-go-live project history | A **project take-on** (dated 30 Sep 2026, closed period) carries BTH's cost and billing to date; it is never posted to the ledger and is labelled not-in-ledger on every screen | F's history predates the ledger; posting it would move H's October balances |
+| Actual cost | Take-on + posted ledger lines carrying the project on cost-of-sales/expense accounts; an equivalence test posts F through the ledger instead | One rule for both paths; costs stay traceable to journals or the take-on |
+| Commitments | Approved, not-yet-received PO lines (subcontract and materials); never posted, never mixed with actual | Bar note: committed cost is not posted |
+| Margin and WIP | Pure arithmetic on exact fractions (`margin_math.py`), HALF_UP once at the end; cost-to-cost % complete capped at 100 %; WIP and onerous provision computed and labelled not posted | Bar F figures to the penny; illustrative revenue only (not IFRS 15) |
+| Retention | Held = signed 1110 ledger entries per contract; releases are AR invoices of kind `retention_release` (Dr 1100 / Cr 1110); receipts use the Day 3 flow; balance-sheet and data-quality sub-ledgers subtract release invoices | Ledger stays the single source; no parallel retention balance |
+| Future periods (C-J4..C-J6) | Asserted in isolated test databases with those periods opened, and in a second Playwright backend + Vite pair (8101/5175) seeded with demo date 2027-12-31 | The shared demo and e2e databases never open a future period |
+| Test load | Builders run targeted tests; each critic runs full Pytest + Vitest on a frozen snapshot of the tree through `run_locked_d6.py` (pid-based staleness) | Standard gauntlet process; snapshots keep critics' runs stable while other pieces build |
+
+## Enterprise comparison (Day 6)
+
+Procore, Viewpoint Vista and Sage 300 CRE: `docs/enterprise/day-06-project-finance-comparison.md`. Procore and Vista
+claims cite vendor help pages; every Sage 300 CRE claim is unsourced (the vendor site refused automated access) and is
+flagged as such, to be sourced or cut before Video 6 is recorded.
+
 ## Enterprise comparison (Day 5)
 
 Kyriba and FIS Quantum are the comparison named by the build prompt (PART 9 Day 5). No vendor documentation was

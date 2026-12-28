@@ -1,8 +1,9 @@
 import type { ApprovalItem, ApprovalType } from '../../types/ap'
+import type { ProjectApprovalType } from '../../types/projects'
 import type { TreasuryApprovalType } from '../../types/treasury'
 
-/** Every kind the queue can hold: Days 3-4 plus the Day 5 treasury kinds (see types/treasury.ts). */
-export type AnyApprovalType = ApprovalType | TreasuryApprovalType
+/** Every kind the queue can hold: Days 3-4, the Day 5 treasury kinds (types/treasury.ts) and the Day 6 project kinds (types/projects.ts). */
+export type AnyApprovalType = ApprovalType | TreasuryApprovalType | ProjectApprovalType
 
 export const APPROVAL_TYPE_LABEL: Record<AnyApprovalType, string> = {
   purchase_order: 'Purchase orders',
@@ -20,6 +21,12 @@ export const APPROVAL_TYPE_LABEL: Record<AnyApprovalType, string> = {
   fx_revaluation: 'FX revaluations',
   fx_transaction: 'FX transactions',
   intercompany_transaction: 'Intercompany transfers',
+  project_budget: 'Project budgets',
+  project_take_on: 'Project take-ons',
+  project_variation: 'Project variations',
+  project_forecast: 'Project forecasts',
+  work_in_progress: 'Work-in-progress valuations',
+  retention_release: 'Retention releases',
 }
 
 export const APPROVAL_TYPE_SINGULAR: Record<AnyApprovalType, string> = {
@@ -38,6 +45,12 @@ export const APPROVAL_TYPE_SINGULAR: Record<AnyApprovalType, string> = {
   fx_revaluation: 'FX revaluation',
   fx_transaction: 'FX transaction',
   intercompany_transaction: 'Intercompany transfer',
+  project_budget: 'Project budget',
+  project_take_on: 'Project take-on',
+  project_variation: 'Project variation',
+  project_forecast: 'Project forecast',
+  work_in_progress: 'Work-in-progress valuation',
+  retention_release: 'Retention release',
 }
 
 /** Display order of the groups on the approvals page. */
@@ -57,6 +70,12 @@ export const APPROVAL_TYPE_ORDER: AnyApprovalType[] = [
   'fx_revaluation',
   'fx_transaction',
   'intercompany_transaction',
+  'project_budget',
+  'project_take_on',
+  'project_variation',
+  'project_forecast',
+  'work_in_progress',
+  'retention_release',
 ]
 
 /** Where each kind of document opens. A kind with no entry is shown as plain text, never as a link to nothing. */
@@ -79,7 +98,19 @@ const APPROVAL_PATH: Partial<Record<AnyApprovalType, (id: number) => string>> = 
   intercompany_transaction: (id) => `/treasury/intercompany/${id}`,
 }
 
-export function approvalPath(item: { type: AnyApprovalType; id: number }): string | null {
+/** Project kinds open under their project, so they need the item's `project_id`; without it the number is shown as text. */
+const PROJECT_APPROVAL_PATH: Partial<Record<AnyApprovalType, (projectId: number, id: number) => string>> = {
+  project_budget: (projectId) => `/projects/${projectId}/budget`,
+  project_take_on: (projectId) => `/projects/${projectId}/budget`,
+  project_variation: (projectId) => `/projects/${projectId}/variations`,
+  project_forecast: (projectId) => `/projects/${projectId}/forecasts`,
+  work_in_progress: (projectId) => `/projects/${projectId}/billing`,
+  retention_release: (projectId, id) => `/projects/${projectId}/retention/releases/${id}`,
+}
+
+export function approvalPath(item: { type: AnyApprovalType; id: number; project_id?: number | null }): string | null {
+  const projectPath = PROJECT_APPROVAL_PATH[item.type]
+  if (projectPath) return item.project_id ? projectPath(item.project_id, item.id) : null
   return APPROVAL_PATH[item.type]?.(item.id) ?? null
 }
 

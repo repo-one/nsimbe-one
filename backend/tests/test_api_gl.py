@@ -587,6 +587,12 @@ def test_accounts_and_projects(gl_env):
         "project_type",
         "currency_code",
         "status",
+        # Day 6 (AC1), added by a Day 6 piece: the project record fields
+        "start_on",
+        "planned_completion_on",
+        "client",
+        "project_manager",
+        "description",
     }
     assert (
         gl_env.client("group.fd")

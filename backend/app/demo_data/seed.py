@@ -1,5 +1,6 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
-Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates).
+Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates, Day 6
+project permissions and project master data).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
@@ -14,6 +15,11 @@ Day 5 (seed version day05.1) adds the 10 Day 5 permissions, the 2 intercompany G
 40 -> 42) and 496 synthetic demo exchange rates (source synthetic_demo, one per day 2026-09-30 to
 2026-11-30 for eight pairs; never EURGBP). Still no transactions: no contracts, revaluations, FX
 transactions, intercompany records or journals (the bar journeys post them through the app).
+Day 6 (seed version day06.1) adds the 8 Day 6 permissions (22 grants) and the project master data
+of all 12 projects (start and planned completion dates, client customer, project manager,
+description; demo values). Still no transactions and no Day 6 workflow records: no budgets,
+take-ons, variations, forecasts, WIP, retention releases or contracts (the bar journeys create
+them through the app).
 
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
@@ -49,10 +55,12 @@ from app.demo_data import (
     day3_access,
     day4_access,
     day5_access,
+    day6_access,
     exchange_rates,
     gl_access,
     gl_reference,
     people,
+    project_master,
     suppliers,
 )
 from app.demo_data import periods as period_data
@@ -175,6 +183,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     day3_access.insert_day3_access(session)
     day4_access.insert_day4_access(session)
     day5_access.insert_day5_access(session)
+    day6_access.insert_day6_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     people.insert_users(session, password)
@@ -183,6 +192,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     exchange_rates.insert_exchange_rates(session)
     suppliers.insert_suppliers(session)
     customers.insert_customers(session)
+    project_master.insert_project_master(session)
     contractors.insert_contractors(session, demo_date)
     banking.insert_bank_accounts(session)
     insert_settings(session, demo_date)

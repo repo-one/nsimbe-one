@@ -91,6 +91,9 @@ export interface ScenarioC {
     retention: { rate_pct: string }
     payment_terms: { due_date: string }
     receipt: { date: string; amount_minor: number; customer_reference: string }
+    /** Day 6: the two retention releases (certificate, release invoice and the dates). */
+    retention_release_1: ReleaseInput
+    retention_release_2: ReleaseInput
   }
   expected: {
     journals: ScenarioJournal[]
@@ -101,6 +104,70 @@ export interface ScenarioC {
       receipt_2026_10_30_minor: number
       trade_debtor_inv_uk_1195_after_receipt_minor: number
       retention_held_2026_10_31_minor: number
+      release_1_2026_11_20_minor: number
+      retention_held_after_release_1_minor: number
+      release_2_2027_11_22_minor: number
+      retention_held_after_release_2_minor: number
+      total_cash_received_for_invoice_minor: number
+    }
+  }
+}
+
+/** One retention release of scenario C (`retention_release_1`, `retention_release_2`). */
+export interface ReleaseInput {
+  trigger: string
+  share_pct: string
+  certificate: string
+  certificate_date: string
+  release_invoice: string
+  release_invoice_date: string
+  received_date: string
+}
+
+/** Scenario F (project overrun), Day 6. Only the parts the journey reads are typed. */
+export interface ScenarioF {
+  entity: string
+  functional_currency: string
+  inputs: {
+    project: { code: string; name: string; contract: string; customer: string; customer_code: string }
+    reporting_date: string
+    contract_value_minor: number
+    original_cost_budget_minor: number
+    actual_cost_to_date_minor: number
+    actual_cost_breakdown: Record<string, number>
+    open_commitments_minor: number
+    open_commitments_breakdown: Record<string, number>
+    uncommitted_estimate_to_complete_minor: number
+    billed_to_date_minor: number
+  }
+  expected: {
+    journals: ScenarioJournal[]
+    figures: Record<string, number | string | boolean>
+  }
+}
+
+/** `backend/tests/fixtures/day6_demo.yaml`: the non-bar demo inputs shared by every Day 6 test (converted by global setup). */
+export interface Day6Demo {
+  bth: {
+    project_code: string
+    contract: { contract_number: string; signed_on: string; billing_basis: string; retention_rate: string }
+    take_on: { take_on_date: string; reference: string; notes: string }
+    budget_lines: Record<string, number>
+    forecast: { forecast_date: string; commentary: string; lines: Record<string, number> }
+    purchase_orders: { key: string; supplier_code: string; order_date: string; account_code: string; description: string; amount_minor: number }[]
+    demo_users: Record<string, string>
+  }
+  tiu: {
+    project_code: string
+    contract: {
+      contract_number: string
+      contract_value_minor: number
+      signed_on: string
+      billing_basis: string
+      retention_rate: string
+      retention_release_1_share: string
+      defects_period_months: number
+      expected_completion_on: string
     }
   }
 }
@@ -184,9 +251,14 @@ export interface ScenarioContract {
   }
 }
 
-function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'E' | 'G' | 'H' | 'K'): T {
+function load<T>(id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'K'): T {
   return JSON.parse(readFileSync(path.join(runDir(), `bar-${id}.json`), 'utf8')) as T
 }
+
+export const loadScenarioF = () => load<ScenarioF>('F')
+
+/** The Day 6 demo inputs (day6_demo.yaml), converted to JSON by global setup. Not bar figures. */
+export const loadDay6Demo = () => JSON.parse(readFileSync(path.join(runDir(), 'demo-d6.json'), 'utf8')) as Day6Demo
 
 export const loadScenarioA = () => load<ScenarioA>('A')
 export const loadScenarioB = () => load<ScenarioB>('B')

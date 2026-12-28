@@ -134,7 +134,9 @@ def subledger_balance(session: Session, company_id: int, account_code: str, as_a
         )
         return due - received
     if account_code == "1110":
-        return _total(
+        # Retention withheld on approved invoices, less the gross of approved retention_release
+        # invoices (Day 6): a release credits 1110 but carries no retention of its own.
+        withheld = _total(
             session,
             select(func.coalesce(func.sum(CustomerInvoice.functional_retention_minor), 0)).where(
                 CustomerInvoice.company_id == company_id,
@@ -142,6 +144,16 @@ def subledger_balance(session: Session, company_id: int, account_code: str, as_a
                 _gl_date_before(CustomerInvoice, as_at),
             ),
         )
+        released = _total(
+            session,
+            select(func.coalesce(func.sum(CustomerInvoice.functional_gross_minor), 0)).where(
+                CustomerInvoice.company_id == company_id,
+                CustomerInvoice.status == "approved",
+                CustomerInvoice.invoice_kind == "retention_release",
+                _gl_date_before(CustomerInvoice, as_at),
+            ),
+        )
+        return withheld - released
     raise err("invalid_account", f"{account_code} has no sub-ledger.", 422)
 
 

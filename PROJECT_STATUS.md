@@ -1,13 +1,11 @@
 # Project status
 
-> This is part 5 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
+> This is part 6 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
 
 Updated: 2026-11-19 by the Day 5 stage lead (Day 1-4 history kept as written).
 
 ## Current day
-Day 5 — FX and treasury. **Gate: HELD 2026-11-19** — every piece stopped under gauntlet rule 2 and bar items E, A (FX)
-and the €2m contract match exactly; the full 4-viewport Playwright gate run was not finished at commit (machine load;
-The product owner chose to commit with the gate held). Report: `docs/stage-reports/day-05.md`.
+Day 6: Project finance. Its section is at the end of this page.
 
 ## Completed days
 - Day 1 — Foundation and company infrastructure (gate passed 2026-11-16).
@@ -142,3 +140,20 @@ None.
    extends `contracts` / `contract_milestones` (do not replace them).
 3. Day 7 must adopt the G-J2 stand-in (post G-J1, not G-J2 again). Day 9 approves and posts E-J1 (left Proposed).
 4. Record Videos 2-5 from `docs/video-series/` (nothing recorded yet).
+
+## Day 6 — Construction project finance (Day 6 stage lead; only this section is Day 6's)
+Status: **GATE PASSED (2026-11-24)** (started 2026-11-19 ~01:00, after the product owner chose to start Day 6 with Day 5's gate HELD).
+Stage report: `docs/stage-reports/day-06.md`. Plan and contract: `docs/architecture/day-06-plan.md`.
+Round log: `docs/stage-reports/day-06-rounds.md`. Backlog: `docs/stage-reports/day-06-backlog.md`.
+Gate run (lead, suite lock): Pytest 3194 passed (2026-11-22); Vitest 36 files / 705 passed (2026-11-22); Playwright
+all specs, 4 viewports, axe: 1067 passed, 0 failed, 45 skipped by design (2026-11-24; the 22 Nov attempt was cut
+off at test 617 when the session ended and was re-run in full on the unchanged tree).
+Versions: migration head `0006_day6_project_finance` (69 tables, 182 triggers); seed `day06.1` (61 permissions,
+269 grants; data quality 27 PASS / 0 FAIL / 23 N/A).
+Gauntlet: P1 1, P2 2, P3 2, P4 1, P5 3, P6 4, P7 2, P8 2 rounds; every piece stopped under rule 2; no escalations;
+two findings downgraded with reasons (B6-P8-1, B6-P7-3).
+Open: Video 6 not recorded; Sage 300 CRE comparison unsourced; non-blocking backlog items in `day-06-backlog.md`.
+Bar items: F (project overrun), C (retention releases C-J3..C-J6, disclosure). Lead decisions recorded in the plan:
+D1 F's pre-go-live history enters as a project take-on (not posted to the ledger, so H's October is untouched);
+D2 C-J4..C-J6 fall in future periods: asserted in isolated test databases with those periods opened and in a second
+Playwright backend seeded with demo date 2027-12-31; the shared demo/e2e databases never open a future period.

@@ -13,15 +13,17 @@ import { arApi } from '../../services/arApi'
 import { glApi } from '../../services/glApi'
 import { formatMoney } from '../../services/money'
 import { treasuryApi } from '../../services/treasuryApi'
-import type { Contract, ContractFxSummary, ContractInput, ContractMilestone, ContractSummary, CurrencyInfo } from '../../types/treasury'
+import type { BillingBasis, Contract, ContractFxSummary, ContractInput, ContractMilestone, ContractSummary, CurrencyInfo } from '../../types/treasury'
 import type { CustomerSummary } from '../../types/ar'
 import type { ProjectRef } from '../../types/gl'
 import { useCompany, useCurrencyFor, useDocLink, type DetailContext } from '../documents/documentCommon'
-import { Amount, BackLink, DetailList, DetailShell, Field, ResultNotice, StatusBadge } from '../documents/DocumentUi'
+import { Amount, BackLink, DetailList, DetailShell, Field, GuardedLink, ResultNotice, StatusBadge } from '../documents/DocumentUi'
 import { ErrorSummary, FormActions, FormField } from '../documents/FormKit'
 import { summaryItems, useSubmission, type FieldErrors } from '../documents/formState'
 import { ConfirmDialog } from '../gl/GlUi'
-import { Figure, RowList, type RowColumn } from '../bank/bankUi'
+import { parseDefectsMonths, parseReleaseShare, parseRetentionRate } from '../projects/projectsMath'
+import { Figure, type RowColumn } from '../bank/bankUi'
+import { RowList } from '../projects/projectsUi'
 import { StatusList } from './StatusList'
 import { EntityGate } from './TreasuryLayout'
 import { CONTRACT_FIGURES, PAGE_SIZE, TODAY, useDateField } from './treasuryCommon'
@@ -116,7 +118,10 @@ export function ContractsPage() {
 // ---- Register a contract --------------------------------------------------------------------------------------------
 
 const NUMBER_PATTERN = /^CT-(UK|EU|ME)-\d{4}-\d{3}$/
-const blankMilestone = (): MilestoneDraft => ({ code: '', description: '', share: '', amount: '' })
+type ContractMilestoneDraft = MilestoneDraft & { plannedOn: string }
+const blankMilestone = (): ContractMilestoneDraft => ({ code: '', description: '', share: '', amount: '', plannedOn: '' })
+const isBlankMilestone = (row: ContractMilestoneDraft): boolean => row.code.trim() === '' && row.description.trim() === '' && row.share.trim() === '' && row.amount.trim() === '' && row.plannedOn === ''
+const BILLING_BASIS_LABEL: Record<BillingBasis, string> = { milestones: 'Milestones', applications: 'Interim applications' }
 
 interface FormLoads {
   customers: CustomerSummary[]
@@ -139,17 +144,25 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
   const [currency, setCurrency] = useState(functional)
   const [value, setValue] = useState('')
   const [signedOn, setSignedOn] = useState('')
-  const [milestones, setMilestones] = useState<MilestoneDraft[]>([blankMilestone()])
+  const [basis, setBasis] = useState<BillingBasis>('milestones')
+  const [retentionRate, setRetentionRate] = useState('0.00')
+  const [release1Share, setRelease1Share] = useState('50.00')
+  const [defectsMonths, setDefectsMonths] = useState('12')
+  const [expectedCompletion, setExpectedCompletion] = useState('')
+  const [milestones, setMilestones] = useState<ContractMilestoneDraft[]>([blankMilestone()])
   const [errors, setErrors] = useState<FieldErrors>({})
-  const ids = { number: `${base}-number`, customer: `${base}-customer`, project: `${base}-project`, title: `${base}-title`, currency: `${base}-currency`, value: `${base}-value`, signed: `${base}-signed` }
+  const ids = { number: `${base}-number`, customer: `${base}-customer`, project: `${base}-project`, title: `${base}-title`, currency: `${base}-currency`, value: `${base}-value`, signed: `${base}-signed`, basis: `${base}-basis`, retentionRate: `${base}-retention-rate`, release1Share: `${base}-release-share`, defects: `${base}-defects`, expected: `${base}-expected` }
   const units = currencies.find((entry) => entry.code === currency)?.minor_units ?? 2
   const parsedValue = parsePositiveAmount(value, units)
-  const totals = milestoneTotals(milestones, units)
+  // Interim applications may have no milestones at all: blank rows are ignored; any row that is filled in follows the Day 5 rules.
+  const rows = basis === 'applications' ? milestones.filter((row) => !isBlankMilestone(row)) : milestones
+  const totals = milestoneTotals(rows, units)
   const fmt = useCurrencyFor()(currency)
+  const checkAgreement = rows.length > 0
   const amountsAgree = parsedValue.ok && totals.allParsed && totals.amountMinor === parsedValue.value
   const sharesAgree = totals.allParsed && totals.shareCenti === 10000
 
-  const setRow = (index: number, change: Partial<MilestoneDraft>) => setMilestones((rows) => rows.map((row, position) => (position === index ? { ...row, ...change } : row)))
+  const setRow = (index: number, change: Partial<ContractMilestoneDraft>) => setMilestones((rows) => rows.map((row, position) => (position === index ? { ...row, ...change } : row)))
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -160,7 +173,14 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
     if (!parsedValue.ok) found.value = parsedValue.error
     if (!isIsoDate(signedOn)) found.signed = 'Enter the date the contract was signed.'
     const codes = new Set<string>()
+    const rate = parseRetentionRate(retentionRate)
+    const firstShare = parseReleaseShare(release1Share)
+    const defects = parseDefectsMonths(defectsMonths)
+    if (!rate.ok) found.retentionRate = rate.error
+    if (!firstShare.ok) found.release1Share = firstShare.error
+    if (!defects.ok) found.defects = defects.error
     milestones.forEach((row, index) => {
+      if (basis === 'applications' && isBlankMilestone(row)) return
       if (row.code.trim() === '') found[`code${index}`] = 'Enter a code.'
       else if (codes.has(row.code.trim())) found[`code${index}`] = 'This code is used by another milestone.'
       codes.add(row.code.trim())
@@ -170,10 +190,10 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
       const amount = parsePositiveAmount(row.amount, units)
       if (!amount.ok) found[`amount${index}`] = amount.error
     })
-    if (parsedValue.ok && totals.allParsed && !amountsAgree) found.amounts = 'The milestone amounts must add up to the contract value.'
-    if (totals.allParsed && !sharesAgree) found.shares = 'The milestone shares must add up to 100.00.'
+    if (checkAgreement && parsedValue.ok && totals.allParsed && !amountsAgree) found.amounts = 'The milestone amounts must add up to the contract value.'
+    if (checkAgreement && totals.allParsed && !sharesAgree) found.shares = 'The milestone shares must add up to 100.00.'
     setErrors(found)
-    if (Object.keys(found).length > 0 || !parsedValue.ok) {
+    if (Object.keys(found).length > 0 || !parsedValue.ok || !rate.ok || !firstShare.ok || !defects.ok) {
       submission.stop()
       return
     }
@@ -186,11 +206,17 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
       currency_code: currency,
       contract_value_minor: parsedValue.value,
       signed_on: signedOn,
-      milestones: milestones.map((row) => ({
+      billing_basis: basis,
+      retention_rate: rate.value,
+      retention_release_1_share: firstShare.value,
+      defects_period_months: defects.value,
+      ...(expectedCompletion === '' ? {} : { expected_completion_on: expectedCompletion }),
+      milestones: rows.map((row) => ({
         code: row.code.trim(),
         description: row.description.trim(),
         share_percent: shareText((parseShare(row.share) as { value: number }).value),
         amount_minor: (parsePositiveAmount(row.amount, units) as { value: number }).value,
+        ...(row.plannedOn === '' ? {} : { planned_on: row.plannedOn }),
       })),
     }
     await submission.run(
@@ -212,6 +238,9 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
     { key: 'title', label: 'Title', id: ids.title },
     { key: 'value', label: 'Contract value', id: ids.value },
     { key: 'signed', label: 'Signed on', id: ids.signed },
+    { key: 'retentionRate', label: 'Retention rate', id: ids.retentionRate },
+    { key: 'release1Share', label: 'Released on practical completion', id: ids.release1Share },
+    { key: 'defects', label: 'Defects period', id: ids.defects },
     ...milestones.flatMap((_, index) => ['code', 'description', 'share', 'amount'].map((key) => ({ key: `${key}${index}`, label: `Milestone ${index + 1} ${key}`, id: `${base}-${key}${index}` }))),
   ]
   const items = summaryItems(fieldList, submission.tried ? shown : {}, submission.problem?.message ?? null)
@@ -281,15 +310,44 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
         </div>
       </section>
 
+      <section aria-labelledby={`${base}-terms`} className="panel space-y-3 p-4">
+        <h2 id={`${base}-terms`}>Billing and retention terms</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <FormField id={ids.basis} label="Billing basis" required hint={basis === 'applications' ? 'Interim applications: milestones are optional.' : 'Milestones: at least one milestone, adding up to the contract value.'}>
+            {(props) => (
+              <select {...props} className="field" value={basis} onChange={(event) => setBasis(event.target.value as BillingBasis)}>
+                {(Object.keys(BILLING_BASIS_LABEL) as BillingBasis[]).map((value) => (
+                  <option key={value} value={value}>
+                    {BILLING_BASIS_LABEL[value]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+          <FormField id={ids.retentionRate} label="Retention rate (%)" required hint="0.00 to 20.00. Enter 0 for a contract without retention." error={show('retentionRate')}>
+            {(props) => <input {...props} className="field" inputMode="decimal" maxLength={5} value={retentionRate} onChange={(event) => setRetentionRate(event.target.value)} />}
+          </FormField>
+          <FormField id={ids.release1Share} label="Released on practical completion (%)" required hint="The share of the retention released at practical completion; the rest is released after the defects period." error={show('release1Share')}>
+            {(props) => <input {...props} className="field" inputMode="decimal" maxLength={5} value={release1Share} onChange={(event) => setRelease1Share(event.target.value)} />}
+          </FormField>
+          <FormField id={ids.defects} label="Defects period (months)" required hint="0 to 60." error={show('defects')}>
+            {(props) => <input {...props} className="field" inputMode="numeric" maxLength={2} value={defectsMonths} onChange={(event) => setDefectsMonths(event.target.value)} />}
+          </FormField>
+          <FormField id={ids.expected} label="Expected practical completion" required={false} hint="Used to date the retention release.">
+            {(props) => <input {...props} type="date" className="field w-44" value={expectedCompletion} onChange={(event) => setExpectedCompletion(event.target.value)} />}
+          </FormField>
+        </div>
+      </section>
+
       <section aria-labelledby={`${base}-milestones`} className="panel space-y-3 p-4">
-        <h2 id={`${base}-milestones`}>Milestones</h2>
-        <p className="meta">The milestone amounts must add up to the contract value and the shares to 100.00.</p>
+        <h2 id={`${base}-milestones`}>Milestones{basis === 'applications' ? ' (optional)' : ''}</h2>
+        <p className="meta">The milestone amounts must add up to the contract value and the shares to 100.00.{basis === 'applications' ? ' With interim applications you may leave the milestones empty.' : ''}</p>
         {milestones.map((row, index) => {
           const n = index + 1
           return (
             <fieldset key={index} className="space-y-2 rounded-md border border-line p-3">
               <legend className="px-1 font-semibold">Milestone {n}</legend>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <FormField id={`${base}-code${index}`} label={`Milestone ${n} code`} required error={show(`code${index}`)}>
                   {(props) => <input {...props} className="field" maxLength={20} value={row.code} onChange={(event) => setRow(index, { code: event.target.value })} />}
                 </FormField>
@@ -301,6 +359,9 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
                 </FormField>
                 <FormField id={`${base}-amount${index}`} label={`Milestone ${n} amount`} required error={show(`amount${index}`)}>
                   {(props) => <input {...props} className="field" inputMode="decimal" value={row.amount} onChange={(event) => setRow(index, { amount: event.target.value })} />}
+                </FormField>
+                <FormField id={`${base}-planned${index}`} label={`Milestone ${n} planned date`} required={false}>
+                  {(props) => <input {...props} type="date" className="field" value={row.plannedOn} onChange={(event) => setRow(index, { plannedOn: event.target.value })} />}
                 </FormField>
               </div>
               {milestones.length > 1 ? (
@@ -320,10 +381,10 @@ function ContractForm({ customers, projects, currencies }: FormLoads) {
         <dl aria-label="Milestone totals" data-testid="milestone-totals">
           <Figure term="Milestone amounts add up to" testId="amounts-total">
             {formatMoney(totals.amountMinor, fmt)}
-            {parsedValue.ok ? <span className="meta"> of {formatMoney(parsedValue.value, fmt)}: {amountsAgree ? 'they agree' : 'they do not agree yet'}</span> : null}
+            {parsedValue.ok ? <span className="meta"> of {formatMoney(parsedValue.value, fmt)}: {!checkAgreement ? 'no milestones entered' : amountsAgree ? 'they agree' : 'they do not agree yet'}</span> : null}
           </Figure>
           <Figure term="Milestone shares add up to" testId="shares-total">
-            {shareText(totals.shareCenti)}%<span className="meta"> of 100.00%: {sharesAgree ? 'they agree' : 'they do not agree yet'}</span>
+            {shareText(totals.shareCenti)}%<span className="meta"> of 100.00%: {!checkAgreement ? 'no milestones entered' : sharesAgree ? 'they agree' : 'they do not agree yet'}</span>
           </Figure>
         </dl>
       </section>
@@ -421,6 +482,7 @@ function MilestonesTable({ contract, onLink }: { contract: Contract; onLink: (mi
     { key: 'description', header: 'Description', cell: (row) => row.description },
     { key: 'share', header: 'Share', align: 'right', cell: (row) => <span className="num">{row.share_percent}%</span> },
     { key: 'amount', header: 'Amount', align: 'right', cell: (row) => <Amount minor={row.amount_minor} code={contract.currency_code} /> },
+    { key: 'planned', header: 'Planned', cell: (row) => (row.planned_on ? <span className="num whitespace-nowrap">{formatDate(row.planned_on)}</span> : <span className="meta">Not set</span>) },
     {
       key: 'invoice',
       header: 'Invoice',
@@ -532,14 +594,43 @@ function ContractView({ contract, context }: { contract: Contract; context: Deta
             </span>{' '}
             (looked up for the signed date)
           </Field>
+          <Field term="Billing basis">
+            <span data-testid="billing-basis">{BILLING_BASIS_LABEL[contract.billing_basis]}</span>
+          </Field>
+          <Field term="Retention">
+            <span data-testid="retention-terms">
+              {contract.retention_rate}% held; {contract.retention_release_1_share}% released on practical completion, the rest after a defects period of {contract.defects_period_months} {contract.defects_period_months === 1 ? 'month' : 'months'}
+            </span>
+          </Field>
+          <Field term="Expected practical completion">
+            <span className="num" data-testid="expected-completion">
+              {contract.expected_completion_on ? formatDate(contract.expected_completion_on) : 'Not set'}
+            </span>
+          </Field>
           <Field term="Registered by">
             {contract.created_by.full_name}, {formatTimestamp(contract.created_at)}
           </Field>
         </DetailList>
+        {contract.project ? (
+          <p className="mt-3" data-testid="project-links">
+            Project finance:{' '}
+            <GuardedLink permission="projects.finance.read" to={link(`/projects/${contract.project.id}/summary`)}>
+              {contract.project.code} summary
+            </GuardedLink>
+            {contract.retention_rate !== '0.00' ? (
+              <>
+                {', '}
+                <GuardedLink permission="projects.finance.read" to={link(`/projects/${contract.project.id}/retention`)}>
+                  retention schedule
+                </GuardedLink>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       </section>
       <section aria-labelledby="milestones-heading" className="space-y-2">
         <h2 id="milestones-heading">Milestones ({plural(contract.milestones_linked_count, 'invoice')} linked of {contract.milestones_count})</h2>
-        <MilestonesTable contract={contract} onLink={setLinking} />
+        {contract.milestones.length === 0 ? <EmptyState title="No milestones">This contract is billed on interim applications, so it has no milestones.</EmptyState> : <MilestonesTable contract={contract} onLink={setLinking} />}
       </section>
       <FxSummarySection contract={contract} />
       {linking ? (

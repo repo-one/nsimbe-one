@@ -2,7 +2,8 @@
 
 Everything is derived from APPROVED documents only (no snapshot tables): an invoice counts from its
 invoice date, a receipt from its receipt date. Retention held (1110) is shown separately and is
-never aged.
+never aged. A retention release invoice (Day 6) is an ordinary debtor and reduces the retention
+held by its gross.
 """
 
 from dataclasses import dataclass, field
@@ -218,6 +219,11 @@ def calculate_debtor_ageing(session: Session, company_id: int, as_at: date) -> D
         if invoice.retention_minor:
             entry.retention_held_minor += invoice.retention_minor
             entry.retention_held_functional_minor += invoice.functional_retention_minor
+        if invoice.invoice_kind == "retention_release":
+            # A release invoice reclassifies retention to a debtor: held falls by its gross, and
+            # the invoice itself is an ordinary debtor below (never revenue, never retention).
+            entry.retention_held_minor -= invoice.gross_minor
+            entry.retention_held_functional_minor -= invoice.functional_gross_minor
         received, cleared = settled.get(invoice.id, (0, 0))
         outstanding = invoice.amount_due_minor - received
         if outstanding == 0:
@@ -375,5 +381,8 @@ def generate_customer_statement(
         opening_balance_minor=opening,
         entries=entries,
         closing_balance_minor=balance,
-        retention_held_minor=sum(i.retention_minor for i in invoices),
+        retention_held_minor=sum(
+            i.retention_minor - (i.gross_minor if i.invoice_kind == "retention_release" else 0)
+            for i in invoices
+        ),
     )

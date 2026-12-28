@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useEntity } from '../../app/entity-context'
+import { useCan } from '../../app/permissions'
 import { EmptyState } from '../../components/DataState'
 import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, LockIcon, PencilIcon } from '../../components/icons'
 import { formatMoney, type CurrencyFormat } from '../../services/money'
 import type { Journal, JournalStatus, RejectionReason } from '../../types/gl'
-import { sourceDocumentLink } from '../documents/documentCommon'
+import { sourceDocumentLink, useDocLink } from '../documents/documentCommon'
 import { describeImbalance } from './journalForm'
 import { SOURCE_LABEL, STATUS_LABEL, glLink, useCurrencyFor } from './glCommon'
 
@@ -163,6 +164,8 @@ export function RejectionReasons({ reasons, imbalanceMinor, currency }: { reason
 
 export function JournalLinesTable({ journal, currency }: { journal: Journal; currency: CurrencyFormat }) {
   const currencyFor = useCurrencyFor()
+  const can = useCan()
+  const docLink = useDocLink()
   // Sub-ledger journals can carry foreign-currency lines: show currency, transaction amount and rate beside the functional figures.
   const showTransaction = journal.lines.some((line) => line.currency_code !== journal.currency_code)
   return (
@@ -206,7 +209,19 @@ export function JournalLinesTable({ journal, currency }: { journal: Journal; cur
                   <Money minor={line.transaction_amount_minor} currency={currencyFor(line.currency_code)} /> @ <span className="num">{line.exchange_rate}</span>
                 </td>
               ) : null}
-              <td>{line.project ? `${line.project.code} ${line.project.name}` : ''}</td>
+              <td>
+                {line.project ? (
+                  can('projects.finance.read') ? (
+                    <Link to={docLink(`/projects/${line.project.id}/summary`)} className="code">
+                      {`${line.project.code} ${line.project.name}`}
+                    </Link>
+                  ) : (
+                    `${line.project.code} ${line.project.name}`
+                  )
+                ) : (
+                  ''
+                )}
+              </td>
               <td>{line.cost_centre ? line.cost_centre.code : ''}</td>
               <td>{line.counterparty_code ? `${line.counterparty_code} (${line.counterparty_type ?? ''})` : ''}</td>
               <td>{line.reference ?? ''}</td>
