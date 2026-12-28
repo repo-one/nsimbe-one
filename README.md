@@ -9,17 +9,17 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 6 of 10: Project finance
+## Part 7 of 10: Payroll and expenses
 
-Everything in Part 5, plus construction projects: budgets, costs, commitments, variations, forecasts, profit on work in progress, and retention held back and released.
+Everything in Part 6, plus payroll and expenses: 250 made-up employees, payroll runs approved by someone else, payslips, expense claims and their repayment, and purchase requests. The payroll rules are simplified for the demonstration. They are not real tax rules.
 
-**Day 6 in 30 seconds**
+**Day 7 in 30 seconds**
 
-https://github.com/user-attachments/assets/e47e7a61-4642-49f8-9b2d-f8fb8766dd34
+https://github.com/user-attachments/assets/ead38edd-7bed-4ab9-b0ba-f070190b8d1b
 
-**Day 6, the longer look** (1 minute 20 seconds)
+**Day 7, the longer look** (1 minute 13 seconds)
 
-https://github.com/user-attachments/assets/441e63e4-5e9f-4c97-a834-78b04059788f
+https://github.com/user-attachments/assets/5726b4c1-1069-455e-9653-03084fd578a1
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
@@ -70,6 +70,14 @@ npm run e2e
 ```
 
 ## Earlier days
+
+**Day 6: project finance**, in 30 seconds
+
+https://github.com/user-attachments/assets/e47e7a61-4642-49f8-9b2d-f8fb8766dd34
+
+Day 6, the longer look (1 minute 20 seconds)
+
+https://github.com/user-attachments/assets/441e63e4-5e9f-4c97-a834-78b04059788f
 
 **Day 5: currency and treasury**, in 30 seconds
 
