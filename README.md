@@ -9,17 +9,17 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 5 of 10: Currency and treasury
+## Part 6 of 10: Project finance
 
-Everything in Part 4, plus currency and treasury: exchange rates, month-end revaluation, gains and losses on foreign payments, currency conversions, loans between the three companies, currency exposure and a cash forecast. The rates are made up for the demonstration.
+Everything in Part 5, plus construction projects: budgets, costs, commitments, variations, forecasts, profit on work in progress, and retention held back and released.
 
-**Day 5 in 30 seconds**
+**Day 6 in 30 seconds**
 
-https://github.com/user-attachments/assets/db4b36c5-87f6-475f-8e14-a62cc5e9e371
+https://github.com/user-attachments/assets/e47e7a61-4642-49f8-9b2d-f8fb8766dd34
 
-**Day 5, the longer look** (1 minute 18 seconds)
+**Day 6, the longer look** (1 minute 20 seconds)
 
-https://github.com/user-attachments/assets/84b7138c-abb2-4b11-9a9e-8b7d159d7587
+https://github.com/user-attachments/assets/441e63e4-5e9f-4c97-a834-78b04059788f
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
 stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
@@ -70,6 +70,14 @@ npm run e2e
 ```
 
 ## Earlier days
+
+**Day 5: currency and treasury**, in 30 seconds
+
+https://github.com/user-attachments/assets/db4b36c5-87f6-475f-8e14-a62cc5e9e371
+
+Day 5, the longer look (1 minute 18 seconds)
+
+https://github.com/user-attachments/assets/84b7138c-abb2-4b11-9a9e-8b7d159d7587
 
 **Day 4: bank reconciliation**, in 30 seconds
 
