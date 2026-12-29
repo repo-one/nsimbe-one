@@ -1,6 +1,6 @@
-# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
+# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
 
-Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury`, `0006_day6_project_finance` and `0007_day7_workforce_finance`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column.
+Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury`, `0006_day6_project_finance`, `0007_day7_workforce_finance` and `0008_day8_reporting_fpa`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column. Revision 0008 (Day 8) adds 12 reporting and FP&A tables in three more diagrams (15 to 17); it changes no existing table and adds no foreign key to a ledger table.
 
 Cardinality reads from the parent: `||` means exactly one, `|o` means zero or one, `o{` means zero or many. A NOT NULL FK gives `||--o{`. A nullable FK gives `|o--o{`.
 
@@ -1433,6 +1433,196 @@ Notes on the Day 7 relationships:
 - **Approver, preparer and rejecter** are separate foreign keys to `users` on `payroll_runs`, `expense_reports`, `expense_reimbursement_batches` and `purchase_requisitions`; CHECKs keep the approver apart from the preparer (run, batch) or requester (requisition).
 - **Not drawn:** the 86 Day 7 triggers (listed in `data-dictionary.md`), the references by value from journal lines to an employee (above), and the tables that are not built (`timesheet_approvals` and employee timesheets: the Day 3 timesheet row already holds the decision and the cost-flow view reads it; `payroll_deductions`: folded into `payroll_components`; a separate `expense_receipts` table: no receipt images are stored).
 
+## Day 8 entities (revision 0008)
+
+Migration `0008_day8_reporting_fpa` adds 12 tables in three groups: the statement definitions and their mapping to the chart (diagram 15), budgets, forecast versions, scenarios and assumptions (diagram 16), and management accounts packs, their commentary and the report-run log (diagram 17). 42 foreign keys are drawn. No existing table gets a column or a foreign key, and no Day 8 table points at a ledger table: **nothing in Day 8 stores a balance or a journal link**, every statement, KPI, variance, outturn and pack figure is computed from `ledger_entries` when asked (plan D4).
+
+### Diagram 15: statement definitions and their mapping to the chart of accounts
+
+```mermaid
+erDiagram
+    report_definitions {
+        INTEGER id PK
+    }
+    report_lines {
+        INTEGER id PK
+        INTEGER definition_id FK
+    }
+    report_line_accounts {
+        INTEGER id PK
+        INTEGER account_id FK
+        INTEGER line_id FK
+        INTEGER definition_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+
+    chart_of_accounts ||--o{ report_line_accounts : "account_id (NOT NULL)"
+    report_definitions ||--o{ report_line_accounts : "definition_id (NOT NULL)"
+    report_definitions ||--o{ report_lines : "definition_id (NOT NULL)"
+    report_lines ||--o{ report_line_accounts : "line_id (NOT NULL)"
+```
+
+4 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: chart_of_accounts.
+
+### Diagram 16: budgets, forecast versions, scenarios and assumptions
+
+```mermaid
+erDiagram
+    budgets {
+        INTEGER id PK
+        INTEGER rejected_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER company_id FK
+    }
+    budget_lines {
+        INTEGER id PK
+        INTEGER period_id FK
+        INTEGER account_id FK
+        INTEGER budget_id FK
+    }
+    forecast_versions {
+        INTEGER id PK
+        INTEGER rejected_by_user_id FK
+        INTEGER approved_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER actuals_through_period_id FK
+        INTEGER copied_from_id FK
+        INTEGER base_budget_id FK
+        INTEGER company_id FK
+    }
+    forecast_lines {
+        INTEGER id PK
+        INTEGER period_id FK
+        INTEGER account_id FK
+        INTEGER version_id FK
+    }
+    forecast_scenarios {
+        INTEGER id PK
+        INTEGER created_by_user_id FK
+        INTEGER base_version_id FK
+        INTEGER company_id FK
+    }
+    forecast_assumptions {
+        INTEGER id PK
+        INTEGER from_period_id FK
+        INTEGER scenario_id FK
+        INTEGER version_id FK
+    }
+    chart_of_accounts {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    budgets ||--o{ budget_lines : "budget_id (NOT NULL)"
+    budgets ||--o{ forecast_versions : "base_budget_id (NOT NULL)"
+    chart_of_accounts ||--o{ budget_lines : "account_id (NOT NULL)"
+    chart_of_accounts ||--o{ forecast_lines : "account_id (NOT NULL)"
+    companies ||--o{ budgets : "company_id (NOT NULL)"
+    companies ||--o{ forecast_scenarios : "company_id (NOT NULL)"
+    companies ||--o{ forecast_versions : "company_id (NOT NULL)"
+    financial_periods ||--o{ budget_lines : "period_id (NOT NULL)"
+    financial_periods ||--o{ forecast_assumptions : "from_period_id (NOT NULL)"
+    financial_periods ||--o{ forecast_lines : "period_id (NOT NULL)"
+    financial_periods ||--o{ forecast_versions : "actuals_through_period_id (NOT NULL)"
+    forecast_scenarios |o--o{ forecast_assumptions : "scenario_id (nullable)"
+    forecast_versions |o--o{ forecast_assumptions : "version_id (nullable)"
+    forecast_versions ||--o{ forecast_lines : "version_id (NOT NULL)"
+    forecast_versions ||--o{ forecast_scenarios : "base_version_id (NOT NULL)"
+    forecast_versions |o--o{ forecast_versions : "copied_from_id (nullable)"
+    users |o--o{ budgets : "approved_by_user_id (nullable)"
+    users ||--o{ budgets : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ budgets : "rejected_by_user_id (nullable)"
+    users |o--o{ budgets : "submitted_by_user_id (nullable)"
+    users ||--o{ forecast_scenarios : "created_by_user_id (NOT NULL)"
+    users |o--o{ forecast_versions : "approved_by_user_id (nullable)"
+    users ||--o{ forecast_versions : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ forecast_versions : "rejected_by_user_id (nullable)"
+    users |o--o{ forecast_versions : "submitted_by_user_id (nullable)"
+```
+
+25 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: chart_of_accounts, companies, financial_periods, users.
+
+### Diagram 17: management accounts packs, their commentary and the report-run log
+
+```mermaid
+erDiagram
+    management_accounts {
+        INTEGER id PK
+        INTEGER returned_by_user_id FK
+        INTEGER issued_by_user_id FK
+        INTEGER submitted_by_user_id FK
+        INTEGER prepared_by_user_id FK
+        INTEGER forecast_version_id FK
+        INTEGER budget_id FK
+        INTEGER period_id FK
+        INTEGER company_id FK
+    }
+    management_account_comments {
+        INTEGER id PK
+        INTEGER author_user_id FK
+        INTEGER pack_id FK
+    }
+    report_runs {
+        INTEGER id PK
+        INTEGER generated_by_user_id FK
+        INTEGER management_account_id FK
+        INTEGER company_id FK
+    }
+    budgets {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    forecast_versions {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    budgets |o--o{ management_accounts : "budget_id (nullable)"
+    companies ||--o{ management_accounts : "company_id (NOT NULL)"
+    companies ||--o{ report_runs : "company_id (NOT NULL)"
+    financial_periods ||--o{ management_accounts : "period_id (NOT NULL)"
+    forecast_versions |o--o{ management_accounts : "forecast_version_id (nullable)"
+    management_accounts ||--o{ management_account_comments : "pack_id (NOT NULL)"
+    management_accounts |o--o{ report_runs : "management_account_id (nullable)"
+    users ||--o{ management_account_comments : "author_user_id (NOT NULL)"
+    users |o--o{ management_accounts : "issued_by_user_id (nullable)"
+    users ||--o{ management_accounts : "prepared_by_user_id (NOT NULL)"
+    users |o--o{ management_accounts : "returned_by_user_id (nullable)"
+    users |o--o{ management_accounts : "submitted_by_user_id (nullable)"
+    users ||--o{ report_runs : "generated_by_user_id (NOT NULL)"
+```
+
+13 foreign keys drawn. Tables drawn only as stubs (PK only) because they belong to another diagram or day: budgets, companies, financial_periods, forecast_versions, users.
+
+Notes on the Day 8 relationships:
+
+- **Statement definitions are data.** `report_lines` belong to a `report_definitions` row (`PL-STD`, `BS-STD`, `CF-INDIRECT`); `report_line_accounts` maps a chart account to one line of a definition (UNIQUE per definition) and carries `definition_id` next to `line_id` (a trigger keeps the line inside the same definition). There is no foreign key from a statement line to the ledger: the engine joins the mapped accounts to `ledger_entries` at read time.
+- **A budget owns its lines; a forecast version points at a budget.** `budget_lines` and `forecast_lines` are the only amount-bearing rows, both plan figures on P&L accounts by period. `forecast_versions.base_budget_id` is NOT NULL (a forecast starts from an approved budget), `copied_from_id` is a nullable self-reference, and `actuals_through_period_id` marks the boundary after which forecast lines may exist; months up to it are read live from the ledger and never stored.
+- **Scenarios hold assumptions, not results.** `forecast_scenarios.base_version_id` names the version a what-if starts from. `forecast_assumptions` belongs to exactly one of a scenario or a version (CHECK `one_owner`, hence the two nullable foreign keys). A scenario result is computed on read and never stored.
+- **A pack is workflow state.** `management_accounts` points at its company, month (`financial_periods`) and optionally a budget and a forecast version; the figures are composed live. `management_account_comments` is the only text a pack stores. `report_runs` optionally points at the pack it belongs to.
+- **Users.** `budgets`, `forecast_versions` and `management_accounts` each carry separate foreign keys to `users` for the preparer, submitter, approver or issuer, rejecter or returner; CHECKs keep the approver or issuer apart from the preparer.
+- **Not drawn:** the 47 Day 8 triggers (listed in `data-dictionary.md`), the two partial unique indexes (one approved budget per company and fiscal year; one non-returned pack per company and month), and the tables that are **not built**: `financial_kpis` and `reporting_snapshots` (a stored KPI or snapshot would be a second source of balances) and `export_jobs` (exports are synchronous; `report_runs` logs them).
+
 ## Seed dependency order
 
 Derived from the FKs. A table must be loaded after every table it references.
@@ -1498,5 +1688,14 @@ Day 7 additions (migration 0007). The seed (version `day07.1`) inserts rows into
 33. `employee_pay_elements`, `expense_approvals`, `expense_lines`, `payroll_components`, `payroll_cost_allocations`, `payroll_employees`
 
 `seed --reset` deletes in reverse: the Day 7 tables are emptied before the Day 6, Day 5, Day 4, Day 3 and Day 2 tables because they point at `journal_headers`, `bank_accounts`, `projects` and `chart_of_accounts`. As on Days 5 and 6, the reset drops every trigger inside its own transaction, deletes, and recreates them all.
+
+Day 8 additions (migration 0008). The seed (version `day08.1`) inserts rows into three of the 12 new tables: `report_definitions` (3), `report_lines` (70) and `report_line_accounts` (46), through `seed_report_definitions`; the other nine tables are empty at seed time and written at runtime (the demonstration budget is imported through the application, never seeded). It also adds 11 Day 8 permissions (43 role grants: 85 permissions and 369 grants in all); the chart is unchanged (46 accounts). Load order derived from the foreign keys:
+
+34. `budgets`, `report_definitions`
+35. `budget_lines`, `forecast_versions`, `report_lines`
+36. `forecast_lines`, `forecast_scenarios`, `management_accounts`, `report_line_accounts`
+37. `forecast_assumptions`, `management_account_comments`, `report_runs`
+
+`seed --reset` deletes in reverse (children before parents, the metadata dependency order): the Day 8 tables are emptied before `financial_periods`, `chart_of_accounts` and `users` because they point at them.
 
 `seed --reset` deletes every table's rows in the reverse of the models' foreign-key dependency order (children before parents, so `ledger_entries` and `journal_lines` before `journal_headers`); it suspends and restores the triggers inside its transaction (see `DATABASE_DESIGN.md` section 5).

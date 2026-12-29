@@ -1,10 +1,10 @@
-# Database design (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
+# Database design (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
 `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`,
-`0005_day5_fx_treasury`, `0006_day6_project_finance` and `0007_day7_workforce_finance`, as it exists after Day 7 (86 tables including `alembic_version`, 268 triggers). Sections 1 to 8
+`0005_day5_fx_treasury`, `0006_day6_project_finance`, `0007_day7_workforce_finance` and `0008_day8_reporting_fpa`, as it exists after Day 8 (98 tables including `alembic_version`, 315 triggers). Sections 1 to 8
 are the Day 1 and Day 2 design, updated where later days change them; section 9 is the Day 3 design, section 10 the
-Day 4 design, section 11 the Day 5 design, section 12 the Day 6 design and section 13 the Day 7 design. This is a design document: it explains the
+Day 4 design, section 11 the Day 5 design, section 12 the Day 6 design, section 13 the Day 7 design and section 14 the Day 8 design. This is a design document: it explains the
 structure, the decisions behind it and where each rule is enforced. Column-by-column detail is not
 repeated here; see:
 
@@ -17,7 +17,7 @@ repeated here; see:
 - [`API_SPECIFICATION.md`](API_SPECIFICATION.md): how the API reads and writes these tables.
 
 The code is the source of truth: `backend/migrations/versions/0001_day1_foundation.py`,
-`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py`, `0005_day5_fx_treasury.py`, `0006_day6_project_finance.py` and `0007_day7_workforce_finance.py` (schema and triggers), `backend/app/models/` (ORM),
+`0002_day2_general_ledger.py`, `0003_day3_ap_ar_contractors.py`, `0004_day4_banking_reconciliation.py`, `0005_day5_fx_treasury.py`, `0006_day6_project_finance.py`, `0007_day7_workforce_finance.py` and `0008_day8_reporting_fpa.py` (schema and triggers), `backend/app/models/` (ORM),
 `backend/app/database/` (engine, naming convention), `backend/app/engines/ledger/` (the accounting
 engine that writes the Day 2 tables), `backend/app/engines/{ap,ar,contractors}/` and `fx_rates.py`, `numbering.py` (the Day 3 engines), `backend/app/engines/banking/` (the Day 4 engines), `backend/app/engines/fx/` and `backend/app/engines/treasury/` (the Day 5 engines), `backend/app/engines/projects/` (Day 6), `backend/app/engines/payroll/`, `backend/app/engines/expenses/`, `backend/app/engines/ap/requisitions.py` and `backend/app/engines/contractors/cost_flow.py` (the Day 7 engines), `backend/app/demo_data/` (seed and validation).
 
@@ -33,7 +33,7 @@ All data in the database is synthetic. `system_settings` holds `data.classificat
 ## 1. Domain map
 
 Day 1 builds 13 tables, Day 2 adds 6 and Day 3 adds 21 (plus Alembic's own `alembic_version`): 40 application
-tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10), Day 5 adds 6 (section 11) and Day 6 adds 10 (section 12) and Day 7 adds 17 (section 13): 85 application tables after Day 7. PART 5.2 says to implement domains progressively rather than create unused empty
+tables in all (the three Day 2 ledger tables are also rebuilt by Day 3, see section 9). Day 4 adds 12 (section 10), Day 5 adds 6 (section 11) and Day 6 adds 10 (section 12) and Day 7 adds 17 (section 13) and Day 8 adds 12 (section 14): 97 application tables after Day 8. PART 5.2 says to implement domains progressively rather than create unused empty
 tables, so everything else is deliberately absent.
 
 ### 1.1 Day 1 tables
@@ -72,7 +72,7 @@ Day 4 has built the Banking and reconciliation domain (section 10; what Day 4 le
 
 - In the Company and organisation domain: `subsidiaries` (see decision 2.7). `exchange_rates` was built on Day 3
   (synthetic bar rates only on Day 3; Day 5 adds demo rates, manual rates and insert-only triggers, section 11.4).
-- Whole domains: Reporting and FP&A. (People and relationships beyond the Day 3 `contractors`, and Payroll and expenses, were built on Day 7, section 13, apart from the tables listed in 13.12.)
+- Whole domains: none remain unbuilt by name: Reporting and FP&A was built on Day 8, section 14, apart from the tables listed in 14.12 (`financial_kpis`, `reporting_snapshots`, `export_jobs`). (People and relationships beyond the Day 3 `contractors`, and Payroll and expenses, were built on Day 7, section 13, apart from the tables listed in 13.12.)
   (FX and treasury was built on Day 5, section 11; the Projects and contracts domain was built on Day 6, section 12, apart from the tables listed in 12.12.)
 - Remaining Audit and compliance tables (`audit_evidence`, `approval_matrix`, `control_register`,
   `period_close_tasks` and the rest).
@@ -598,6 +598,13 @@ every journal.
 4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the
    dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description,
    are hand-written and are not machine-checked.
+
+**Day 8 (P8)** repeated the method for all 98 tables:
+
+1. A temporary SQLite file outside the repository was migrated with Alembic (`upgrade head`, never the development database), giving `alembic_version` `0008_day8_reporting_fpa`, and a second copy of it was seeded (`python -m app.demo_data.seed` with `NSIMBE_DEMO_PASSWORD` set, day08.1) to read the seeded row counts and the role grants.
+2. A generator script read `PRAGMA table_info`, the table DDL and `sqlite_master` (constraints, CHECK expressions, UNIQUE and FK constraints, the 20 Day 8 named indexes with partial-index WHERE clauses, and the 47 Day 8 triggers with table, event and `RAISE(ABORT, ...)` messages) and wrote the 12 Day 8 table sections, the Day 8 trigger table and the three ERD diagrams (from `PRAGMA foreign_key_list`). Only the meanings (purposes, column descriptions, "fires when" and "what it prevents") are hand-written.
+3. A separate comparison script parsed the finished markdown and compared it with the database for **every** table, the Day 1 to Day 7 sections included: column names, order, type, nullability, default and primary-key flag; the primary key, every foreign key (name, columns, referenced table and columns), CHECK (name and expression), UNIQUE and index (name, columns, uniqueness, partial WHERE clause); each table's trigger list; every trigger's table, event and message in the trigger tables; and the Alembic head. Run against the finished file it reports **0 differences over 98 tables, 1,232 columns, 383 foreign keys, 459 CHECK constraints, 100 UNIQUE constraints, 98 primary keys, 156 indexes and 315 triggers**. It was checked to detect errors by deliberately corrupting a copy (a changed type, a changed nullability, a changed default, a changed CHECK, a changed trigger event, a changed trigger message, a changed partial-index WHERE clause, a changed foreign-key target, a renamed column and a changed Day 7 CHECK: 10 of 10 found). A second script compared the ERD with `PRAGMA foreign_key_list`: the 42 Day 8 foreign keys drawn in diagrams 15 to 17 equal the 42 in the database (name, parent, child, column and nullability).
+4. As before, the scripts are scratch files, not part of the repository, and no test in the repository compares the dictionary with the database. Statements about when a trigger fires and what it prevents, and every column description, are hand-written and are not machine-checked.
 
 ## 9. Day 3: accounts payable, procurement, accounts receivable, contractors, and ledger hardening (revision 0003)
 
@@ -1601,3 +1608,115 @@ Where the code differs from `docs/architecture/day-07-plan.md`, the code is what
 - `payroll_runs.status` includes `rejected` as the plan lists, but the engine returns a rejected run to `draft` in the same transaction (13.4); the partial unique index on live runs is as the plan specifies.
 - The plan's trigger list ("approved/posted/paid rows immutable; payslip components frozen after submission; SoD CHECKs; no deletes of approved rows; run GL date in an open period at approval (engine)") is as built, with the additions above: 86 triggers in all. The open-period check at approval is in the engine and again in the ledger engine's posting, not a trigger (the database checks the period on insert of the run only: `trg_payroll_runs_period_matches`).
 - The plan's 2240 note ("P1 trigger requires every 2240 journal line to carry `counterparty_type = 'employee'`") is built as four triggers (insert and update on `journal_lines` and `ledger_entries`).
+
+## 14. Day 8: reporting and FP&A (revision 0008)
+
+Source: `backend/migrations/versions/0008_day8_reporting_fpa.py`, `backend/app/models/{reporting,fpa}.py`, `backend/app/engines/reporting/` (`definitions`, `statements`, `cash_flow`, `drill`, `integrity`, `projects`, `kpis`, `pack`, `export`), `backend/app/engines/fpa/` (`budgets`, `variance`, `forecasts`, `scenarios`), seed `backend/app/demo_data/{reporting,day8_access,validation_day8}.py`, `backend/app/demo_data/fixtures/budget_mcuk_fy2027.csv`. Column-level detail is in `docs/database/data-dictionary.md`; the diagrams (15 to 17) are in `docs/database/erd.md`; the endpoints are in `API_SPECIFICATION.md` sections 25 to 27. **Management information, unaudited: VAT, CIS and corporation tax are out of scope.** The demonstration budget is synthetic. **No Day 8 table stores a balance or a statement figure** (plan D4): every statement, KPI, variance, outturn, pack and export figure is computed from `ledger_entries` when it is asked for, so the reports cannot drift from the ledger.
+
+### 14.1 What Day 8 adds
+
+| Part | Tables | Role |
+|---|---|---|
+| Statement definitions | `report_definitions`, `report_lines`, `report_line_accounts` | The layout of the profit and loss, balance sheet and cash flow, and the mapping of every chart account to one line, as **data** (decision D6). Seeded. |
+| Budgets | `budgets`, `budget_lines` | A budget per company and financial year by P&L account and month, with a draft, submitted, approved or rejected workflow. |
+| Forecasts and scenarios | `forecast_versions`, `forecast_lines`, `forecast_scenarios`, `forecast_assumptions` | Forecast versions (live actuals plus stored forecast months), what-if scenarios and their driver assumptions. |
+| Management accounts | `management_accounts`, `management_account_comments` | The monthly pack: workflow state and commentary only. |
+| Report log | `report_runs` | Insert-only log of exports and issued packs with a ledger fingerprint; no figures. |
+
+There are 12 new tables (97 application tables and `alembic_version` at head: 98 tables, 1,232 columns, 383 foreign keys, 459 CHECK constraints, 100 UNIQUE constraints, 156 named indexes and 315 triggers). **Day 8 changes no existing table**: no ledger table is rebuilt, no journal source or counterparty type is added and no chart account is created.
+
+### 14.2 Money, units, percentages and signs
+
+Money is integer minor units in the **company's functional currency** (`*_minor`); nothing is translated to another currency. A budget or forecast amount is stored in the account's **normal-side direction** (income and costs are both entered as positive amounts; the account's side decides whether it is a gain or a cost). Statements and profit use **presentation signs** computed on read: profit and loss income +, costs -, FX net gain +; balance sheet assets +, liabilities -, equity +; cash flow inflow +. Percentages are text: a scenario `value_pct` has exactly two decimals and a signed range of -100.00 to 1000.00 (a CHECK on the shape and the range); variance and margin percentages are two-decimal strings computed on read from the unrounded integers with `HALF_UP`, `null` with a stated reason when the base is 0. Nothing is a float in the database or the engines.
+
+### 14.3 Changes to existing tables
+
+None. The Day 8 tables reference `companies`, `users`, `financial_periods` and `chart_of_accounts` by foreign key and nothing references them back. No Day 8 table has a foreign key to `journal_headers`, `journal_lines` or `ledger_entries`: the engines join the mapped accounts to the ledger at read time (`test_d8_schema.py::test_no_ledger_table_is_touched_and_no_balance_is_stored`).
+
+### 14.4 The tables
+
+- **`report_definitions`, `report_lines`, `report_line_accounts`.** Three definitions: `PL-STD` (profit and loss), `BS-STD` (balance sheet) and `CF-INDIRECT` (indirect cash flow). A line has a code, a label, a type (`accounts`, `group`, `subtotal`, `fixed`, `note`), a sort order, for a subtotal the JSON list of the line codes it adds up (`components`, CHECKed valid JSON) and `always_show`. `report_line_accounts` maps a chart account to **one line per definition** (UNIQUE `(definition_id, account_id)`, trigger: the line belongs to the same definition) and, on the balance sheet, names its cash-flow role (`cash`, `retained_earnings`, or the code of the cash-flow line its movement feeds). An account with no mapping is never dropped: the statement shows an "Unmapped accounts" line, its integrity block fails, and the data-quality report fails (14.10). The mapping is the lead's accounting decision (plan D6), seeded as data from `backend/app/demo_data/reporting.py`.
+- **`budgets`, `budget_lines`.** One budget per company and financial year may be **approved** (partial unique index `uq_budgets_company_id_fiscal_year_approved`); `(company_id, fiscal_year, code)` is UNIQUE. `draft` -> `submitted` -> `approved` or `rejected`; the approver differs from the preparer (CHECK); a rejected row needs who, when and a non-blank reason (CHECK). A line is an amount for an account and a period: the period must belong to the budget's company and fiscal year and the account must be an income, cost-of-sales, expense or finance account (triggers); lines change only while the budget is a draft (triggers). Budgets are by account and month only: there is no cost-centre or project dimension (Day 6 holds project budgets).
+- **`forecast_versions`, `forecast_lines`.** A version has a base budget (NOT NULL, of the same company and year; the engine requires it to be approved), an optional `copied_from_id`, and an **actuals-through period**: months up to it are read live from the ledger and never stored, months after it are stored `forecast_lines` (trigger: the line's period must start after the actuals-through period ends). The outturn of an account is live actual plus stored forecast. Same workflow, SoD CHECK and freezing as a budget; `code` is unique across companies. Several versions of a year may be approved (only budgets have a one-approved rule).
+- **`forecast_scenarios`, `forecast_assumptions`.** A scenario is a base version plus assumptions; it holds no result. An assumption is a driver (`revenue_pct`, `cost_of_sales_pct`, `payroll_pct`, `overheads_pct`), a signed two-decimal percentage and a start period, owned by **exactly one** of a scenario or a version (CHECK). Scenario assumptions are not frozen (a scenario is never approved); a version's assumptions change only while it is a draft (triggers). The result of a scenario is computed on read, never stored and never posted; "Create forecast version from scenario" copies the base version into a new draft and records the assumptions on it.
+- **`management_accounts`, `management_account_comments`.** One non-returned pack per company and month (partial unique index `uq_management_accounts_company_id_period_id_live`). `draft` -> `in_review` -> `issued` or `returned` (a returned pack is final; a new pack may then be created). The issuer differs from the preparer (CHECK); an issued row needs the issuer, time and `issued_fingerprint` (CHECK); a returned row needs who, when and a reason (CHECK). The row holds **no figure**: the pack is composed live when it is read. Comments are text by section and optional line code, frozen once the pack is issued (triggers).
+- **`report_runs`.** One row per CSV export, per pack ZIP export and per pack issue (format `screen`), with the request parameters as JSON text (CHECK valid JSON), the format (`csv`, `zip`, `screen`), the user, the time and the **ledger fingerprint**. Insert-only (triggers refuse UPDATE and DELETE). It has no amount column; `parameters` holds request parameters only, and the data-quality report inspects the JSON keys for figure-like names (a database cannot refuse arbitrary JSON: backlog B8-P1-1).
+
+### 14.5 What is computed on read, and what is deliberately not stored
+
+- **Every figure.** Trial balance columns, the three statements, KPIs, variance, outturn, project profitability, pack sections and export files are computed from `ledger_entries` (and, for plan figures, budget and forecast lines) per request. Nothing is a copy that could differ from the ledger. `financial_kpis` and `reporting_snapshots` (PART 5.2) are **not built** for that reason, and there is no KPI history.
+- **The ledger fingerprint.** `report_runs.ledger_fingerprint` and `management_accounts.issued_fingerprint` are the text `count:max_id:sum_debit` of the company's ledger entries with a GL date up to the report date (up to the end of the pack's month for a pack). Opening an issued pack recomputes it; if it differs the pack says "the ledger has changed since this pack was issued (n entries)". It records *that* the ledger moved, not what the figures were: an issued pack's figures are recomputed from the live ledger, not frozen.
+- **Forecast actual months** are read live even in an approved version, so an approved version's outturn moves with the ledger; only the forecast months are stored and immutable.
+- **Statement integrity** is a response block, not a table: ledger balanced, no unmapped accounts, P&L profit equal to the ledger's income less costs, net assets equal total equity, cash reconciled (balance-sheet cash covers every bank GL account and equals the ledger; on the cash flow, opening cash plus net increase equals the ledger's cash with no "Unclassified movement"), trial balance closing columns equal Day 2's trial balance.
+- **Project profitability** is Day 6's `portfolio` and `project_finance_summary` unchanged, with a ledger tie-out per project; Day 8 adds no project arithmetic.
+
+### 14.6 The statement definitions and their mapping
+
+Every chart account (46 after Day 7) maps to exactly one line: 17 on `PL-STD` and 29 on `BS-STD` (46 `report_line_accounts` rows); `CF-INDIRECT` has lines only, computed from the balance-sheet cash-flow roles. The seed holds 70 lines (`PL-STD` 18, `BS-STD` 27, `CF-INDIRECT` 25). Stated policies, shown on screen: LCT site costs stay in overheads (`CONVENTIONS.md` section 9); retention is a contract asset with the part due after more than one year disclosed from Day 6's retention schedule; `tax` is always 0; `retained_earnings_bf` is account 3100 plus every P&L-account entry dated before the financial year start (so the balance sheet balances before any year-end transfer exists); a statement period or cash-flow range must lie within one financial year (422 `range_crosses_financial_year`).
+
+### 14.7 Segregation of duties in the database
+
+| Table | CHECKs and triggers | Rule |
+|---|---|---|
+| `budgets` | CHECK `ck_budgets_approver_not_preparer`, `ck_budgets_approved_has_approver`, `ck_budgets_rejected_has_who_and_why`; partial unique index | the approver is not the preparer; an approved or rejected budget records who, when and (rejected) why; one approved budget per company and year |
+| `forecast_versions` | CHECK `ck_forecast_versions_approver_not_preparer`, `ck_forecast_versions_approved_has_approver`, `ck_forecast_versions_rejected_has_who_and_why` | the approver is not the preparer |
+| `management_accounts` | CHECK `ck_management_accounts_issuer_not_preparer`, `ck_management_accounts_issued_has_issuer_and_fingerprint`, `ck_management_accounts_returned_has_who_and_why` | the issuer is not the preparer |
+
+A CHECK passes while a column is NULL, so each is paired with a "has approver" CHECK. Not enforced by the database, only by the engine and the API: that the user holds the permission in the record's company (11 Day 8 permissions, `API_SPECIFICATION.md` 25.2); that a **submitter or rejecter may be the preparer** and that **a preparer may return their own pack** (backlog B8-P1-2, B8-P3-1: submitting and returning are not approvals); that a PM sees project profitability but not the statements; and the 403 `segregation_of_duties` answer.
+
+### 14.8 The 47 Day 8 triggers
+
+The full list, with the event, the condition and the message of each, is in `docs/database/data-dictionary.md` ("Day 8 triggers: reporting and FP&A"). By group:
+
+| Group | Count | Enforces |
+|---|---|---|
+| Budgets | 5 | Inserted as a draft; legal status steps (draft to submitted, submitted to approved or rejected, rejected to draft); an approved budget is frozen; only a draft is deleted; company and year fixed while the budget has lines or is a forecast base. |
+| Budget lines | 7 | Period in the budget's company and fiscal year, P&L account only (insert and update each); lines change only while the budget is a draft (insert, update, delete). |
+| Forecast versions | 7 | The same four workflow triggers; base budget and actuals period in the version's company and year, copied-from in the company (insert and update); the company, year and actuals period cannot move past stored lines. |
+| Forecast lines | 7 | Period in the year and after the actuals-through period, P&L account only (insert and update each); frozen unless the version is a draft (insert, update, delete). |
+| Scenarios | 2 | The base version is of the scenario's company (insert and update). |
+| Assumptions | 5 | Start period in the owner's company and year (insert and update); a version's assumptions change only while it is a draft (insert, update, delete). |
+| Report line accounts | 2 | The line belongs to the definition (insert and update). |
+| Management accounts | 6 | Inserted as a draft; legal steps (draft to in_review, in_review to issued or returned); issued and returned frozen; only a draft deleted; period, budget and forecast in the pack's company (insert and update). |
+| Pack comments | 3 | Frozen once the pack is issued (insert, update, delete). |
+| Report runs | 3 | Insert-only (update, delete refused); the pack is of the run's company. |
+
+The 268 earlier triggers are unchanged (`test_d8_schema.py::test_the_trigger_set_grows_by_exactly_the_day8_triggers`).
+
+### 14.9 Migration 0008: upgrade and downgrade behaviour
+
+`upgrade()` opens one transaction with foreign-key checks deferred to commit, creates the 12 tables (frozen text in the migration, not compiled from the models at run time), their 20 named indexes (two partial unique) and the 47 triggers. No table is rebuilt and nothing is copied or backfilled.
+
+- **Upgrade of a database that holds data.** A populated Day 7 database upgrades with every row, index and Day 1 to Day 7 trigger kept (`test_d8_schema.py::test_a_populated_day7_database_upgrades_keeping_every_row_index_and_trigger`).
+- **`downgrade()` refuses, changing nothing** (`RuntimeError`, "Cannot downgrade 0008_day8_reporting_fpa to 0007_day7_workforce_finance: the database holds Day 8 data (...). Downgrading would destroy it. Restore a Day 7 backup instead."), when **any** of the 12 tables holds a row. That includes the three statement-definition tables the seed fills, so a seeded database does not downgrade; only a database with no Day 8 row does (`::test_downgrade_refuses_when_a_definition_row_exists`, `::test_downgrade_refuses_when_only_a_report_run_exists`, `::test_downgrade_refuses_when_a_budget_with_lines_exists`).
+- **Otherwise** it drops the 47 triggers and the 12 tables (children first), so the 0007 schema returns exactly and upgrade after downgrade works (`::test_the_downgrade_restores_the_0007_schema_and_rows_exactly_and_can_go_up_again`, `::test_the_empty_database_round_trips_exactly`). As on Days 3 to 7, downgrade is a development convenience, not a rollback for a database in use (section 7).
+- Tests: `backend/tests/test_d8_schema.py` (`::test_head_is_0008_with_the_day8_table_and_trigger_counts` pins the table and trigger counts, `::test_alembic_has_one_head_and_it_is_0008`) and the older migration-head and trigger-count pins.
+
+### 14.10 What the seed does and does not load
+
+Seed version `day08.1` loads: the **statement definitions** (3 definitions, 70 lines, 46 account mappings) through the idempotent `seed_report_definitions`, and 11 Day 8 permissions with 43 role grants (85 permissions and 369 grants in all). It loads **no budget, forecast version, scenario, pack, comment or report run**: the Day 8 workflow tables are empty at seed time, as the Day 6 and Day 7 workflow tables are, and nothing is posted. The synthetic demonstration budget (`budget_mcuk_fy2027.csv`: 156 rows, 13 P&L accounts by 12 months of FY2026/27, MCUK) is imported **through the application** by the journeys, never seeded. Data quality (`validation_day8.py`) adds checks for statement-mapping coverage (every chart account on exactly one line, every balance-sheet account with a cash-flow role), every bank GL account on the `cash_at_bank` line, report runs holding no figure-like key, reporting segregation of duties (approver or issuer differs from the preparer), the budget fixture and scenario completeness; on the seed the run is 35 PASS, 0 FAIL, 30 NOT APPLICABLE (the checks on empty workflow tables report NOT APPLICABLE, never PASS on empty data). **Reporting on the seed-only database is empty** ("No posted journals in this period"): the realistic demonstration is the isolated H database (14.11).
+
+### 14.11 The journals Day 8 posts and where H's statements are proved
+
+Day 8 adds no journal source, no posting engine and no posting route; nothing in the Day 8 tables, engines or routes posts a journal. The only journals the Day 8 journeys post are scenario H's pre-close set, through the **existing** routes: SC-J1 as a Day 3 supplier invoice and H-J1 to H-J4 as manual journals (plan decision D1, in the shared end-to-end database), and, in an isolated database only, E-J1 approved and posted and H-J5 posted through Day 4's suspense-clearance route (decision D2). `backend/tests/h_world.py` builds that isolated database by running the existing bar walks over HTTP and the Day 8 steps; every line comes from the bar YAML through the application's own workflows. The Day 8 tests prove scenario H's trial balance, profit and loss, balance sheet, cash flow and figures, and scenario F's project figures, against the frozen bar YAML at run time (this document states no bar figure). The browser demonstration of Video 8 is recorded from the same isolated database written to a file by `scripts/build_h_world_db.py` (see `docs/video-series/video-08-reporting.md`).
+
+### 14.12 Not built on Day 8
+
+- **Group consolidation.** Translation of MCUK, MIEG and MPME to a group currency and intercompany elimination are **not built**: a named gap against PART 3.2 "group reporting" (the product owner's Q3). Each entity is reported separately in its functional currency; the per-entity outputs carry company, currency and period so that a later consolidation layer can use them.
+- **Multi-currency translation** of any kind, and **budgets by cost centre or project** (Day 6 holds project budgets).
+- **Rolling forecasts beyond one financial year**, and any KPI history.
+- **`financial_kpis`, `reporting_snapshots` and `export_jobs`** (D4; exports are synchronous and `report_runs` logs them).
+- **Server-side PDF and XLSX.** CSV, a ZIP of CSVs and the browser's print stylesheet only (the product owner's Q4; no new dependency).
+- **Scheduled report distribution**, and corporation tax, VAT and CIS (out of scope; `tax` is always 0).
+- **Reopening a rejected budget or forecast** through the API (the engine has the step; no route exposes it).
+- **Day 9 and Day 10 tables** as in 1.3 (period close, year-end transfer, the remaining audit and infrastructure tables).
+
+### 14.13 Plan versus implementation (schema)
+
+Where the code differs from `docs/architecture/day-08-plan.md` ("Tables"), the code is what this document and the dictionary describe:
+
+- Columns and CHECKs beyond the plan's lists: `created_at` on every table except `report_runs` (which has `generated_at`), and `updated_at` on budgets, forecast versions and packs; who, when and why CHECKs on rejected budgets and forecast versions and returned packs; `json_valid` CHECKs on `report_lines.components` and `report_runs.parameters`; a driver CHECK on assumptions; a fiscal-year range CHECK; non-blank CHECKs on codes, names, sections and bodies; UNIQUE `(company_id, fiscal_year, code)` on budgets and UNIQUE `(company_id, code)` on scenarios; `forecast_versions.base_budget_id` is NOT NULL; `value_pct` allows a negative value (-100.00 to 1000.00); `report_runs.generated_by_user_id` is the plan's `generated_by`.
+- Triggers beyond the plan's list: status-step, insert-as-draft, frozen and delete-draft-only triggers on budgets, forecast versions and packs; a budget in use keeps its company and year; an actuals boundary cannot move past stored lines; the pack on a report run is of the run's company. All are tested in `test_d8_schema.py`.
+- The plan's `report_line_accounts` trigger ("`line_id` belongs to `definition_id`") is built as two triggers (insert and update).
+- `forecast_scenarios` and `forecast_assumptions` are not in PART 5.2; they keep what-ifs apart from versions of record (plan "Tables").
+- `export_jobs`, `financial_kpis` and `reporting_snapshots` are not built (14.5, 14.12).

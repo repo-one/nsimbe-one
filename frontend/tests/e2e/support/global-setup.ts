@@ -62,6 +62,10 @@ export default async function globalSetup(_config: FullConfig) {
   // Day 7: G (payroll: bar-G.json above, now read whole) and B (bar-B.json above, now with the cost-flow figures) are the bars under test; the
   // non-bar payroll demo inputs (pay group, actors) are shared with the backend tests.
   convert(path.join(backend, 'tests', 'fixtures', 'day7_demo.yaml'), 'demo-d7.json')
+  // Day 8: H (statements: bar-H.json above, read whole), F (bar-F.json) and C (retention disclosure) are the bars under test, E (E-J1) is read;
+  // the non-bar FP&A demo inputs (actors, forecast edits, scenario drivers) are shared with the backend tests. The demo budget CSV is the
+  // app's own fixture (backend/app/demo_data/fixtures/budget_mcuk_fy2027.csv), read directly by spec 25.
+  convert(path.join(backend, 'tests', 'fixtures', 'day8_demo.yaml'), 'demo-d8.json')
 
   // Fail fast, with a clear message, if Edge cannot be launched. Nothing is downloaded.
   const browser = await chromium.launch({ channel: 'msedge' })

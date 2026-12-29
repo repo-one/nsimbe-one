@@ -52,8 +52,8 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     id: 'insight',
     label: 'Insight and control',
     destinations: [
-      { id: 'reporting', label: 'Reporting', live: false },
-      { id: 'fpa', label: 'FP&A', live: false },
+      { id: 'reporting', label: 'Reporting', live: true, path: () => '/reports', prefix: '/reports' },
+      { id: 'fpa', label: 'FP&A', live: true, path: () => '/fpa/budgets', prefix: '/fpa' },
       { id: 'audit', label: 'Audit and Controls', live: false },
     ],
   },

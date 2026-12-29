@@ -44,8 +44,8 @@ EXPECTED_ROW_COUNTS = {
     "departments": 15,
     "cost_centres": 39,
     "roles": 13,
-    "permissions": 74,  # 6 + 7 + 21 + 9 + 10 + 8 (Days 1-6) + 13 Day 7
-    "role_permissions": 326,  # 62 + 45 + 80 + 25 + 35 + 22 (Days 1-6) + 57 Day 7
+    "permissions": 85,  # 6 + 7 + 21 + 9 + 10 + 8 (Days 1-6) + 13 Day 7 + 11 Day 8
+    "role_permissions": 369,  # 62 + 45 + 80 + 25 + 35 + 22 (Days 1-6) + 57 Day 7 + 43 Day 8
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
@@ -131,6 +131,20 @@ EXPECTED_ROW_COUNTS = {
     "expense_reimbursement_batches": 0,
     "purchase_requisitions": 0,
     "purchase_requisition_lines": 0,
+    # Day 8 (seed day08.1): the seed fills the
+    # report definitions and lines; budgets, forecasts, packs and report runs stay empty
+    "report_definitions": 3,
+    "report_lines": 70,
+    "report_line_accounts": 46,
+    "budgets": 0,
+    "budget_lines": 0,
+    "forecast_versions": 0,
+    "forecast_lines": 0,
+    "forecast_scenarios": 0,
+    "forecast_assumptions": 0,
+    "management_accounts": 0,
+    "management_account_comments": 0,
+    "report_runs": 0,
 }
 
 
@@ -394,7 +408,7 @@ def test_system_settings_rows(seeded):
         "group.name": "Marrenby Construction Group",
         "group.reporting_currency": "GBP",
         "demo.date": "2026-11-16",
-        "seed.version": "day07.1",
+        "seed.version": "day08.1",
         "data.classification": "synthetic",
     }
     assert all(row.updated_at == SEED_TIMESTAMP for row in seeded.scalars(select(SystemSetting)))
@@ -511,7 +525,7 @@ def test_cli_seeds_writes_report_and_never_prints_password(cli_env, capsys, db_s
     assert seed_module.main([]) == 0
     output = capsys.readouterr()
     assert DEMO_PASSWORD not in output.out + output.err
-    assert "32 PASS, 0 FAIL, 28 NOT APPLICABLE" in output.out
+    assert "35 PASS, 0 FAIL, 30 NOT APPLICABLE" in output.out
     report = (cli_env / "seed-report.md").read_text(encoding="utf-8")
     assert "NOT APPLICABLE" in report
     assert "no journal records exist at seed time" in report
@@ -702,7 +716,7 @@ def test_day2_permissions_and_grants_match_the_plan(seeded):
             assert not role_codes & {"SYS_ADMIN", "EMPLOYEE"}, code
     write = {"gl.journals.prepare", "gl.journals.approve", "gl.journals.post"}
     assert not any("AUDITOR" in holders[code] for code in write)
-    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 326
+    assert seeded.scalar(select(func.count()).select_from(RolePermission)) == 369
 
 
 def test_the_general_ledger_starts_empty_after_seed(seeded):
@@ -714,9 +728,9 @@ def test_reset_works_on_a_database_with_posted_and_rejected_journals(engine, db_
     run_seed(engine, DEFAULT_DATE, DEMO_PASSWORD, reset=False)
     triggers_before = trigger_definitions(db_session)
     assert (
-        len(triggers_before) == 268
+        len(triggers_before) == 315
     )  # 0002: 7, 0003: 4 ledger + 74 sub-ledger, 0004: +18 (banking), 0005: +29, 0006: +50,
-    # 0007: +86 (4 on the ledger tables for the 2240 rule, 82 on the Day 7 tables)
+    # 0007: +86 (4 on the ledger tables for the 2240 rule, 82 on the Day 7 tables), 0008: +47
     post_journals_directly(db_session)
     assert row_counts(db_session)["ledger_entries"] == 2
     with pytest.raises(Exception, match="immutable"):  # the triggers really are active

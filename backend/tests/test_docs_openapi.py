@@ -5,7 +5,14 @@ import json
 import re
 from pathlib import Path
 
-from api_factories import DAY3_ROUTES, DAY4_ROUTES, DAY5_ROUTES, DAY6_ROUTES, DAY7_ROUTES
+from api_factories import (
+    DAY3_ROUTES,
+    DAY4_ROUTES,
+    DAY5_ROUTES,
+    DAY6_ROUTES,
+    DAY7_ROUTES,
+    DAY8_ROUTES,
+)
 
 from app.main import create_app
 
@@ -70,5 +77,8 @@ def test_spec_has_no_endpoint_outside_the_plan_contract():
     day5 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY5_ROUTES}
     day6 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY6_ROUTES}
     day7 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY7_ROUTES}
-    extra = sorted(_spec_operations(spec) - _plan_contract() - day3 - day4 - day5 - day6 - day7)
+    day8 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY8_ROUTES}
+    extra = sorted(
+        _spec_operations(spec) - _plan_contract() - day3 - day4 - day5 - day6 - day7 - day8
+    )
     assert not extra, f"endpoints in the spec but not in the plan table: {extra}"

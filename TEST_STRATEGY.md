@@ -85,6 +85,20 @@ Day 7 additions:
 | Payroll, Expenses, requisitions, cost flow UI | Vitest | `features/payroll/**`, `features/expenses/**`, `Requisitions.test.tsx`, `CostFlow.test.tsx`, `ApprovalsWorkforce.test.tsx`, `GlWorkforceLink.test.tsx` | every screen, G and B figures read from the YAML, scope warning verbatim, role-filtered sections, My pay, axe-core |
 | Bar journeys | Playwright | `23-workforce-bar-journey`, `24-d7-screens` | G (run, G-J1, L5 adopted as G-J2) and B cost flow in the shared e2e DB; expense claim on a 390 px phone, reimbursement, requisition → PO on November/MRD; Day 7 screens at 4 viewports with axe |
 
+Day 8 additions:
+
+| Layer | Tool | Where | Day 8 coverage |
+|---|---|---|---|
+| Schema | Pytest | `test_d8_schema.py`, migration pins | 12 tables, 47 triggers (SoD, status steps, frozen lines/comments, insert-only `report_runs`), upgrade 0007 to 0008 on a populated DB keeps rows and triggers, downgrade |
+| Statements and bar H | Pytest | `test_d8_bar_h.py`, `test_reporting_engine.py`, `test_reporting_h_world.py` | H0-H7 from the YAML in an isolated DB built through the app (25 journals line by line with every dimension, TB, P&L, BS + retention note, CF, figures, drill sums, shared-DB timing and derived TB); unmapped accounts, unclassified movement, FY-crossing refusal, other entities in their own currency |
+| Project profitability (bar F), FP&A, pack, export, KPIs | Pytest | `test_d8_bar_f.py`, `test_reporting_projects.py`, `test_fpa_*.py`, `test_pack_*.py`, `test_export_*.py` | F's 24 figures + breakdowns = YAML = Day 6 for every project; budget import errors, variance rules, live outturn, scenarios, pack workflow and fingerprint, exports = engine output = H |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day8.py`, `test_data_quality_day8.py` | 85 permissions, 369 grants, definitions covering all 46 accounts; each Day 8 check fails on a corruption |
+| Day 8 API | Pytest (TestClient) | `test_api_d8_bar.py`, `test_api_reports*.py`, `test_api_fpa*.py` | 39 routes, role matrix, SoD 403s, workflow 409s, H and F over HTTP, exports |
+| Reporting and FP&A UI | Vitest | `features/reporting/**`, `features/fpa/**` | every screen, bar figures read from the YAML, real-shaped API fixtures, states, restricted views, axe-core |
+| Bar journeys | Playwright | `25-reporting-bar-journey`, `26-d8-screens`, `27-h-statements` | D1 postings, H6/H7, F1 and the FP&A/pack walk in the shared e2e DB; Day 8 screens at 4 viewports with axe; H1-H5 on the third pair (8102/5176) |
+
+Rule 2b on Days 7 and 8: one integrated full Pytest + Vitest per wave on a frozen snapshot, through the suite lock.
+
 Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo; Day 6 uses
 `run_locked_d6.py` on the same lock directory, stale only when the owner process is gone) so parallel agents
 never overlap them. Full Vitest runs use `--maxWorkers=3` on this machine (more workers caused load timeouts).

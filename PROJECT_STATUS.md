@@ -1,11 +1,11 @@
 # Project status
 
-> This is part 7 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
+> This is part 8 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
 
 Updated: 2026-11-19 by the Day 5 stage lead (Day 1-4 history kept as written).
 
 ## Current day
-Day 7: Payroll and expenses. Its section is at the end of this page.
+Day 8: Reports and planning. Its section is at the end of this page.
 
 ## Completed days
 - Day 1 — Foundation and company infrastructure (gate passed 2026-11-16).
@@ -171,3 +171,18 @@ G's three on the processed October payroll; procurement = requisitions → Day 3
 only (no journal added to H's October); PART 4.1 volumes go to Day 10's separate demo dataset.
 Progress: every piece STOPPED under rule 2, no escalation — P1 (2 rounds), P2, P3, P4 (W2 run: Pytest 3401, Vitest 705); P5 (2 rounds), P6 (3 rounds), P6b (2 rounds) (W4 run: Pytest 3637, Vitest 43 files / 886); P8 (2 rounds), P7 (5 rounds) (gate run).
 Gate run (2026-11-28, through the suite lock): full Pytest **3637 passed**, 0 failed; full Vitest **43 files / 886 passed**; full Playwright, four viewports with axe, **1226 passed, 0 failed, 54 skipped** (desktop-1920 315/0/5, laptop-1440 302/0/18, tablet-768 302/0/18, mobile-390 307/0/13). Bar items G and B match at engine, API and browser level. Evidence: `docs/test-evidence/day-07/`. Open for the product owner: Video 7 not recorded; payroll scope limits in `KNOWN_LIMITATIONS.md`; non-blocking items in `day-07-backlog.md`.
+
+## Day 8 — Reporting and FP&A (Day 8 stage lead; only this section is Day 8's)
+Status: **PASSED** (gate 2026-12-01; Phase B started 2026-11-28 on GO from the coordinator: Day 7 passed at 1a5c252).
+Stage report: `docs/stage-reports/day-08.md`. Plan and contract: `docs/architecture/day-08-plan.md` (BINDING). Round log: `docs/stage-reports/day-08-rounds.md`.
+Backlog: `docs/stage-reports/day-08-backlog.md`.
+Scope: financial statements (TB with columns, P&L, balance sheet, indirect cash flow) per entity from the ledger with
+drill-down, project profitability (Day 6's engine), budgets, budget versus actual, forecast versions, what-if
+scenarios, monthly management accounts pack, CSV/ZIP export and print. Bar items: scenario H (statements, proved in an
+isolated database built through the app; browser on a third pair 8102/5176) and scenario F (project profitability).
+Decisions (the product owner's defaults via the coordinator, 2026-11-28): Day 8 posts SC-J1 and H-J1..H-J4 in the shared e2e DB (E-J1
+stays Proposed, no H-J5, October open — Day 9 inherits this); no group consolidation (named gap); exports CSV, ZIP and
+print-to-PDF (no openpyxl); Video 8 from the isolated H DB; rule 2b = one integrated full Pytest + Vitest per wave.
+Progress: every piece STOPPED under rule 2, no escalation — P1, P2 (3 rounds), P3, P4, P5 (W2 run: Pytest 4090, Vitest 43 files / 886); P6 (5 rounds), P6b (3 rounds), P7 (2 rounds), P8 (5 rounds) (W4 and gate runs). P6 r5 / P6b r3 were opened by gate Playwright run 1 (pack pages scrolled sideways at tablet-768).
+Gate run (through the suite lock): full Pytest **4090 passed**, 0 failed (`d8snap-gate`, 2026-11-29); full Vitest **45 files / 1004 passed** (`d8snap-gate2`, 2026-12-01); full Playwright, four viewports with axe, **1462 passed, 0 failed, 66 skipped** (desktop-1920 376/0/6, laptop-1440 360/0/22, tablet-768 360/0/22, mobile-390 366/0/16; 1251 axe scans, 0 serious/critical; run 4 of 4, earlier runs logged: one defect, one void after a reboot, one login timeout). Bar items H (H0-H7) and F (F1) match at engine, API and browser level. Evidence: `docs/test-evidence/day-08/`.
+Open for Day 9: shared e2e DB holds SC-J1 and H-J1..H-J4 posted, E-J1 Proposed, no H-J5, October open; H-J5 via Day 4's suspense clearance carries `bank_ref` BT-1004 (B8-L-1); an issued October pack, approved Budget v1 and forecast, a draft forecast from the scenario and a November pack in review. Open for the product owner: Video 8 not recorded; consolidation a named gap; non-blocking items in `day-08-backlog.md`.

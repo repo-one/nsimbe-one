@@ -1,0 +1,30 @@
+# Day 8 DEMO INPUTS (FP&A, pack, export). These are NOT bar figures: the frozen bar
+# (scenario-H.yaml, scenario-F.yaml) fixes every statement and project figure that is asserted.
+# Everything here is a demo choice the bar leaves open: actors, the forecast edits and the scenario
+# drivers used by the journeys and by the FP&A tests. Amounts are minor units (GBP, MCUK).
+# The demo budget itself is backend/app/demo_data/fixtures/budget_mcuk_fy2027.csv (plan D5).
+
+actors:
+  preparer: james.holloway        # FM: prepares budgets, forecasts, scenarios and the pack
+  budget_approver: alison.crowther  # FD
+  forecast_approver: alison.crowther
+  pack_issuer: alison.crowther    # FD issues the pack (issuer differs from the preparer)
+  auditor: samuel.fenwick         # reads and exports only
+  project_manager: michael.brennan  # project profitability only
+
+forecast:
+  name: "Forecast v1 (synthetic demonstration)"
+  actuals_through: "2026-10"
+  edits:                          # forecast-month changes on top of the budget
+    - {account_code: "4000", period: "2026-11", amount_minor: 110000000}
+    - {account_code: "4000", period: "2026-12", amount_minor: 115000000}
+    - {account_code: "5200", period: "2026-11", amount_minor: 105000000}
+    - {account_code: "6300", period: "2026-12", amount_minor: 450000}
+
+scenario:
+  name: "Synthetic demonstration: slower revenue, higher payroll"
+  assumptions:
+    - {driver: revenue_pct, value_pct: "-5.00", from_period: "2026-12", note: "Delayed starts"}
+    - {driver: cost_of_sales_pct, value_pct: "-2.50", from_period: "2026-12", note: "Less subcontract"}
+    - {driver: payroll_pct, value_pct: "3.00", from_period: "2027-01", note: "Pay review"}
+    - {driver: overheads_pct, value_pct: "1.25", from_period: "2027-01", note: "Insurance renewal"}

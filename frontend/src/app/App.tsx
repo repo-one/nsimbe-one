@@ -72,6 +72,11 @@ import { IntercompanyDetailPage, IntercompanyNewPage, IntercompanyPage } from '.
 import { LiquidityPage } from '../features/treasury/LiquidityPage'
 import { RatesPage } from '../features/treasury/RatesPage'
 import { RevaluationDetailPage, RevaluationNewPage, RevaluationsPage } from '../features/treasury/RevaluationPages'
+import { fpaRoutes } from '../features/fpa/fpaRoutes'
+import { ProjectProfitabilityPage } from '../features/reporting/ProjectProfitabilityPage'
+import { ManagementAccountPackPage, ManagementAccountsListPage } from '../features/reporting/ManagementAccountsPages'
+import { ReportingIndex, ReportingLayout } from '../features/reporting/ReportingLayout'
+import { ReportBalanceSheetPage, ReportCashFlowPage, ReportProfitAndLossPage, ReportTrialBalancePage } from '../features/reporting/StatementPages'
 import { TreasuryLayout } from '../features/treasury/TreasuryLayout'
 import { AppShell } from '../layouts/AppShell'
 import { adminLandingPath } from './navigation'
@@ -264,6 +269,17 @@ export function App() {
               <Route path="rules" element={<RulesPage />} />
               <Route path="liabilities" element={<LiabilitiesPage />} />
             </Route>
+            <Route path="reports" element={<ReportingLayout />}>
+              <Route index element={<ReportingIndex />} />
+              <Route path="trial-balance" element={<ReportTrialBalancePage />} />
+              <Route path="profit-and-loss" element={<ReportProfitAndLossPage />} />
+              <Route path="balance-sheet" element={<ReportBalanceSheetPage />} />
+              <Route path="cash-flow" element={<ReportCashFlowPage />} />
+              <Route path="projects" element={<ProjectProfitabilityPage />} />
+              <Route path="management-accounts" element={<ManagementAccountsListPage />} />
+              <Route path="management-accounts/:id" element={<ManagementAccountPackPage />} />
+            </Route>
+            {fpaRoutes}
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />
               <Route path="users" element={<UsersPage />} />

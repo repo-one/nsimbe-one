@@ -1,6 +1,7 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
 Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates, Day 6
-project permissions and project master data, Day 7 workforce, payroll rules and expense categories).
+project permissions and project master data, Day 7 workforce, payroll rules and expense
+categories, Day 8 reporting permissions and statement definitions).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
@@ -29,6 +30,12 @@ payroll rule set UK-ILLUSTRATIVE-2026 and 18 expense categories. Still no transa
 workflow records: no payroll runs, expense claims, reimbursement batches or requisitions (the bar
 journeys and demos create them through the app).
 
+Day 8 (seed version day08.1) adds the 11 Day 8 permissions (43 grants) and the three statement
+definitions PL-STD, BS-STD and CF-INDIRECT with their lines and the account mapping (data, from
+reporting.py). Still no transactions and no Day 8 workflow records: no budgets, forecasts,
+scenarios, management accounts packs or report runs (the demo budget fixture is loaded by the
+journeys through the budget import, never seeded).
+
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
 The whole seed is one transaction: any failure, or a failing data-quality check, rolls
@@ -44,7 +51,7 @@ from pathlib import Path
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from pydantic import ValidationError
-from sqlalchemy import Engine, func, inspect, select, text
+from sqlalchemy import Engine, func, inspect, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -65,6 +72,7 @@ from app.demo_data import (
     day5_access,
     day6_access,
     day7_access,
+    day8_access,
     employees,
     exchange_rates,
     expenses,
@@ -73,11 +81,12 @@ from app.demo_data import (
     payroll,
     people,
     project_master,
+    reporting,
     suppliers,
 )
 from app.demo_data import periods as period_data
 from app.demo_data.validation import DataQualityReport, run_data_quality
-from app.models import SystemSetting
+from app.models import ReportDefinition, ReportLine, ReportLineAccount, SystemSetting
 
 PASSWORD_ENV = "NSIMBE_DEMO_PASSWORD"
 MIN_PASSWORD_LENGTH = 12
@@ -185,6 +194,13 @@ def insert_settings(session: Session, demo_date: date) -> None:
     session.flush()
 
 
+def stamp_report_definitions(session: Session) -> None:
+    """Give the statement definition rows the fixed seed timestamp (two runs must be identical)."""
+    for table in (ReportDefinition, ReportLine, ReportLineAccount):
+        session.execute(update(table).values(created_at=SEED_TIMESTAMP))
+    session.flush()
+
+
 def insert_all(session: Session, demo_date: date, password: str) -> None:
     """Fixed insert order (parents before children) so ids are the same on every run."""
     currencies.insert_currencies(session)
@@ -197,8 +213,11 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     day5_access.insert_day5_access(session)
     day6_access.insert_day6_access(session)
     day7_access.insert_day7_access(session)
+    day8_access.insert_day8_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
+    reporting.seed_report_definitions(session)
+    stamp_report_definitions(session)
     people.insert_users(session, password)
     companies.insert_cost_centres(session)
     period_data.insert_periods(session, demo_date)
