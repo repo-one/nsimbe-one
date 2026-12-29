@@ -50,7 +50,7 @@ recon_template = bank_world.recon_template
 recon = bank_world.recon
 
 DAY6_HEAD = "0006_day6_project_finance"
-HEAD = "0007_day7_workforce_finance"
+HEAD = "0007_day7_workforce_finance"  # the migration these tests exercise (0008 sits on top)
 NOW = "2026-11-10 09:00:00"
 MIGRATION = (
     Path(__file__).resolve().parents[1]
@@ -383,7 +383,7 @@ def test_head_is_0007_with_the_day7_table_and_trigger_counts(database_url, alemb
     command.upgrade(alembic_config, DAY6_HEAD)
     tables6, triggers6 = kinds(database_url, "table"), kinds(database_url, "trigger")
     assert len(tables6) == DAY6_TABLES and len(triggers6) == DAY6_TRIGGERS
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     assert version(database_url) == HEAD
     tables, triggers = kinds(database_url, "table"), kinds(database_url, "trigger")
     assert tables - tables6 == NEW_TABLES and len(tables) == DAY6_TABLES + 17
@@ -392,6 +392,9 @@ def test_head_is_0007_with_the_day7_table_and_trigger_counts(database_url, alemb
     assert len(migration()._new_trigger_names()) == DAY7_TRIGGERS
     assert len(set(migration()._new_trigger_names())) == DAY7_TRIGGERS
     assert len(migration()._ledger_triggers()) == DAY7_LEDGER_TRIGGERS
+    command.upgrade(
+        alembic_config, "head"
+    )  # 0008 sits on top of the migration these tests exercise
     command.check(alembic_config)  # the models and the migrated schema agree
 
 
@@ -405,7 +408,7 @@ def test_a_populated_day6_database_upgrades_keeping_every_row_index_and_trigger(
     assert rows_before["journal_lines"] and rows_before["purchase_orders"]
     assert not NEW_TABLES & day6_tables
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     after = snapshot(url)
 
     assert version(url) == HEAD
@@ -430,6 +433,7 @@ def test_a_populated_day6_database_upgrades_keeping_every_row_index_and_trigger(
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
+    command.upgrade(config, "head")  # 0008 sits on top of the migration these tests exercise
     command.check(config)
 
 
@@ -495,7 +499,7 @@ def test_the_downgrade_restores_the_0006_schema_and_rows_exactly_and_can_go_up_a
     rows_before = {
         t: table_rows(url, t) for t, (kind, *_r) in schema_before.items() if kind == "table"
     }
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     command.downgrade(config, DAY6_HEAD)
 
     assert version(url) == DAY6_HEAD
@@ -505,16 +509,19 @@ def test_the_downgrade_restores_the_0006_schema_and_rows_exactly_and_can_go_up_a
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     assert version(url) == HEAD
+    command.upgrade(config, "head")
     command.check(config)
 
 
 def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
     command.upgrade(alembic_config, DAY6_HEAD)
     schema_0006 = snapshot(database_url)
+    command.upgrade(alembic_config, HEAD)
     command.upgrade(alembic_config, "head")
     command.check(alembic_config)
+    command.downgrade(alembic_config, HEAD)
     assert NEW_TABLES <= set(snapshot(database_url))
     command.downgrade(alembic_config, DAY6_HEAD)
     assert snapshot(database_url) == schema_0006
@@ -524,7 +531,7 @@ def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
 def test_the_trigger_set_grows_by_exactly_the_day7_triggers(database_url, alembic_config):
     command.upgrade(alembic_config, DAY6_HEAD)
     day6 = kinds(database_url, "trigger")
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     head = kinds(database_url, "trigger")
     assert day6 < head and head - day6 == set(migration()._new_trigger_names())
 
@@ -542,6 +549,7 @@ def test_every_frozen_column_list_covers_the_real_columns(world):
 
 
 def _downgrade_refused(url, config, fragment):
+    command.downgrade(config, HEAD)  # the world is at 0008 (no Day 8 rows): step back to 0007
     before = snapshot(url)
     with pytest.raises(RuntimeError) as raised:
         command.downgrade(config, DAY6_HEAD)

@@ -63,6 +63,19 @@ DAY7_INTEGRITY_CHECKS = (
     "Workforce journal traceability",
     "Workforce segregation of duties",
 )
+# Day 8 checks that run on the seed (PASS): statement mapping, bank accounts on the cash line and
+# the budget fixture
+DAY8_SEEDED_CHECKS = (
+    "Statement mapping coverage",
+    "Bank accounts on the cash at bank line",
+    "Budget fixture",
+)
+# Day 8 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no report runs, budgets,
+# forecast versions or packs)
+DAY8_INTEGRITY_CHECKS = (
+    "Report runs hold no figures",
+    "Reporting segregation of duties",
+)
 APPLICABLE_CHECKS = (
     ENTITY_RELATIONSHIPS,
     MISSING_REFERENCES,
@@ -92,6 +105,7 @@ APPLICABLE_CHECKS = (
     "Synthetic demo rates equal the generator",
     PROJECT_MASTER,
     *DAY7_SEEDED_CHECKS,
+    *DAY8_SEEDED_CHECKS,
 )
 # Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
 DAY4_INTEGRITY_CHECKS = (
@@ -199,7 +213,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
+    assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -212,6 +226,7 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
         *DAY5_INTEGRITY_CHECKS,
         *DAY6_INTEGRITY_CHECKS,
         *DAY7_INTEGRITY_CHECKS,
+        *DAY8_INTEGRITY_CHECKS,
     }
     for name, reason in NOT_APPLICABLE_CHECKS:
         assert not_applicable[name].note == reason
@@ -225,6 +240,7 @@ def test_checks_without_data_are_not_applicable_never_pass(seeded):
             *DAY5_INTEGRITY_CHECKS,
             *DAY6_INTEGRITY_CHECKS,
             *DAY7_INTEGRITY_CHECKS,
+            *DAY8_INTEGRITY_CHECKS,
         )
     )
     text_report = report.to_text()

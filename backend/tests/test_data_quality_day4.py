@@ -338,7 +338,7 @@ def test_integrity_checks_are_not_applicable_on_the_fresh_seed_never_pass(fresh)
         assert results[name].checked == 0
         assert results[name].note.startswith("no ")
     assert "Bank transaction integrity" not in results  # replaced by the real checks above
-    assert run_data_quality(fresh).summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
+    assert run_data_quality(fresh).summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
 
 
 # --- the clean reconciliation world -----------------------------------------

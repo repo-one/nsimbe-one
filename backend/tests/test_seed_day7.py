@@ -1,4 +1,4 @@
-"""Tests for the Day 7 seed (version day07.1): the 13 Day 7 permissions (57 grants), the 4 workforce
+"""Tests for the Day 7 seed (version day08.1): the 13 Day 7 permissions (57 grants), the 4 workforce
 GL accounts, 250 employees, the illustrative payroll rule set, the EMP-UK-0047 season ticket loan,
 the memo allocation shares and 18 expense categories (P4); still no transactions and no Day 7
 workflow records.
@@ -176,16 +176,16 @@ def _employees(session: Session) -> dict[str, Employee]:
 # --- version and counts -----------------------------------------
 
 
-def test_seed_version_is_day07_1(seeded):
-    assert SEED_VERSION == "day07.1"
+def test_seed_version_is_day08_1(seeded):
+    assert SEED_VERSION == "day08.1"
     value = seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-    assert value == "day07.1"
+    assert value == "day08.1"
 
 
 def test_day7_counts(seeded):
     count = lambda table: seeded.scalar(text(f"SELECT count(*) FROM {table}"))  # noqa: E731
-    assert count("permissions") == 74  # 61 + 13
-    assert count("role_permissions") == 326  # 269 + 57
+    assert count("permissions") == 85  # 61 + 13 + 11 (Day 8)
+    assert count("role_permissions") == 369  # 269 + 57 + 43 (Day 8)
     assert count("chart_of_accounts") == 46  # 42 + 4
     assert count("employees") == 250
     assert count("employee_loans") == 1
@@ -610,7 +610,7 @@ def test_two_resets_give_identical_tables_by_sha256(engine):
     for reset in (False, True, True):
         report = run_seed(engine, DEMO_DATE, DEMO_PASSWORD, reset=reset)
         assert report.ok
-        assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
+        assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
         with SessionLocal(bind=engine) as session:
             digests.append(table_digest(session))
     assert len(set(digests)) == 1

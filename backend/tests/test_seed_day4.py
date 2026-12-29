@@ -1,4 +1,4 @@
-"""Tests for the Day 4 seed (written for day04.1, now day07.1): 15 bank accounts with rules and
+"""Tests for the Day 4 seed (written for day04.1, now day08.1): 15 bank accounts with rules and
 mappings, the 7 bank GL accounts, the 9 Day 4 permissions; still no transactions and an empty
 ledger.
 
@@ -132,11 +132,11 @@ def plan_text() -> str:
 # --- version, counts, ledger -----------------------------------------
 
 
-def test_seed_version_is_day07_1_the_day4_data_is_unchanged(seeded):
-    assert SEED_VERSION == "day07.1"
+def test_seed_version_is_day08_1_the_day4_data_is_unchanged(seeded):
+    assert SEED_VERSION == "day08.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day07.1"
+        == "day08.1"
     )
 
 
@@ -146,7 +146,7 @@ def test_day4_counts(seeded):
         "reconciliation_rules": 15,
         "statement_import_mappings": 15,
         "chart_of_accounts": 46,  # + 1300, 2300 (Day 5), 2240, 6200-6220 (Day 7)
-        "permissions": 13 + 21 + 9 + 10 + 8 + 13,  # + the 8 Day 6 and 13 Day 7 permissions
+        "permissions": 13 + 21 + 9 + 10 + 8 + 13 + 11,  # + Day 6, 7, 8
     }
     for table, expected in counts.items():
         assert seeded.scalar(text(f"SELECT count(*) FROM {table}")) == expected, table
@@ -346,7 +346,7 @@ def test_day4_permissions_and_grants_equal_the_plan_table(seeded):
         assert holders.get(code) == roles, code
     assert sum(len(roles) for roles in plan.values()) == 25
     total = seeded.scalar(text("SELECT count(*) FROM role_permissions"))
-    assert total == 187 + 25 + 35 + 22 + 57  # + the 35 Day 5, 22 Day 6 and 57 Day 7 grants
+    assert total == 187 + 25 + 35 + 22 + 57 + 43  # + Day 5-8 grants
     for code in plan:
         assert not holders[code] & {"SYS_ADMIN", "EMPLOYEE"}, code
     write_codes = {code for code in plan if code != "bank.read"}

@@ -75,6 +75,20 @@ EXPENSES_REIMBURSE_APPROVE = "expenses.reimburse.approve"
 PROCUREMENT_REQUISITIONS_CREATE = "procurement.requisitions.create"
 PROCUREMENT_REQUISITIONS_APPROVE = "procurement.requisitions.approve"
 
+# Day 8: reporting and FP&A (day-08-plan.md, "Permissions added on Day 8"). Constants only: the
+# role grants are seed data.
+REPORTS_READ = "reports.read"
+REPORTS_PROJECTS_READ = "reports.projects.read"
+REPORTS_EXPORT = "reports.export"
+MANAGEMENT_ACCOUNTS_PREPARE = "management_accounts.prepare"
+MANAGEMENT_ACCOUNTS_ISSUE = "management_accounts.issue"
+BUDGETS_READ = "budgets.read"
+BUDGETS_MANAGE = "budgets.manage"
+BUDGETS_APPROVE = "budgets.approve"
+FORECASTS_READ = "forecasts.read"
+FORECASTS_MANAGE = "forecasts.manage"
+FORECASTS_APPROVE = "forecasts.approve"
+
 # A balance sheet reconciliation can be read by the people who prepare or review one as well as
 # by bank readers.
 BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)

@@ -6,7 +6,7 @@ Updated: Day 7 (2026-11-28). Each entry says what is missing, why, and when it i
 - All company, user and organisation data is synthetic. Registration numbers carry a `SYN-` prefix; email addresses use the reserved `.example` domain. No real person or company is represented.
 
 ## Incomplete features
-- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3), Banking and Reconciliation (Day 4), FX and Treasury (Day 5), Project Finance (Day 6), Payroll and Expenses (Day 7). The other 3 destinations (Reporting, FP&A, Audit and Controls) are shown disabled as "Not built yet".
+- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3), Banking and Reconciliation (Day 4), FX and Treasury (Day 5), Project Finance (Day 6), Payroll and Expenses (Day 7), Reporting and FP&A (Day 8). The other destination (Audit and Controls) is shown disabled as "Not built yet".
 - No create/edit screens for users, roles, departments or periods on Day 1 (records come from the seed).
 - `subsidiaries` table not built; group facts are `system_settings` rows until consolidation work needs a table.
 - Exchange rates: exact date only, no inverse or cross-rate derivation; a missing pair/date is refused (`rate_not_found`). EURGBP has only the 8 bar rates (CONVENTIONS §4); other pairs have synthetic demo rates for 30 Sep – 30 Nov 2026; further rates are entered by hand (insert-only, no edit or delete). No live market data. Manual journals stay functional-currency only (`foreign_currency_not_supported`); sub-ledger documents may be in a foreign currency and apply the §6 rounding-residue rule.
@@ -177,6 +177,43 @@ Updated: Day 7 (2026-11-28). Each entry says what is missing, why, and when it i
   is not a separate table (Day 3's timesheet row holds the decision). Disputed hours are shown as a contingent
   liability, disclosed and not provided.
 - Further non-blocking items: `docs/stage-reports/day-07-backlog.md`.
+
+## Reporting and FP&A (Day 8)
+- **Per-entity statements only.** Statements are produced per company in its functional currency (MCUK GBP, MIEG EUR,
+  MPME AED). **Group consolidation is not built**: no translation at closing/average rates, no intercompany
+  elimination, no group statements. This is a named gap against PART 3.2 "group reporting" (the product owner's Q3 default,
+  2026-11-28). The statement engine's outputs (company, currency, account-level amounts, period) are kept clean so a
+  consolidation layer can be added later without reworking them.
+- **No copy of balances.** Every statement, KPI, variance, outturn, pack and export figure is computed from
+  `ledger_entries` when asked. `financial_kpis` and `reporting_snapshots` (PART 5.2) are not built; there is no KPI
+  history. `report_runs` stores parameters and a ledger fingerprint only, so an issued pack is re-computed when
+  opened and warns if the ledger has changed since issue.
+- **Exports** are CSV, a ZIP of CSVs and the browser's print / save as PDF (print stylesheet). No server-side PDF or
+  XLSX (no new dependency; the product owner's Q4 default). No scheduled distribution.
+- **Statement scope.** Management information, unaudited; VAT, CIS and corporation tax out of scope (the tax line is
+  always 0, CONVENTIONS section 7). Cash-flow simplifications: disposals not modelled (1500/1510 movements are
+  purchases and depreciation); realised FX on conversions stays in operating cash flow; intercompany and suspense are
+  operating; only cash revaluation is separated as the effect of exchange rates; a range crossing a financial year is
+  refused. Retained earnings brought forward = 3100 + all P&L-account entries before the year start (Day 9's year-end
+  transfer does not exist yet).
+- **Budgets and forecasts.** Budgets by account and month only (no cost-centre or project budgets here; Day 6 holds
+  project budgets); one financial year per budget and forecast; no rolling forecasts beyond one year. A forecast needs
+  an approved base budget. Budget CSV import replaces all draft lines. A rejected budget or forecast is final through
+  the API (create a new one or copy a version). The MCUK FY2026/27 budget is a **synthetic demonstration budget**
+  (fixture, loaded by the journeys, not seeded).
+- **Scenarios** are what-ifs on a forecast version (four percentage drivers), never posted, labelled "What-if
+  scenario - not a forecast of record"; "Create forecast version from scenario" makes a draft.
+- **Drill-down** reaches accounts, ledger entries, the journal and the source document for statement, budget-versus-
+  actual and KPI figures. The pack's forecast-outturn section and compact project rows do not drill (project rows link
+  to the project page; forecast months are stored inputs) (B8-P6-3).
+- **Shared demo/e2e state.** In the shared e2e database Day 8 posts SC-J1 and H-J1..H-J4 (H's remaining pre-close
+  journals); E-J1 stays Proposed, H-J5 is not created and October stays open. Day 9 posts them and closes. H's
+  statements as at 31 October are proved in an isolated database built through the app (`scripts/build_h_world_db.py`),
+  which is also the source for Video 8. The seed-only demo database shows empty statements ("No posted journals in
+  this period").
+- Day 4's suspense clearance stamps `bank_ref` (BT-1004) on both H-J5 lines; scenario H's YAML lists no dimension
+  there. Statements are unaffected (B8-L-1).
+- Further non-blocking items: `docs/stage-reports/day-08-backlog.md`.
 
 ## External integration limitations
 - None built. No external network calls are made by the application.

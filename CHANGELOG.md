@@ -1,5 +1,38 @@
 # Changelog
 
+## Day 8 — Reporting and FP&A (2026-11-29)
+
+### Added
+- Migration `0008_day8_reporting_fpa`: 12 tables (report definitions, lines and line-accounts; report runs; budgets
+  and lines; forecast versions and lines; scenarios and assumptions; management packs and comments) and 47 triggers
+  (315 at head) — SoD (budget/forecast approver and pack issuer ≠ preparer), status steps, frozen lines and comments,
+  insert-only `report_runs`, cross-company refusal.
+- Engines `engines/reporting` (TB columns, P&L with month/YTD/budget/variance, balance sheet with prior month-end,
+  indirect cash flow, drill-down to accounts, ledger entries, journals and source documents, integrity block, project
+  profitability with a ledger tie-out on Day 6's engine, KPIs, management accounts pack, CSV/ZIP export with a ledger
+  fingerprint) and `engines/fpa` (budgets with CSV import, budget versus actual, forecast versions with live actual
+  months, what-if scenarios). Nothing stores a balance; every figure is computed from `ledger_entries` on request.
+- Seed `day08.1`: 85 permissions (+11), 369 grants, report definitions PL-STD, BS-STD and CF-INDIRECT (70 lines; all
+  46 chart accounts mapped); budget CSV fixture for the synthetic MCUK FY2026/27 Budget v1. Data quality 35 PASS /
+  0 FAIL / 30 N/A (mapping coverage, report-run parameters hold no figures).
+- API: 39 routes (statements, drill, KPIs, project profitability, packs and comments, exports, budgets, variance,
+  forecasts, scenarios); SoD 403 `segregation_of_duties`, workflow 409s, audit rows.
+- UI: Reporting live (TB, P&L, balance sheet, cash flow — label/amount rows and drill by tap on a phone — drill panel,
+  project profitability, management accounts packs with commentary, review, issue/return, print / save as PDF,
+  exports) and FP&A live (budgets, budget versus actual, forecasts, scenarios).
+- Tests: scenario H (H0-H7: 25-journal posted set, TB, P&L, balance sheet with the retention note, cash flow, figures,
+  ledger agreement, shared-DB timing) and scenario F (F1: 24 figures and breakdowns) at engine, API and browser level
+  from the YAML; `backend/tests/h_world.py` (isolated H DB built through the app); e2e specs 25, 26 and 27; a third
+  backend + Vite pair (8102/5176) for H's statements; `scripts/build_h_world_db.py`.
+- Docs: Day 8 plan, round log, backlog, stage report; database design §14, data dictionary, ERD, API specification
+  §25-27, Video 8 script, enterprise comparison (Anaplan, OneStream, Power BI).
+
+### Changed
+- The shared e2e journey posts H's remaining pre-close journals SC-J1 and H-J1..H-J4 through the app (E-J1 stays
+  Proposed, no H-J5, October stays open for Day 9); navigation shows Reporting and FP&A live (1 destination not built
+  yet); pins for migration head 0008, 315 triggers, the new permissions, grants and data-quality counts; Playwright's
+  phone project has touch enabled.
+
 ## Day 7 — Workforce finance (2026-11-28)
 
 ### Added

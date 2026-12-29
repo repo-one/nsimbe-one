@@ -7,6 +7,7 @@ from app.api import (
     auth,
     bank,
     expenses,
+    fpa,
     fx,
     gl,
     health,
@@ -18,6 +19,7 @@ from app.api import (
     projects,
     receivables,
     reconciliations,
+    reports,
     requisitions,
     suspense,
     timesheets,
@@ -51,6 +53,8 @@ def create_app() -> FastAPI:
         expenses,
         requisitions,
         workforce,
+        reports,
+        fpa,
         approvals,
     ):
         api_router.include_router(module.router)

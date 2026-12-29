@@ -22,6 +22,14 @@ from app.models.expenses import (
     ExpenseReimbursementBatch,
     ExpenseReport,
 )
+from app.models.fpa import (
+    Budget,
+    BudgetLine,
+    ForecastAssumption,
+    ForecastLine,
+    ForecastScenario,
+    ForecastVersion,
+)
 from app.models.fx import ExchangeRate, FxRevaluation, FxRevaluationLine
 from app.models.ledger import (
     ChartOfAccount,
@@ -68,6 +76,14 @@ from app.models.receivables import (
     ReceiptAllocation,
 )
 from app.models.reference import Currency, SystemSetting
+from app.models.reporting import (
+    ManagementAccount,
+    ManagementAccountComment,
+    ReportDefinition,
+    ReportLine,
+    ReportLineAccount,
+    ReportRun,
+)
 from app.models.requisitions import PurchaseRequisition, PurchaseRequisitionLine
 from app.models.treasury import (
     Contract,
@@ -89,6 +105,8 @@ __all__ = [
     "BankAccount",
     "BankStatement",
     "BankTransaction",
+    "Budget",
+    "BudgetLine",
     "ChartOfAccount",
     "Company",
     "Contract",
@@ -114,6 +132,10 @@ __all__ = [
     "ExpenseReimbursementBatch",
     "ExpenseReport",
     "FinancialPeriod",
+    "ForecastAssumption",
+    "ForecastLine",
+    "ForecastScenario",
+    "ForecastVersion",
     "FxRevaluation",
     "FxRevaluationLine",
     "FxTransaction",
@@ -124,6 +146,8 @@ __all__ = [
     "JournalLine",
     "JournalSequence",
     "LedgerEntry",
+    "ManagementAccount",
+    "ManagementAccountComment",
     "PaymentBatch",
     "PaymentBatchLine",
     "PayrollComponent",
@@ -153,6 +177,10 @@ __all__ = [
     "ReconciliationMatchItem",
     "ReconciliationRule",
     "ReconciliationSession",
+    "ReportDefinition",
+    "ReportLine",
+    "ReportLineAccount",
+    "ReportRun",
     "Role",
     "RolePermission",
     "StatementImportMapping",

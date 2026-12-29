@@ -1,11 +1,11 @@
-# API specification (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7)
+# API specification (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
 
 The machine-readable spec is [`docs/api/openapi.json`](docs/api/openapi.json), generated from the live
 app. A test (`backend/tests/test_docs_openapi.py`) fails if the committed file differs from
-`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 to Day 7 route lists. Regenerate after any
+`app.openapi()`, if an endpoint of the Day 1 or Day 2 plan's contract table is missing, or if the spec holds an endpoint that is in no plan table or in the Day 3 to Day 8 route lists. Regenerate after any
 API change, from the repo root (PowerShell):
 
 ```powershell
@@ -18,12 +18,12 @@ isolation). Everything here was checked against the routers in `backend/app/api/
 described in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) and
 [`docs/database/data-dictionary.md`](docs/database/data-dictionary.md).
 
-There are 242 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts) the 33 of Day 6 (section 19: the project-finance portfolio and figures, budgets, the take-on, variations, forecasts, work in progress and retention) and the 47 of Day 7 (section 22: employees and the workforce overview, payroll runs, payslips, liabilities and loans, expense claims and reimbursements, purchase requisitions and the timesheet cost flow). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34, the 28, the 33 and the 47 were counted from the committed `docs/api/openapi.json`, which has 242 operations. Day 7 also changes 10 existing operations (the approval queue and the nine journal endpoints: new journal sources, the `employee` counterparty type and the `source_document` link; see 22.9). Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
+There are 281 endpoints: the 12 of Day 1 (sections 5 and 6), the 13 of Day 2 (section 8), the 75 of Day 3 (section 10), the 34 of Day 4 (section 13: bank accounts and CSV mappings, bank statements, reconciliations, the suspense register and balance sheet reconciliations) the 28 of Day 5 (section 16: exchange-rate creation, FX revaluation, exposure and the realised-FX register, contracts, FX transactions, intercompany records, the cash position and liquidity forecast, settlement bank accounts) the 33 of Day 6 (section 19: the project-finance portfolio and figures, budgets, the take-on, variations, forecasts, work in progress and retention) and the 47 of Day 7 (section 22: employees and the workforce overview, payroll runs, payslips, liabilities and loans, expense claims and reimbursements, purchase requisitions and the timesheet cost flow) and the 39 of Day 8 (section 25: the financial statements and trial balance, drill-down, KPIs, project profitability, exports, management accounts packs, budgets, budget versus actual, forecast versions and what-if scenarios). Day 3's 75 (section 10: suppliers, customers, contractors and assignments, timesheets, purchase orders and goods receipts, supplier invoices and credit notes, payment batches, customer invoices and receipts, debtor ageing, the approval queue and exchange rates). Day 3 also changes two Day 2 responses (`GET /auth/me` gains `permissions_by_company`; the journal responses gain `source`, `source_reference` and `source_document`, see 10.16). The 75, the 34, the 28, the 33 and the 47 were counted from the committed `docs/api/openapi.json`, which has 242 operations. Day 7 also changes 10 existing operations (the approval queue and the nine journal endpoints: new journal sources, the `employee` counterparty type and the `source_document` link; see 22.9). Day 5 also changes 50 existing operations (the currency and exchange-rate lists, AP payment batches, supplier and customer invoices, AR receipts, the journal endpoints, the approval queue, and the bank adjustments and reconciliations of foreign-currency accounts; see 16.11). Day 4 also changes eleven existing endpoints (the journal workflow for opening-balance journals, the new journal sources and `bank_ref` on journal lines and ledger entries, the reversal refusal, and five new approval-queue item types; see 13.9). Day 1's
 only writes are the ones login and logout make to `user_sessions`, `users.last_login_at` and
 `audit_logs`. Day 2 adds the journal workflow: seven endpoints that create, change and post journals
 and write audit rows (sections 8 and 9). Day 2 documents all nine PART 13 headings for every
 endpoint (method, purpose, request schema, response schema, validation, permissions, error handling,
-database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, Day 5 for its 28 endpoints and the 50 changed ones in section 16, Day 6 for its 33 endpoints and the 7 changed ones in section 19, and Day 7 for its 47 endpoints and the 10 changed ones in section 22. Endpoints for the remaining PART 13 resources (reports, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
+database effects, audit effects). Day 3 documents all nine headings for each of its 75 endpoints in section 10, Day 4 does the same for its 34 endpoints and the 11 changed ones in section 13, Day 5 for its 28 endpoints and the 50 changed ones in section 16, Day 6 for its 33 endpoints and the 7 changed ones in section 19, Day 7 for its 47 endpoints and the 10 changed ones in section 22, and Day 8 for its 39 endpoints (it changes none) in section 25. Endpoints for the remaining PART 13 resources (reports, controls, period close, imports, exports, integrations) do not exist yet; calling them returns the 404 envelope.
 
 ## 1. Authentication
 
@@ -510,6 +510,45 @@ for a company they cannot access. A user with the permission and no access gets 
 | GET /retention-releases/{release_id} | `projects.finance.read`, `projects.retention.prepare` or `contracts.read` in the release's company. | Read-only: `project_retention`, `customer_invoices`, `journal_headers`, `customer_receipts`, `receipt_allocations`, `contracts`, `customers`, `projects`, `users`. | None. |
 | POST /retention-releases/{release_id}/approve | `projects.finance.approve` in the retention release's project's company (`GROUP_FD`, `FD`, `FC`, `FM`), and a user other than the preparer (database CHECK `ck_project_retention_approver_not_preparer`, engine, API and `allowed_actions`). | One transaction. The retention held at the certificate date is computed again: if it moved since the release was prepared the approval is refused (409 `retention_stale`, `detail.held_now_minor`, `detail.held_before_minor`: reject it and prepare it again). Then inserts the `customer_invoices` row (`retention_release`, gross = due = the release, retention 0; draft, submitted, approved), its one `customer_invoice_lines` row (line 1, account 1110, the project), the `journal_headers` row (source `ar_invoice`, `source_reference` the invoice number, numbered `AR-{UK|EU|ME}-YYYY-MM-NNNN` as on Day 3, posted), its two `journal_lines` and `ledger_entries`, and sets the release `posted` with `customer_invoice_id`, `approved_by_user_id` and `approved_at` (the trigger `posted_needs_release_invoice` checks the invoice). The release and its invoice are frozen. | `project_retention.approved` and `project_retention.posted`, each with `detail_json` `{contract_number, certificate_type, certificate_number, release_minor, invoice_number, journal_number}`; plus the Day 3 rows of an invoice and its posting (`customer_invoice.created`, `.submitted`, `.approved` and the three `journal.*` rows, section 11). |
 | POST /retention-releases/{release_id}/reject | `projects.finance.approve` in the retention release's project's company; never the preparer. | Sets the retention release `rejected` with `rejected_by_user_id`, `rejected_at` and `rejection_reason`. The CHECK `rejected_has_who_and_why` and the decided-row triggers apply: a rejected record is frozen and never deleted. | `project_retention.rejected`, `detail_json` `{reason}`. |
+| GET /reports/balance-sheet | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Also the Day 6 retention schedule (`project_retention`, `contract_milestones`, read-only). | None. |
+| GET /reports/cash-flow | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. | None. |
+| GET /reports/drill | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Plus the source documents named in `source_document` (supplier invoice, credit note, customer invoice, receipt, payroll run, expense claim), read-only. | None. |
+| GET /reports/kpis | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. | None. |
+| GET /reports/profit-and-loss | `reports.read` in the company; also `budgets.read` when `budget_id` is given (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. With `budget_id` also `budgets` and `budget_lines`. | None. |
+| GET /reports/trial-balance | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. | None. |
+| GET /reports/project-profitability | `reports.projects.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`, `PROJECT_MANAGER`). A project manager gets 403 on every other report here. | Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Plus `projects`, `project_take_ons`, `project_budgets`, `project_forecasts`, `work_in_progress`, purchase orders (read by Day 6's engines). | None. |
+| GET /exports | `reports.export` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`). | Read-only: `report_runs`, `users`. | None. |
+| GET /reports/{kind}/export | `reports.export` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`) **and** the read permission of the kind: `reports.read` for trial-balance, profit-and-loss, balance-sheet and cash-flow; `budgets.read` for budget-variance; `reports.projects.read` for project-profitability; `forecasts.read` for forecast. | Writes one `report_runs` row (kind, parameters, format `csv`, the ledger fingerprint, the user and time; no figure) and one `audit_logs` row; reads the ledger as the screen does. Response headers `Content-Disposition`, `X-Report-Run-Id` and `X-Ledger-Fingerprint`. | `report_run.exported`, `detail_json` `{kind, format, management_account_id}`. |
+| GET /management-accounts | `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `management_accounts`, `financial_periods`, `users`. | None. |
+| POST /management-accounts | `management_accounts.prepare` in the company (`FC`, `FM`). | One transaction. Inserts one `management_accounts` row, status `draft`, preparer the caller. Stores no figure. | `management_account.created`, `detail_json` `{period, budget_id, forecast_version_id}`. |
+| GET /management-accounts/{pack_id} | `reports.read` in the pack's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `management_accounts`, `management_account_comments`, `budgets`, `budget_lines`, `forecast_versions`, `forecast_lines`, `ledger_entries` and the statement definitions. Nothing is written. | None. |
+| PUT /management-accounts/{pack_id}/comments | `management_accounts.prepare` in the pack's company (`FC`, `FM`). | One transaction. Inserts, replaces or deletes `management_account_comments` rows of the pack. | `management_account.comments_set`, `detail_json` `{sections}`. |
+| GET /management-accounts/{pack_id}/export | `reports.export` and `reports.read` in the pack's company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`). | Writes one `report_runs` row (kind `management-accounts`, format `zip`, linked to the pack) and one `audit_logs` row; reads the ledger as the pack does. | `report_run.exported`, `detail_json` `{kind, format, management_account_id}`. |
+| POST /management-accounts/{pack_id}/issue | `management_accounts.issue` in the pack's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_management_accounts_issuer_not_preparer`, engine, API and `allowed_actions`). | One transaction. Sets the pack `issued` with the issuer, time and `issued_fingerprint`; inserts one `report_runs` row (kind `management-accounts`, format `screen`, parameters `{pack_id, period, budget_id, forecast_version_id, event: issued}`). No journal is posted. | `management_account.issued`, `detail_json` `{ledger_fingerprint}`; and `report_run.generated`, `detail_json` `{kind, format, management_account_id}`. |
+| POST /management-accounts/{pack_id}/return | `management_accounts.issue` in the pack's company (`GROUP_FD`, `FD`, `FC`). The preparer is not refused (backlog B8-P3-1). | One transaction. Sets the pack `returned` with who, when and the reason (CHECK `ck_management_accounts_returned_has_who_and_why`). | `management_account.returned`, `detail_json` `{reason}`. |
+| POST /management-accounts/{pack_id}/submit | `management_accounts.prepare` in the pack's company (`FC`, `FM`). | One transaction. Sets the pack `in_review` with the submitter and time. | `management_account.submitted`, `detail_json` `{}`. |
+| GET /budgets | `budgets.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `budgets`, `users`. | None. |
+| POST /budgets | `budgets.manage` in the company (`FC`, `FM`). | One transaction. Inserts one `budgets` row, status `draft`. | `budget.created`, `detail_json` `{code, fiscal_year}`. |
+| GET /budgets/{budget_id} | `budgets.read` in the budget's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `budgets`, `budget_lines`, `chart_of_accounts`, `financial_periods`, `users`. | None. |
+| POST /budgets/{budget_id}/approve | `budgets.approve` in the budget's company (`GROUP_FD`, `FD`), and a user other than the preparer (database CHECK `ck_budgets_approver_not_preparer`, engine, API and `allowed_actions`). | One transaction. Sets the budget `approved` with the approver and time. | `budget.approved`, `detail_json` `{}`. |
+| POST /budgets/{budget_id}/import | `budgets.manage` in the budget's company (`FC`, `FM`). | One transaction. Replaces the `budget_lines` of the draft budget (all or nothing). | `budget.imported`, `detail_json` `{lines}` (not written for `validate_only`). |
+| PUT /budgets/{budget_id}/lines | `budgets.manage` in the budget's company (`FC`, `FM`). | One transaction. Inserts, updates or deletes `budget_lines` of the draft budget. | `budget.lines_set`, `detail_json` `{changed, replace}`. |
+| POST /budgets/{budget_id}/reject | `budgets.approve` in the budget's company (`GROUP_FD`, `FD`), and a user other than the preparer. | One transaction. Sets the budget `rejected` with who, when and the reason (CHECK `ck_budgets_rejected_has_who_and_why`). | `budget.rejected`, `detail_json` `{reason}`. |
+| POST /budgets/{budget_id}/submit | `budgets.manage` in the budget's company (`FC`, `FM`). | One transaction. Sets the budget `submitted` with the submitter and time. | `budget.submitted`, `detail_json` `{}`. |
+| GET /budget-variance | `budgets.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `budgets`, `budget_lines`, `ledger_entries`, `chart_of_accounts`, `financial_periods`, `report_lines`. | None. |
+| GET /forecasts | `forecasts.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `forecast_versions`, `budgets`, `users`. | None. |
+| POST /forecasts | `forecasts.manage` in the company (`FC`, `FM`). | One transaction. Inserts one `forecast_versions` row (draft) and its `forecast_lines` for the months after the actuals month. | `forecast_version.created`, `detail_json` `{code, base_budget_id, actuals_through}`. |
+| GET /forecasts/{version_id} | `forecasts.read` in the version's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `forecast_versions`, `forecast_lines`, `forecast_assumptions`, `budgets`, `budget_lines`, `ledger_entries`. | None. |
+| POST /forecasts/{version_id}/approve | `forecasts.approve` in the version's company (`GROUP_FD`, `FD`), and a user other than the preparer (database CHECK `ck_forecast_versions_approver_not_preparer`, engine, API and `allowed_actions`). | One transaction. Sets the version `approved` with the approver and time. | `forecast_version.approved`, `detail_json` `{}`. |
+| POST /forecasts/{version_id}/copy | `forecasts.manage` in the version's company (`FC`, `FM`). | One transaction. Inserts one `forecast_versions` row (draft, `copied_from_id` set) with its `forecast_lines` for the months after the actuals month. | `forecast_version.copied`, `detail_json` `{code, copied_from_id, actuals_through}`. |
+| PUT /forecasts/{version_id}/lines | `forecasts.manage` in the version's company (`FC`, `FM`). | One transaction. Inserts, updates or deletes `forecast_lines` of the draft version. | `forecast_version.lines_set`, `detail_json` `{changed, replace}`. |
+| POST /forecasts/{version_id}/reject | `forecasts.approve` in the version's company (`GROUP_FD`, `FD`), and a user other than the preparer. | One transaction. Sets the version `rejected` with who, when and the reason. | `forecast_version.rejected`, `detail_json` `{reason}`. |
+| POST /forecasts/{version_id}/submit | `forecasts.manage` in the version's company (`FC`, `FM`). | One transaction. Sets the version `submitted` with the submitter and time. | `forecast_version.submitted`, `detail_json` `{}`. |
+| GET /forecast-scenarios | `forecasts.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `forecast_scenarios`, `forecast_versions`, `users`. | None. |
+| POST /forecast-scenarios | `forecasts.manage` in the company (`FC`, `FM`). | One transaction. Inserts one `forecast_scenarios` row. | `forecast_scenario.created`, `detail_json` `{code, base_version_id}`. |
+| GET /forecast-scenarios/{scenario_id} | `forecasts.read` in the scenario's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`). | Read-only: `forecast_scenarios`, `forecast_assumptions`, `forecast_versions`, `forecast_lines`, `ledger_entries`. Nothing is stored. | None. |
+| PUT /forecast-scenarios/{scenario_id}/assumptions | `forecasts.manage` in the scenario's company (`FC`, `FM`). | One transaction. Replaces the scenario's `forecast_assumptions` rows. | `forecast_scenario.assumptions_set`, `detail_json` `{drivers}`. |
+| POST /forecast-scenarios/{scenario_id}/create-version | `forecasts.manage` in the scenario's company (`FC`, `FM`). | One transaction. Copies the base version (a new `forecast_versions` row, draft, with its `forecast_lines`), overwrites the forecast months with the scenario's amounts and inserts the scenario's assumptions as `forecast_assumptions` owned by the new version. | `forecast_version.copied` (the copy of the base version) and `forecast_version.created_from_scenario`, `detail_json` `{scenario_id, scenario_code, base_version_id}`. |
 
 Day 4 adds the 34 rows above (details in section 13) and changes the journal, ledger and approvals endpoints listed in 13.9: `POST /journals` and the workflow steps take the opening-balance permissions for `source: opening_balance`, journal lines and ledger entries carry `bank_ref`, and `GET /approvals` lists five more item types.
 
@@ -517,11 +556,13 @@ Day 5 adds the 28 rows above that follow the Day 4 rows (details in section 16, 
 
 Day 6 adds the 33 rows that follow the Day 5 rows in this table (details in section 19, where each row is expanded under the nine PART 13 headings) and changes 7 existing operations listed in 19.11: `GET /projects` carries the project master data, `POST /contracts` and the two contract reads carry the billing basis and retention terms, `GET /approvals` lists six more item types, and `GET /debtor-ageing` and `GET /customers/{customer_id}/statement` reduce retention held by a retention release.
 
+Day 8 adds the last 39 rows of this table (details in section 25, where each row is expanded under the nine PART 13 headings) and changes no existing operation.
+
 Day 7 adds 47 rows (details in section 22, where each row is expanded under the nine PART 13 headings): `/employees` (6) and `/workforce`, `/payroll-rule-sets`, `/payroll-runs` (12), `/payslips/{run_id}/{employee_id}`, `/payroll-liabilities`, `/employee-loans`, `/expense-categories`, `/expense-claims` (8), `/expense-reimbursements` (5), `/expense-balances`, `/purchase-requisitions` (8) and `GET /timesheets/{timesheet_id}/cost-flow`. It changes 10 existing operations listed in 22.9: `GET /approvals` lists four more item types and the nine journal endpoints carry the new sources, the `employee` counterparty type and the `source_document` link.
 
 ## 7. Known limitations and open issues
 
-Day 3 limits are listed in section 12, Day 4 limits in section 15, Day 5 limits in section 18, Day 6 limits in section 21 and Day 7 limits in section 24; the items below are from Days 1 and 2 and still stand unless section 12, 15, 18, 21 or 24 says otherwise.
+Day 3 limits are listed in section 12, Day 4 limits in section 15, Day 5 limits in section 18, Day 6 limits in section 21, Day 7 limits in section 24 and Day 8 limits in section 27; the items below are from Days 1 and 2 and still stand unless section 12, 15, 18, 21, 24 or 27 says otherwise.
 
 - `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults: served at the application root (not
   under `/api/v1`) and unauthenticated. Acceptable for local development on synthetic data; they should
@@ -7332,3 +7373,1069 @@ Where the code differs from `docs/architecture/day-07-plan.md`, the code is desc
 - **The 2240 control account.** The chart's `control_type` allows only customer and supplier, so 2240 has `control_type` NULL and a database trigger (and the ledger engine) require every 2240 line to carry the `employee` counterparty.
 - **Policy limits and the mileage rate are illustrative.** They are seed data on `expense_categories`, labelled illustrative on every screen and in `GET /expense-categories` (`policy_label`).
 - **Reimbursement is one bank account per batch** in the company's currency, and approval needs someone other than the preparer and every claimant in the batch.
+
+## 25. Day 8 endpoints: reporting and FP&A
+
+39 new endpoints under `/api/v1`, all requiring the session cookie: 6 for the statements, trial balance, drill-down and KPIs, 1 for project profitability, 2 for exports and the report-run log, 8 for management accounts packs, 8 for budgets, 1 for budget versus actual, 8 for forecast versions and 5 for what-if scenarios (19 `GET` routes, of which the two export routes, `GET /reports/{kind}/export` and `GET /management-accounts/{pack_id}/export`, also write one `report_runs` row (issuing a pack writes its row through `POST /management-accounts/{pack_id}/issue`), and 20 `POST` and `PUT` routes). Day 8 changes **no** existing operation. The numbers are counted from the committed `docs/api/openapi.json`, which has 281 operations (242 at Day 7) and 449 schema names (394 at Day 7: 55 are new).
+
+**Nothing in this section is simulated: every figure is computed by the engines from `ledger_entries` when it is asked for, and no table stores a balance or a statement figure (plan D4).** There is no `financial_kpis` or `reporting_snapshots` table. Statements that apply to the whole section and to every screen that shows these figures (PART 8):
+
+1. **Management information, unaudited.** The trial balance, the three statements, the drill-down, the KPIs and the pack responses carry the label "Management information — unaudited; VAT, CIS and corporation tax out of scope" in the JSON `labels` (project profitability in `honesty`), quoted exactly as the API returns it, with the em dash; the screens show it, and the pack ZIP carries it in `README.txt` and `manifest.json`. **The single-report CSV exports (`GET /reports/{kind}/export`) carry no label row**: `csv_statement` and the other CSV writers write none, so a CSV file on its own does not say it is unaudited. Corporation tax is not computed: the `tax` line is always 0.
+2. **Policy: LCT site costs stay in overheads** (`CONVENTIONS.md` section 9). Project figures come from Day 6's engines on the project profitability report, not from the statements.
+3. **The demonstration budget is synthetic.** The budget and budget-variance responses, the forecast and scenario responses and the profit and loss with a `budget_id` carry the label "Synthetic demonstration budget" in `labels`; the pack carries the sentence "Budgets in the demonstration data are a synthetic demonstration budget." The single-report CSV exports of budget variance, forecast and profit and loss carry neither text (the pack ZIP's `README.txt` carries the pack's labels). It is loaded by the demonstration journeys through the CSV import; the seed holds no budget, forecast, scenario or pack.
+4. **Scenarios are not forecasts of record and post nothing.** A scenario result is computed on read and never stored; creating a forecast version from it makes a new draft. Nothing in Day 8 posts a journal: budgets, forecasts, scenarios, packs and exports write no journal and no ledger entry.
+5. **Project work-in-progress is illustrative.** Earned revenue, contract asset and the onerous-contract provision on the project profitability report are Day 6's illustrative figures, not posted (label "Illustrative work-in-progress — not posted to the ledger"); Day 6 take-on amounts are shown separately (label "pre-ledger take-on — not posted to this ledger").
+6. **Per entity, in the functional currency.** Nothing is translated, consolidated or eliminated: group reporting is a named gap (27).
+
+What is not built is listed in section 27.
+
+### 25.1 Conventions shared by every Day 8 endpoint
+
+**Order of checks.** The first failing check decides the response: 1. no valid session: 401 `not_authenticated`, before request validation; 2. request validation by the schema: 422 with FastAPI's list body (section 2); 3. company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`; 4. the engine: status (409 `invalid_status`), then **segregation of duties (403 `segregation_of_duties`)**, then the rules (the codes under each endpoint). Unlike Day 7 (22.1), the permission check comes **before** the segregation-of-duties check on every Day 8 decision.
+
+**Per-company permissions.** As Days 2 to 7: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment. The eleven Day 8 permissions are in 25.2. `SYS_ADMIN` holds none; `AUDITOR` reads and exports and changes nothing; `PROJECT_MANAGER` holds only `reports.projects.read`.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any error rolls back everything. A database IntegrityError that slips past the engine returns 409 `conflict`. Reads and exports are not transactions of record: a report export commits its `report_runs` row and audit row, a screen read writes nothing.
+
+**Statuses.**
+
+| Record | Statuses | Moves |
+|---|---|---|
+| Budget | `draft`, `submitted`, `approved`, `rejected` | create gives `draft`; submit (needs lines); approve (approver other than preparer, one approved per company and year) or reject with a reason. `approved` is immutable. A rejected budget is final in this API. |
+| Forecast version | `draft`, `submitted`, `approved`, `rejected` | create (from an approved budget), copy or create-from-scenario give `draft`; submit; approve (approver other than preparer) or reject with a reason. `approved` is immutable; its actual months still move with the ledger because they are read live. |
+| Management accounts pack | `draft`, `in_review`, `issued`, `returned` | create gives `draft`; submit gives `in_review`; issue (issuer other than preparer, stores the ledger fingerprint) or return with a reason. `issued` and `returned` are final; a new pack may follow a returned one. |
+| What-if scenario | none | a scenario has no status: it is a base version plus assumptions, edited in place and never approved. |
+
+The engine also has `reopen_budget`, `reopen_forecast` (a rejected record back to draft) and `set_pack_references`; **no route exposes them** (27).
+
+**Segregation of duties** (engine, API and database): a budget's approver and a forecast version's approver are never its preparer; a pack's issuer is never its preparer. Each is a CHECK constraint (`DATABASE_DESIGN.md` 14.7) and is also checked by the engine and the API (403 `segregation_of_duties`); `allowed_actions` hides what the caller may not do. Preparing, submitting and returning are not approvals and are not separated (a preparer may return a pack: backlog B8-P3-1; `FM` and `FC` may edit and submit each other's drafts).
+
+**`allowed_actions`.** Every Day 8 record and statement carries `allowed_actions`, computed on the server for the caller. Statements: `drill`, `export` (with `reports.export`). Budget: `edit_lines`, `import`, `submit` (draft, `budgets.manage`); `approve` (not while another budget of the year is approved), `reject` (submitted, `budgets.approve`, not the preparer). Forecast version: `edit_lines`, `submit`, `approve`, `reject`, `copy`, `export`. Scenario: `edit_assumptions`, `create_version`. Pack: `comment`, `submit`, `issue`, `return`, `export`. The UI shows only these.
+
+**Money, percentages and signs.** Amounts are integer `*_minor`, never floats, in the company's functional currency (every response says which in `currency_code`); an `amount` text beside a minor amount is major units with exactly two decimals, for display. Percentages are strings with two decimals computed from the unrounded integers, `HALF_UP`. Statement lines use **presentation signs**: profit and loss income +, costs -, FX net gain +; balance sheet assets +, liabilities -, equity +; cash flow inflow +, outflow -. Budget, forecast and account rows are **normal side** (income and costs both positive). Dr and Cr are stated in text on the trial balance.
+
+**Dates.** Dates are `YYYY-MM-DD`; months are `YYYY-MM`. Several report routes declare their dates optional in OpenAPI but need them: a missing one is 422 `validation_error` (27).
+
+**Lists.** The Day 8 lists (`/budgets`, `/forecasts`, `/forecast-scenarios`, `/management-accounts`, `/exports`) return `{items, total}` without `limit` or `offset`.
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: `detail.errors` (a list of `{row, code, message}`) on a refused CSV import; `detail.financial_year_start` and `detail.financial_year_end` on `range_crosses_financial_year`; `detail.kinds` on `invalid_kind`; `detail.status` on `invalid_status`.
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company |
+| 404 | `not_found` | the record or company does not exist or is not accessible |
+| 403 | `segregation_of_duties` | the preparer tries to approve a budget or forecast version or issue a pack |
+| 409 | `invalid_status` | the action does not fit the record's status |
+| 422 | `invalid_reason` | a rejection or return reason shorter than 5 or longer than 500 characters |
+| 422 | `validation_error` | a rule of the request (a required date missing, a bad range, a row of an import) |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | `list body` | request-schema violation |
+
+**Exports.** A report export answers `text/csv; charset=utf-8`, the pack export `application/zip`; both carry `Content-Disposition: attachment`, `X-Report-Run-Id` (the `report_runs` id) and `X-Ledger-Fingerprint`. The ledger fingerprint is `count:max_id:sum_debit` of the company's ledger entries with a GL date up to the report date.
+
+### 25.2 Day 8 permission catalogue
+
+Eleven permissions added by `backend/app/demo_data/day8_access.py` (seed `day08.1`: 85 permissions and 369 role grants at head, 11 and 43 added), judged per company. The grants below were read from a temporary database seeded at head and equal the plan's table.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `budgets.approve` | Approve or reject a budget prepared by someone else. | `FD`, `GROUP_FD` |
+| `budgets.manage` | Create, import, edit and submit a budget. | `FC`, `FM` |
+| `budgets.read` | View budgets and the budget versus actual report. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD`, `PROJECT_ACCOUNTANT` |
+| `forecasts.approve` | Approve or reject a forecast version prepared by someone else. | `FD`, `GROUP_FD` |
+| `forecasts.manage` | Create, copy, edit and submit forecast versions; create and edit what-if scenarios. | `FC`, `FM` |
+| `forecasts.read` | View forecast versions, outturn and scenarios. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD`, `PROJECT_ACCOUNTANT` |
+| `management_accounts.issue` | Issue or return a management accounts pack prepared by someone else. | `FC`, `FD`, `GROUP_FD` |
+| `management_accounts.prepare` | Create, comment on and submit a management accounts pack for review. | `FC`, `FM` |
+| `reports.export` | Export statements, budget versus actual, project profitability and forecasts as CSV, and a pack as a ZIP. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD` |
+| `reports.projects.read` | View the project profitability report for the projects of the company. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD`, `PROJECT_ACCOUNTANT`, `PROJECT_MANAGER` |
+| `reports.read` | View the financial statements (trial balance, profit and loss, balance sheet, cash flow), drill-down, KPIs and management accounts packs. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD`, `PROJECT_ACCOUNTANT` |
+
+In the demonstration data (MCUK) the Day 8 journeys use: `james.holloway` (Financial Manager) to prepare the budget, forecast, scenario and pack; `alison.crowther` (Financial Director) to approve the budget and forecast and issue the pack; `michael.brennan` (Project Manager) who can read project profitability only; `samuel.fenwick` (Auditor) who reads and exports and changes nothing. `richard.ashworth` (Financial Controller) holds the preparing and issuing permissions.
+
+### 25.3 Day 8 schemas
+
+Generated from the live OpenAPI components: 55 schema names are new (12 request schemas first, then 43 response schemas). The Day 8 request schemas refuse unknown fields (422) where the schema says so. Bounds are those of the schema; the engine may be stricter (stated per endpoint). `UserRef` and `ErrorResponse` are as on Days 2 to 7. **Several engine payloads are typed in OpenAPI as `object`** (pack section `data`, statement `notes`, budget and forecast rows, drill and variance rows): their shapes are defined by the engines (`engines/reporting`, `engines/fpa`) and the frontend contract types `frontend/src/types/reporting.ts` and `fpa.ts`, not by this table. Amounts are integer `*_minor` in the company's functional currency.
+
+**Request schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `AssumptionsBody` | `assumptions` | array of AssumptionInput | yes |
+| `BudgetCreate` | `code` | string (min length 1; max length 30) or null | no |
+| `BudgetCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `BudgetCreate` | `fiscal_year` | integer (min 2000; max 2100) | yes |
+| `BudgetCreate` | `name` | string (min length 1; max length 150) | yes |
+| `BudgetImport` | `csv_text` | string (min length 1; max length 2000000) | yes |
+| `BudgetImport` | `validate_only` | boolean | no |
+| `ForecastCopy` | `actuals_through` | string (pattern `^\d{4}-(0[1-9]\|1[0-2])$`) or null | no |
+| `ForecastCopy` | `code` | string (min length 1; max length 30) or null | no |
+| `ForecastCopy` | `name` | string (min length 1; max length 150) | yes |
+| `ForecastCreate` | `actuals_through` | string (pattern `^\d{4}-(0[1-9]\|1[0-2])$`) | yes |
+| `ForecastCreate` | `base_budget_id` | integer (min 1; max 2147483647) | yes |
+| `ForecastCreate` | `code` | string (min length 1; max length 30) or null | no |
+| `ForecastCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `ForecastCreate` | `name` | string (min length 1; max length 150) | yes |
+| `LinesBody` | `lines` | array of LineInput | yes |
+| `LinesBody` | `replace` | boolean | no |
+| `PackComments` | `comments` | array of PackCommentInput | yes |
+| `PackCreate` | `budget_id` | integer (min 1; max 2147483647) or null | no |
+| `PackCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `PackCreate` | `forecast_version_id` | integer (min 1; max 2147483647) or null | no |
+| `PackCreate` | `period` | string (pattern `^\d{4}-(0[1-9]\|1[0-2])$`) | yes |
+| `PackReturn` | `reason` | string (min length 1; max length 500) | yes |
+| `ReasonBody` | `reason` | string (min length 1; max length 500) | yes |
+| `ScenarioCreate` | `base_version_id` | integer (min 1; max 2147483647) | yes |
+| `ScenarioCreate` | `code` | string (min length 1; max length 30) or null | no |
+| `ScenarioCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `ScenarioCreate` | `name` | string (min length 1; max length 150) | yes |
+| `ScenarioVersion` | `code` | string (min length 1; max length 30) or null | no |
+| `ScenarioVersion` | `name` | string (min length 1; max length 150) | yes |
+
+**Response schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `AssumptionInput` | `driver` | string (one of `revenue_pct`, `cost_of_sales_pct`, `payroll_pct`, `overheads_pct`) | yes |
+| `AssumptionInput` | `from_period` | string (pattern `^\d{4}-(0[1-9]\|1[0-2])$`) | yes |
+| `AssumptionInput` | `note` | string (max length 300) or null | no |
+| `AssumptionInput` | `value_pct` | string (pattern `^-?\d+\.\d{2}$`) | yes |
+| `Budget` | `allowed_actions` | array of string (one of `edit_lines`, `import`, `submit`, `approve`, `reject`) | yes |
+| `Budget` | `approved_at` | datetime or null | yes |
+| `Budget` | `approved_by` | UserRef or null | yes |
+| `Budget` | `code` | string | yes |
+| `Budget` | `company_code` | string | yes |
+| `Budget` | `company_id` | integer | yes |
+| `Budget` | `currency_code` | string | yes |
+| `Budget` | `fiscal_year` | integer | yes |
+| `Budget` | `id` | integer | yes |
+| `Budget` | `labels` | array of string | yes |
+| `Budget` | `lines` | array of BudgetLine | yes |
+| `Budget` | `months` | array of string | yes |
+| `Budget` | `name` | string | yes |
+| `Budget` | `note` | string | yes |
+| `Budget` | `prepared_at` | datetime or null | yes |
+| `Budget` | `prepared_by` | UserRef or null | yes |
+| `Budget` | `reject_reason` | string or null | yes |
+| `Budget` | `rejected_at` | datetime or null | yes |
+| `Budget` | `rejected_by` | UserRef or null | yes |
+| `Budget` | `status` | string (one of `draft`, `submitted`, `approved`, `rejected`) | yes |
+| `Budget` | `submitted_at` | datetime or null | yes |
+| `Budget` | `submitted_by` | UserRef or null | yes |
+| `Budget` | `totals_by_account` | object of integer | yes |
+| `BudgetHeader` | `allowed_actions` | array of string (one of `edit_lines`, `import`, `submit`, `approve`, `reject`) | yes |
+| `BudgetHeader` | `approved_at` | datetime or null | yes |
+| `BudgetHeader` | `approved_by` | UserRef or null | yes |
+| `BudgetHeader` | `code` | string | yes |
+| `BudgetHeader` | `company_code` | string | yes |
+| `BudgetHeader` | `company_id` | integer | yes |
+| `BudgetHeader` | `fiscal_year` | integer | yes |
+| `BudgetHeader` | `id` | integer | yes |
+| `BudgetHeader` | `labels` | array of string | yes |
+| `BudgetHeader` | `name` | string | yes |
+| `BudgetHeader` | `prepared_at` | datetime or null | yes |
+| `BudgetHeader` | `prepared_by` | UserRef or null | yes |
+| `BudgetHeader` | `reject_reason` | string or null | yes |
+| `BudgetHeader` | `rejected_at` | datetime or null | yes |
+| `BudgetHeader` | `rejected_by` | UserRef or null | yes |
+| `BudgetHeader` | `status` | string (one of `draft`, `submitted`, `approved`, `rejected`) | yes |
+| `BudgetHeader` | `submitted_at` | datetime or null | yes |
+| `BudgetHeader` | `submitted_by` | UserRef or null | yes |
+| `BudgetImportResult` | `budget` | Budget or null | no |
+| `BudgetImportResult` | `budget_id` | integer | yes |
+| `BudgetImportResult` | `errors` | array of object | yes |
+| `BudgetImportResult` | `imported` | integer | yes |
+| `BudgetImportResult` | `row_count` | integer | yes |
+| `BudgetImportResult` | `valid` | boolean | yes |
+| `BudgetLine` | `account_code` | string | yes |
+| `BudgetLine` | `account_name` | string | yes |
+| `BudgetLine` | `amount_minor` | integer | yes |
+| `BudgetLine` | `period` | string | yes |
+| `BudgetPage` | `items` | array of BudgetHeader | yes |
+| `BudgetPage` | `total` | integer | yes |
+| `BudgetVariance` | `accounts` | array of object | yes |
+| `BudgetVariance` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `BudgetVariance` | `budget` | object | yes |
+| `BudgetVariance` | `company_code` | string | yes |
+| `BudgetVariance` | `company_id` | integer | yes |
+| `BudgetVariance` | `currency_code` | string | yes |
+| `BudgetVariance` | `date_from` | date | yes |
+| `BudgetVariance` | `date_to` | date | yes |
+| `BudgetVariance` | `labels` | array of string | yes |
+| `BudgetVariance` | `lines` | array of object | yes |
+| `BudgetVariance` | `lines_source` | string or null | yes |
+| `BudgetVariance` | `months` | array of string | yes |
+| `BudgetVariance` | `notes` | array of string | yes |
+| `BudgetVariance` | `profit` | object | yes |
+| `BudgetVariance` | `sign_convention` | string | yes |
+| `BudgetVariance` | `ytd_from` | date | yes |
+| `DateRange` | `date_from` | date or null | yes |
+| `DateRange` | `date_to` | date | yes |
+| `Drill` | `accounts` | array of DrillAccount | yes |
+| `Drill` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `Drill` | `amount` | string | yes |
+| `Drill` | `amount_minor` | integer | yes |
+| `Drill` | `column` | string (one of `amount`, `ytd`, `prior_month_end`) | yes |
+| `Drill` | `company_id` | integer | yes |
+| `Drill` | `components` | array of DrillComponent | yes |
+| `Drill` | `currency_code` | string | yes |
+| `Drill` | `date_from` | date or null | yes |
+| `Drill` | `date_to` | date | yes |
+| `Drill` | `kind` | string (one of `accounts`, `components`, `none`) | yes |
+| `Drill` | `label` | string | yes |
+| `Drill` | `labels` | array of string | yes |
+| `Drill` | `line_code` | string | yes |
+| `Drill` | `statement` | string (one of `pl`, `bs`, `cf`) | yes |
+| `DrillAccount` | `account_id` | integer | yes |
+| `DrillAccount` | `account_type` | string | yes |
+| `DrillAccount` | `amount_minor` | integer | yes |
+| `DrillAccount` | `closing_minor` | integer or null | yes |
+| `DrillAccount` | `code` | string | yes |
+| `DrillAccount` | `date_from` | date or null | yes |
+| `DrillAccount` | `date_to` | date | yes |
+| `DrillAccount` | `entries` | array of DrillEntry or null | no |
+| `DrillAccount` | `entries_total_net_debit_minor` | integer or null | no |
+| `DrillAccount` | `movement_minor` | integer or null | yes |
+| `DrillAccount` | `name` | string | yes |
+| `DrillAccount` | `opening_minor` | integer or null | yes |
+| `DrillAccount` | `sign` | integer | yes |
+| `DrillAccount` | `source` | string or null | yes |
+| `DrillComponent` | `amount_minor` | integer | yes |
+| `DrillComponent` | `code` | string | yes |
+| `DrillComponent` | `label` | string | yes |
+| `DrillEntry` | `bank_ref` | string or null | yes |
+| `DrillEntry` | `counterparty_code` | string or null | yes |
+| `DrillEntry` | `credit_minor` | integer | yes |
+| `DrillEntry` | `debit_minor` | integer | yes |
+| `DrillEntry` | `description` | string or null | yes |
+| `DrillEntry` | `entry_id` | integer | yes |
+| `DrillEntry` | `gl_date` | date | yes |
+| `DrillEntry` | `journal_id` | integer | yes |
+| `DrillEntry` | `journal_link` | string | yes |
+| `DrillEntry` | `journal_number` | string or null | yes |
+| `DrillEntry` | `journal_source` | string | yes |
+| `DrillEntry` | `line_number` | integer | yes |
+| `DrillEntry` | `net_debit_minor` | integer | yes |
+| `DrillEntry` | `project_code` | string or null | yes |
+| `DrillEntry` | `reference` | string or null | yes |
+| `DrillEntry` | `source_document` | DrillSourceDocument or null | yes |
+| `DrillParams` | `date_from` | date or null | yes |
+| `DrillParams` | `date_to` | date | yes |
+| `DrillParams` | `line_code` | string | yes |
+| `DrillParams` | `statement` | string (one of `pl`, `bs`, `cf`) | yes |
+| `DrillSourceDocument` | `id` | integer | yes |
+| `DrillSourceDocument` | `link` | string or null | yes |
+| `DrillSourceDocument` | `number` | string | yes |
+| `DrillSourceDocument` | `type` | string | yes |
+| `ExportRun` | `company_id` | integer | yes |
+| `ExportRun` | `format` | string (one of `csv`, `zip`, `screen`) | yes |
+| `ExportRun` | `generated_at` | datetime | yes |
+| `ExportRun` | `generated_by` | UserRef or null | yes |
+| `ExportRun` | `id` | integer | yes |
+| `ExportRun` | `kind` | string | yes |
+| `ExportRun` | `ledger_fingerprint` | string | yes |
+| `ExportRun` | `management_account_id` | integer or null | yes |
+| `ExportRun` | `parameters` | object | yes |
+| `ExportRunPage` | `items` | array of ExportRun | yes |
+| `ExportRunPage` | `total` | integer | yes |
+| `Forecast` | `accounts` | array of object | yes |
+| `Forecast` | `actuals_through` | string | yes |
+| `Forecast` | `allowed_actions` | array of string (one of `edit_lines`, `submit`, `approve`, `reject`, `copy`, `export`) | yes |
+| `Forecast` | `approved_at` | datetime or null | yes |
+| `Forecast` | `approved_by` | UserRef or null | yes |
+| `Forecast` | `assumptions` | array of object | yes |
+| `Forecast` | `base_budget_code` | string | yes |
+| `Forecast` | `base_budget_id` | integer | yes |
+| `Forecast` | `code` | string | yes |
+| `Forecast` | `company_code` | string | yes |
+| `Forecast` | `company_id` | integer | yes |
+| `Forecast` | `copied_from_id` | integer or null | yes |
+| `Forecast` | `currency_code` | string | yes |
+| `Forecast` | `editable_months` | array of string | yes |
+| `Forecast` | `fiscal_year` | integer | yes |
+| `Forecast` | `id` | integer | yes |
+| `Forecast` | `labels` | array of string | yes |
+| `Forecast` | `months` | array of object | yes |
+| `Forecast` | `name` | string | yes |
+| `Forecast` | `notes` | array of string | yes |
+| `Forecast` | `prepared_at` | datetime or null | yes |
+| `Forecast` | `prepared_by` | UserRef or null | yes |
+| `Forecast` | `profit` | object | yes |
+| `Forecast` | `reject_reason` | string or null | yes |
+| `Forecast` | `rejected_at` | datetime or null | yes |
+| `Forecast` | `rejected_by` | UserRef or null | yes |
+| `Forecast` | `sign_convention` | string | yes |
+| `Forecast` | `status` | string (one of `draft`, `submitted`, `approved`, `rejected`) | yes |
+| `Forecast` | `submitted_at` | datetime or null | yes |
+| `Forecast` | `submitted_by` | UserRef or null | yes |
+| `ForecastHeader` | `actuals_through` | string | yes |
+| `ForecastHeader` | `allowed_actions` | array of string (one of `edit_lines`, `submit`, `approve`, `reject`, `copy`, `export`) | yes |
+| `ForecastHeader` | `approved_at` | datetime or null | yes |
+| `ForecastHeader` | `approved_by` | UserRef or null | yes |
+| `ForecastHeader` | `base_budget_code` | string | yes |
+| `ForecastHeader` | `base_budget_id` | integer | yes |
+| `ForecastHeader` | `code` | string | yes |
+| `ForecastHeader` | `company_code` | string | yes |
+| `ForecastHeader` | `company_id` | integer | yes |
+| `ForecastHeader` | `copied_from_id` | integer or null | yes |
+| `ForecastHeader` | `fiscal_year` | integer | yes |
+| `ForecastHeader` | `id` | integer | yes |
+| `ForecastHeader` | `labels` | array of string | yes |
+| `ForecastHeader` | `name` | string | yes |
+| `ForecastHeader` | `prepared_at` | datetime or null | yes |
+| `ForecastHeader` | `prepared_by` | UserRef or null | yes |
+| `ForecastHeader` | `reject_reason` | string or null | yes |
+| `ForecastHeader` | `rejected_at` | datetime or null | yes |
+| `ForecastHeader` | `rejected_by` | UserRef or null | yes |
+| `ForecastHeader` | `status` | string (one of `draft`, `submitted`, `approved`, `rejected`) | yes |
+| `ForecastHeader` | `submitted_at` | datetime or null | yes |
+| `ForecastHeader` | `submitted_by` | UserRef or null | yes |
+| `ForecastPage` | `items` | array of ForecastHeader | yes |
+| `ForecastPage` | `total` | integer | yes |
+| `Integrity` | `checks` | array of IntegrityCheck | yes |
+| `Integrity` | `ok` | boolean | yes |
+| `Integrity` | `unmapped_accounts` | array of UnmappedAccount | yes |
+| `IntegrityCheck` | `code` | string | yes |
+| `IntegrityCheck` | `detail` | string | yes |
+| `IntegrityCheck` | `ok` | boolean | yes |
+| `Kpi` | `code` | string | yes |
+| `Kpi` | `drill` | object | yes |
+| `Kpi` | `formula` | string | yes |
+| `Kpi` | `label` | string | yes |
+| `Kpi` | `month` | integer or string or null | yes |
+| `Kpi` | `reason` | string or null | yes |
+| `Kpi` | `unit` | string (one of `minor`, `pct`) | yes |
+| `Kpi` | `ytd` | integer or string or null | yes |
+| `Kpi` | `ytd_reason` | string or null | yes |
+| `Kpis` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `Kpis` | `company_code` | string | yes |
+| `Kpis` | `company_id` | integer | yes |
+| `Kpis` | `currency_code` | string | yes |
+| `Kpis` | `date_from` | date | yes |
+| `Kpis` | `date_to` | date | yes |
+| `Kpis` | `integrity_ok` | boolean | yes |
+| `Kpis` | `kpis` | array of Kpi | yes |
+| `Kpis` | `labels` | array of string | yes |
+| `Kpis` | `note` | string | yes |
+| `Kpis` | `period` | string | yes |
+| `LedgerChange` | `changed` | boolean | yes |
+| `LedgerChange` | `entries_added` | integer | yes |
+| `LedgerChange` | `message` | string or null | yes |
+| `LineBudget` | `month` | VarianceCell | yes |
+| `LineBudget` | `ytd` | VarianceCell | yes |
+| `LineInput` | `account_code` | string (min length 1; max length 20) | yes |
+| `LineInput` | `amount_minor` | integer (min -10000000000000; max 10000000000000) or null | no |
+| `LineInput` | `period` | string (pattern `^\d{4}-(0[1-9]\|1[0-2])$`) | yes |
+| `Pack` | `allowed_actions` | array of string (one of `comment`, `submit`, `issue`, `return`, `export`) | yes |
+| `Pack` | `budget` | object or null | yes |
+| `Pack` | `budget_id` | integer or null | yes |
+| `Pack` | `company_code` | string | yes |
+| `Pack` | `company_id` | integer | yes |
+| `Pack` | `currency_code` | string | yes |
+| `Pack` | `date_from` | date | yes |
+| `Pack` | `date_to` | date | yes |
+| `Pack` | `fiscal_year` | integer | yes |
+| `Pack` | `forecast_version` | object or null | yes |
+| `Pack` | `forecast_version_id` | integer or null | yes |
+| `Pack` | `id` | integer | yes |
+| `Pack` | `integrity` | Integrity | yes |
+| `Pack` | `issued_at` | datetime or null | yes |
+| `Pack` | `issued_by` | UserRef or null | yes |
+| `Pack` | `issued_fingerprint` | string or null | yes |
+| `Pack` | `labels` | array of string | yes |
+| `Pack` | `ledger_change` | LedgerChange | yes |
+| `Pack` | `ledger_fingerprint` | string | yes |
+| `Pack` | `period` | string | yes |
+| `Pack` | `period_id` | integer | yes |
+| `Pack` | `prepared_at` | datetime or null | yes |
+| `Pack` | `prepared_by` | UserRef or null | yes |
+| `Pack` | `return_reason` | string or null | yes |
+| `Pack` | `returned_at` | datetime or null | yes |
+| `Pack` | `returned_by` | UserRef or null | yes |
+| `Pack` | `section_order` | array of string (one of `kpis`, `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `project_profitability`, `budget_variance`, `forecast`) | yes |
+| `Pack` | `sections` | object of PackSectionOut | yes |
+| `Pack` | `status` | string (one of `draft`, `in_review`, `issued`, `returned`) | yes |
+| `Pack` | `submitted_at` | datetime or null | yes |
+| `Pack` | `submitted_by` | UserRef or null | yes |
+| `PackComment` | `author` | UserRef or null | yes |
+| `PackComment` | `body` | string | yes |
+| `PackComment` | `created_at` | datetime | yes |
+| `PackComment` | `id` | integer | yes |
+| `PackComment` | `line_code` | string or null | yes |
+| `PackComment` | `section` | string | yes |
+| `PackCommentInput` | `body` | string (max length 4000) | yes |
+| `PackCommentInput` | `line_code` | string (min length 1; max length 60) or null | no |
+| `PackCommentInput` | `section` | string (one of `kpis`, `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `project_profitability`, `budget_variance`, `forecast`) | yes |
+| `PackHeader` | `allowed_actions` | array of string (one of `comment`, `submit`, `issue`, `return`, `export`) | yes |
+| `PackHeader` | `budget_id` | integer or null | yes |
+| `PackHeader` | `company_code` | string | yes |
+| `PackHeader` | `company_id` | integer | yes |
+| `PackHeader` | `fiscal_year` | integer | yes |
+| `PackHeader` | `forecast_version_id` | integer or null | yes |
+| `PackHeader` | `id` | integer | yes |
+| `PackHeader` | `issued_at` | datetime or null | yes |
+| `PackHeader` | `issued_by` | UserRef or null | yes |
+| `PackHeader` | `issued_fingerprint` | string or null | yes |
+| `PackHeader` | `period` | string | yes |
+| `PackHeader` | `period_id` | integer | yes |
+| `PackHeader` | `prepared_at` | datetime or null | yes |
+| `PackHeader` | `prepared_by` | UserRef or null | yes |
+| `PackHeader` | `return_reason` | string or null | yes |
+| `PackHeader` | `returned_at` | datetime or null | yes |
+| `PackHeader` | `returned_by` | UserRef or null | yes |
+| `PackHeader` | `status` | string (one of `draft`, `in_review`, `issued`, `returned`) | yes |
+| `PackHeader` | `submitted_at` | datetime or null | yes |
+| `PackHeader` | `submitted_by` | UserRef or null | yes |
+| `PackPage` | `items` | array of PackHeader | yes |
+| `PackPage` | `total` | integer | yes |
+| `PackSectionOut` | `code` | string (one of `kpis`, `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `project_profitability`, `budget_variance`, `forecast`) | yes |
+| `PackSectionOut` | `comments` | array of PackComment | yes |
+| `PackSectionOut` | `data` | any | yes |
+| `PackSectionOut` | `note` | string or null | yes |
+| `PackSectionOut` | `title` | string | yes |
+| `ProjectProfitability` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `ProjectProfitability` | `as_at` | date | yes |
+| `ProjectProfitability` | `company_code` | string | yes |
+| `ProjectProfitability` | `company_id` | integer | yes |
+| `ProjectProfitability` | `currency_code` | string | yes |
+| `ProjectProfitability` | `honesty` | array of string | yes |
+| `ProjectProfitability` | `items` | array of object | yes |
+| `ProjectProfitability` | `labels` | object of string | yes |
+| `ProjectProfitability` | `notes` | array of string | yes |
+| `ProjectProfitability` | `tie_out_agrees` | boolean | yes |
+| `ProjectProfitability` | `total` | integer | yes |
+| `Scenario` | `accounts` | array of object | yes |
+| `Scenario` | `allowed_actions` | array of string (one of `edit_assumptions`, `create_version`) | yes |
+| `Scenario` | `assumptions` | array of object | yes |
+| `Scenario` | `base_version` | object | yes |
+| `Scenario` | `base_version_code` | string | yes |
+| `Scenario` | `base_version_id` | integer | yes |
+| `Scenario` | `by_driver` | object of object of integer | yes |
+| `Scenario` | `code` | string | yes |
+| `Scenario` | `company_code` | string | yes |
+| `Scenario` | `company_id` | integer | yes |
+| `Scenario` | `created_at` | datetime | yes |
+| `Scenario` | `created_by` | UserRef or null | yes |
+| `Scenario` | `currency_code` | string | yes |
+| `Scenario` | `id` | integer | yes |
+| `Scenario` | `label` | string | yes |
+| `Scenario` | `labels` | array of string | yes |
+| `Scenario` | `months` | array of object | yes |
+| `Scenario` | `name` | string | yes |
+| `Scenario` | `notes` | array of string | yes |
+| `Scenario` | `profit` | object | yes |
+| `ScenarioHeader` | `allowed_actions` | array of string (one of `edit_assumptions`, `create_version`) | yes |
+| `ScenarioHeader` | `base_version_code` | string | yes |
+| `ScenarioHeader` | `base_version_id` | integer | yes |
+| `ScenarioHeader` | `code` | string | yes |
+| `ScenarioHeader` | `company_code` | string | yes |
+| `ScenarioHeader` | `company_id` | integer | yes |
+| `ScenarioHeader` | `created_at` | datetime | yes |
+| `ScenarioHeader` | `created_by` | UserRef or null | yes |
+| `ScenarioHeader` | `id` | integer | yes |
+| `ScenarioHeader` | `label` | string | yes |
+| `ScenarioHeader` | `name` | string | yes |
+| `ScenarioPage` | `items` | array of ScenarioHeader | yes |
+| `ScenarioPage` | `total` | integer | yes |
+| `Statement` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `Statement` | `as_at` | date or null | yes |
+| `Statement` | `budget` | StatementBudget or null | no |
+| `Statement` | `company_code` | string | yes |
+| `Statement` | `company_id` | integer | yes |
+| `Statement` | `comparative_ranges` | object of DateRange | yes |
+| `Statement` | `currency_code` | string | yes |
+| `Statement` | `date_from` | date or null | yes |
+| `Statement` | `date_to` | date | yes |
+| `Statement` | `definition_code` | string | yes |
+| `Statement` | `integrity` | Integrity | yes |
+| `Statement` | `labels` | array of string | yes |
+| `Statement` | `lines` | array of StatementLine | yes |
+| `Statement` | `notes` | object of integer or string | yes |
+| `Statement` | `policies` | array of string | yes |
+| `Statement` | `show_zero` | boolean | yes |
+| `Statement` | `statement` | string (one of `pl`, `bs`, `cf`) | yes |
+| `StatementBudget` | `available` | boolean | yes |
+| `StatementBudget` | `budget_code` | string or null | no |
+| `StatementBudget` | `budget_id` | integer or null | no |
+| `StatementBudget` | `label` | string or null | no |
+| `StatementBudget` | `lines` | object of LineBudget | yes |
+| `StatementLine` | `amount` | string | yes |
+| `StatementLine` | `amount_minor` | integer | yes |
+| `StatementLine` | `code` | string | yes |
+| `StatementLine` | `comparatives` | object of integer | yes |
+| `StatementLine` | `drill` | DrillParams or null | no |
+| `StatementLine` | `drillable` | boolean | yes |
+| `StatementLine` | `label` | string | yes |
+| `StatementLine` | `line_type` | string | yes |
+| `TrialBalanceColumns` | `allowed_actions` | array of string (one of `drill`, `export`) | yes |
+| `TrialBalanceColumns` | `closing_credit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `closing_debit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `company_code` | string | yes |
+| `TrialBalanceColumns` | `company_id` | integer | yes |
+| `TrialBalanceColumns` | `currency_code` | string | yes |
+| `TrialBalanceColumns` | `date_from` | date | yes |
+| `TrialBalanceColumns` | `date_to` | date | yes |
+| `TrialBalanceColumns` | `include_zero` | boolean | yes |
+| `TrialBalanceColumns` | `integrity` | Integrity | yes |
+| `TrialBalanceColumns` | `labels` | array of string | yes |
+| `TrialBalanceColumns` | `opening_credit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `opening_debit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `period_credit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `period_debit_total_minor` | integer | yes |
+| `TrialBalanceColumns` | `policies` | array of string | yes |
+| `TrialBalanceColumns` | `rows` | array of TrialBalanceColumnsRow | yes |
+| `TrialBalanceColumnsRow` | `account_id` | integer | yes |
+| `TrialBalanceColumnsRow` | `account_type` | string | yes |
+| `TrialBalanceColumnsRow` | `closing_credit_minor` | integer | yes |
+| `TrialBalanceColumnsRow` | `closing_debit_minor` | integer | yes |
+| `TrialBalanceColumnsRow` | `code` | string | yes |
+| `TrialBalanceColumnsRow` | `name` | string | yes |
+| `TrialBalanceColumnsRow` | `opening_credit_minor` | integer | yes |
+| `TrialBalanceColumnsRow` | `opening_debit_minor` | integer | yes |
+| `TrialBalanceColumnsRow` | `period_credit_minor` | integer | yes |
+| `TrialBalanceColumnsRow` | `period_debit_minor` | integer | yes |
+| `UnmappedAccount` | `account_id` | integer | yes |
+| `UnmappedAccount` | `account_type` | string | yes |
+| `UnmappedAccount` | `amount_minor` | integer | yes |
+| `UnmappedAccount` | `code` | string | yes |
+| `UnmappedAccount` | `name` | string | yes |
+| `VarianceCell` | `actual_minor` | integer | yes |
+| `VarianceCell` | `budget_minor` | integer | yes |
+| `VarianceCell` | `status` | string (one of `favourable`, `adverse`, `on_budget`) | yes |
+| `VarianceCell` | `variance_minor` | integer | yes |
+| `VarianceCell` | `variance_pct` | string or null | yes |
+| `VarianceCell` | `variance_pct_reason` | string or null | yes |
+
+### 25.4 Statements, trial balance, drill-down and KPIs
+
+Every figure is read from `ledger_entries` when asked, per company in its functional currency, with the integrity block, the honesty labels and `allowed_actions` on every response. A project manager holds none of these permissions.
+
+#### GET /api/v1/reports/balance-sheet
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. As at `as_at`, cumulative from the ledger. Assets positive, liabilities negative, equity positive; net assets equal total equity. With `compare=true` each line carries `comparatives.prior_month_end`. `notes.retention_due_after_more_than_one_year_minor` is Day 6's retention disclosure. Unmapped accounts appear on an "Unmapped accounts" line and fail the integrity block.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `as_at`: date or null; `compare`: boolean (default false); `show_zero`: boolean (default false).
+- **Response schema:** 200 `Statement`.
+- **Validation:** `company_id` required; `as_at` required by the service (422 `validation_error`). Cumulative from the ledger; `retained_earnings_bf` is account 3100 plus every P&L-account entry dated before the financial year start, and `profit_for_period` is the P&L from the year start to `as_at`, so the sheet balances before any year-end transfer exists. `compare=true` adds `comparatives.prior_month_end` to every line. `notes.retention_due_after_more_than_one_year_minor` is Day 6's retention schedule, not recomputed. Assets +, liabilities -, equity +.
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Also the Day 6 retention schedule (`project_retention`, `contract_milestones`, read-only).
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/cash-flow
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. The period must lie within one financial year (422 `range_crosses_financial_year`). Opening cash + net increase = closing cash; any difference shows as an "Unclassified movement" line and fails integrity. Inflows positive, outflows negative. `comparatives.ytd` is the financial year to date.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `date_from`: date or null; `date_to`: date or null; `show_zero`: boolean (default false).
+- **Response schema:** 200 `Statement`.
+- **Validation:** `company_id` required; `date_from` and `date_to` required by the service (422 `validation_error`). The period must lie within one financial year (422 `range_crosses_financial_year`). Indirect method; opening cash is the balance the day before `date_from`; opening cash + net increase must equal the ledger's cash at `date_to`, else an `unclassified_movement` line appears and the integrity block fails. Stated simplifications: disposals are not modelled; realised FX on conversions between bank accounts stays in operating cash flow; intercompany and suspense movements are operating.
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`, `range_crosses_financial_year`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored.
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/drill
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. A subtotal drills to its component lines; any other line to its accounts, and (with `include_entries=true`, or `account_id` for one account) to the ledger entries behind each account with journal links (`/gl/journals/{id}`) and the source document (supplier invoice, payment, customer invoice, receipt, payroll run, expense claim) where one exists. Use the `drill` parameters a statement line returns; add `column=ytd` (P&L, cash flow) or `column=prior_month_end` (balance sheet) for a comparative. Σ accounts = the line; Σ components = the subtotal; `sign * entries_total_net_debit_minor = amount_minor`. Balance sheet: pass `as_at` (or `date_to`); `date_from` is ignored.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `statement`: string (one of `pl`, `bs`, `cf`); `line`: string (min length 1; max length 60); `date_from`: date or null; `date_to`: date or null; `as_at`: date or null; `column`: string (one of `amount`, `ytd`, `prior_month_end`) (default amount); `include_entries`: boolean (default false); `account_id`: integer (min 1; max 2147483647) or null.
+- **Response schema:** 200 `Drill`.
+- **Validation:** `company_id`, `statement` (`pl`, `bs` or `cf`) and `line` (1 to 60 characters) required. P&L and cash flow need `date_from` and `date_to`; a balance sheet needs `as_at` (or `date_to`) and ignores `date_from`. `column`: `amount` (default), `ytd` (P&L, cash flow) or `prior_month_end` (balance sheet). `include_entries=true`, or `account_id` for one account, adds the ledger entries behind each account with `journal_link` (`/gl/journals/{id}`) and `source_document` where one exists. A subtotal drills to its component lines; the line `unmapped_accounts` to the accounts the definition does not cover; `tax` to nothing (`kind` `none`). Σ accounts = the line, Σ components = the subtotal, and `sign` x `entries_total_net_debit_minor` = `amount_minor`. An unknown line code is 404; an `account_id` not in the line is 404 `not_found`.
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Plus the source documents named in `source_document` (supplier invoice, credit note, customer invoice, receipt, payroll run, expense claim), read-only.
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/kpis
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. Revenue, gross margin %, operating margin %, cash and net current assets for the month `period` (`YYYY-MM`), each with its stated formula and drill parameters. Percentages are 2-dp strings, null with a reason when revenue is 0. 404 for a month the company has no period for.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `period`: string (pattern `^\d{4}-(0[1-9]|1[0-2])$`) or null.
+- **Response schema:** 200 `Kpis`.
+- **Validation:** `company_id` required; `period` (`YYYY-MM`) required by the service (422 `validation_error`); a month the company has no period for is 404 `not_found`. Five KPIs, each with its stated `formula` and drill parameters: revenue (income lines of the P&L), gross margin % and operating margin % (profit / revenue x 100, 2 dp `HALF_UP` from the unrounded integers; `null` with a reason when revenue is 0), cash (`cash_at_bank` at the month end) and net current assets (`current_assets` + `current_liabilities`). Month and year to date. No KPI is stored and there is no KPI history.
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`; 409 `report_definition_missing`, `report_definition_incomplete` (the seeded statement definitions are absent or lack a line).
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored.
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/profit-and-loss
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read` (and `budgets.read` with `budget_id`). The period `date_from`..`date_to` must lie within one financial year (422 `range_crosses_financial_year`). Each line carries `comparatives.ytd` (financial year start to `date_to`). With `budget_id` the response adds `budget`: per line code the month and year-to-date actual, budget, variance, variance % and favourable / adverse from the variance engine (the range must be whole months of the budget's year, 422 `range_not_period_aligned`); the integrity block then also checks that the variance actuals equal the statement. Income is positive, costs negative, FX gains positive. Policies, labels (incl. the synthetic budget label) and drill parameters per line are returned.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `date_from`: date or null; `date_to`: date or null; `budget_id`: integer (min 1; max 2147483647) or null; `show_zero`: boolean (default false).
+- **Response schema:** 200 `Statement`.
+- **Validation:** `company_id` required; `date_from` and `date_to` required by the service (422 `validation_error`). The period must lie within one financial year (422 `range_crosses_financial_year`, with `financial_year_start` and `financial_year_end` beside the code). With `budget_id` the variance engine also checks the range against the **budget's** financial year: a range that starts before or ends after that year is 422 `range_crosses_financial_year` even when it is a single whole month and lies inside one financial year of its own (for example October 2026 with a budget of another year); only a range inside the budget's year that does not start on the first day and end on the last day of months is 422 `range_not_period_aligned`. The budget must be of the company (404 `not_found`), and the integrity block gains `budget_variance_agrees_pl`. Lines whose amount is 0 in every column are hidden unless `show_zero`; subtotals, `tax`, `investing` and `financing` always show. Signs: income +, costs -, FX net gain +.
+- **Permissions:** `reports.read` in the company; also `budgets.read` when `budget_id` is given (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`, `range_crosses_financial_year`, `range_not_period_aligned`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. With `budget_id` also `budgets` and `budget_lines`.
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/trial-balance
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read` in the company. Opening, period debit and credit and closing columns for `date_from`..`date_to` from `ledger_entries`; the closing column equals Day 2's trial balance for `date_to` (`trial_balance_matches_ledger`). An account that cleared to 0.00 in the range still shows; `include_zero` adds every other 0.00 account. Carries the integrity block, the honesty labels and `allowed_actions`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `date_from`: date or null; `date_to`: date or null; `include_zero`: boolean (default false).
+- **Response schema:** 200 `TrialBalanceColumns`.
+- **Validation:** `company_id` required. `date_from` and `date_to` are optional in OpenAPI but required by the service (422 `validation_error` "date_from is required."); `date_from` after `date_to` is 422 `validation_error`. The range may span financial years (Day 2 has no year-end roll-forward). An account that cleared to 0.00 in the range is still listed; `include_zero` adds every other 0.00 account. The integrity block's `trial_balance_matches_ledger` compares the closing columns with Day 2's trial balance for `date_to`.
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored.
+- **Audit effects:** None.
+
+### 25.5 Project profitability (scenario F)
+
+One row per project from Day 6's engines; the one report a project manager can read.
+
+#### GET /api/v1/reports/project-profitability
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.projects.read` (project managers hold it; they do not hold `reports.read`, so they get 403 on the statements). One row per project as at `as_at`: Day 6's portfolio row and `project_finance_summary` figures unchanged (`figures` = the 24 scenario-F keys, plus the actual cost and open commitments breakdowns), the ledger tie-out per project and the take-on shown separately ("pre-ledger take-on — not posted to this ledger"). Work-in-progress, earned revenue and the onerous provision are illustrative and not posted. Rows link to `/projects/{id}`.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `as_at`: date or null.
+- **Response schema:** 200 `ProjectProfitability`.
+- **Validation:** `company_id` required; `as_at` required by the service (422 `validation_error`). One row per project of the company: Day 6's `portfolio` row and `project_finance_summary` figures unchanged (`figures` = the 24 scenario-F keys, plus `actual_cost_breakdown` and `open_commitments_breakdown`); this report adds no arithmetic to them. `tie_out` is an independent read of the ledger per project (posted actual cost and posted 4000 revenue) with `agrees`; `take_on` shows Day 6's take-on amounts separately as "pre-ledger take-on — not posted to this ledger". Work-in-progress, earned revenue and the onerous provision are labelled illustrative and not posted. Each row's `link` is `/projects/{id}`.
+- **Permissions:** `reports.projects.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`, `PROJECT_MANAGER`). A project manager gets 403 on every other report here.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`.
+- **Database effects:** Read-only: `ledger_entries`, `journal_headers`, `chart_of_accounts`, `financial_periods`, `report_definitions`, `report_lines`, `report_line_accounts`. Nothing is written and no figure is stored. Plus `projects`, `project_take_ons`, `project_budgets`, `project_forecasts`, `work_in_progress`, purchase orders (read by Day 6's engines).
+- **Audit effects:** None.
+
+### 25.6 Exports and the report-run log
+
+CSV for every report, the pack as a ZIP (25.7); each export is generated by the same engine call as the screen and writes a `report_runs` row.
+
+#### GET /api/v1/exports
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.export`. The company's `report_runs`, newest first: kind, parameters, format (csv, zip or screen for an issued pack), who, when and the ledger fingerprint (`count:max_id:sum_debit` of the ledger entries up to the report date). A run holds no figure.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `ExportRunPage`.
+- **Validation:** `company_id` required. Newest first, at most 200 rows; there is no `limit` or `offset`. A run holds no figure. Packs issued appear with format `screen`.
+- **Permissions:** `reports.export` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `report_runs`, `users`.
+- **Audit effects:** None.
+
+#### GET /api/v1/reports/{kind}/export
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.export` plus the read permission of the report. `kind`: trial-balance, profit-and-loss, balance-sheet, cash-flow, budget-variance, project-profitability, forecast. `format` must be `csv` (422 `unsupported_format` otherwise; XLSX and server-side PDF are not built). Parameters as the screen: trial-balance `date_from`, `date_to`, `include_zero`; profit-and-loss and cash-flow `date_from`, `date_to`, `show_zero`; balance-sheet `as_at`, `compare`, `show_zero`; budget-variance `budget_id`, `date_from`, `date_to`; project-profitability `as_at`; forecast `version_id`. The file is generated by the same engine call as the screen (`text/csv`, `Content-Disposition`; headers `X-Report-Run-Id`, `X-Ledger-Fingerprint`) and writes a `report_runs` row (see `GET /exports`) and an audit row. Money columns are minor units plus a 2-decimal `amount`.
+- **Request schema:** Path: `kind`: string. Query: `company_id`: integer (min 1; max 2147483647); `format`: string (max length 10) (default csv); `date_from`: date or null; `date_to`: date or null; `as_at`: date or null; `include_zero`: boolean (default false); `show_zero`: boolean (default false); `compare`: boolean (default false); `budget_id`: integer (min 1; max 2147483647) or null; `version_id`: integer (min 1; max 2147483647) or null.
+- **Response schema:** 200 `text/csv` file.
+- **Validation:** `kind` must be one of `trial-balance`, `profit-and-loss`, `balance-sheet`, `cash-flow`, `budget-variance`, `project-profitability`, `forecast` (422 `invalid_kind`, with `kinds`). `format` must be `csv` (422 `unsupported_format`; XLSX and server-side PDF are not built). Parameters as the screen: trial-balance `date_from`, `date_to`, `include_zero`; profit-and-loss and cash-flow `date_from`, `date_to`, `show_zero` (profit-and-loss also `budget_id`); balance-sheet `as_at`, `compare`, `show_zero`; budget-variance `budget_id`, `date_from`, `date_to`; project-profitability `as_at`; forecast `version_id`. A missing required date or id is an engine error (a 404 or a 422, not always the same code as the screen route). The file is generated by the same engine call as the screen: UTF-8, CRLF, a header row, money as `*_minor` plus a 2-decimal `amount`; a text cell starting `=`, `+`, `-` or `@` is prefixed with an apostrophe **unless it parses as a number** (`engines/reporting/export.py` `_safe`: `and not _is_number(text)`), so a numeric text such as `-5` or `+3.20` is written unchanged and a spreadsheet reads it as a number, not a formula.
+- **Permissions:** `reports.export` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`) **and** the read permission of the kind: `reports.read` for trial-balance, profit-and-loss, balance-sheet and cash-flow; `budgets.read` for budget-variance; `reports.projects.read` for project-profitability; `forecasts.read` for forecast.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `invalid_kind`, `unsupported_format`, plus the engine errors of the report's own route (`validation_error`, `range_crosses_financial_year`, `range_not_period_aligned`, `invalid_date`).
+- **Database effects:** Writes one `report_runs` row (kind, parameters, format `csv`, the ledger fingerprint, the user and time; no figure) and one `audit_logs` row; reads the ledger as the screen does. Response headers `Content-Disposition`, `X-Report-Run-Id` and `X-Ledger-Fingerprint`.
+- **Audit effects:** `report_run.exported`, `detail_json` `{kind, format, management_account_id}`.
+
+### 25.7 Management accounts packs
+
+The monthly pack is workflow state plus commentary; every figure is composed live when the pack is read.
+
+#### GET /api/v1/management-accounts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. Newest month first. `allowed_actions`: comment, submit, issue (not for the preparer), return, export - what the server would accept from you.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `PackPage`.
+- **Validation:** `company_id` required. Newest month first. `allowed_actions` per row: `comment`, `submit`, `issue`, `return`, `export`, what the server would accept from the caller now (`issue` is omitted for the preparer).
+- **Permissions:** `reports.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `management_accounts`, `financial_periods`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/management-accounts
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `management_accounts.prepare`. A draft pack for the company and month (`YYYY-MM`); the budget and forecast version default to the year's approved budget and latest approved forecast. 409 `pack_exists` while a non-returned pack exists for the month (a returned pack is final). Audited.
+- **Request schema:** Body: `PackCreate` (section 25.3).
+- **Response schema:** 201 `Pack`.
+- **Validation:** Body `PackCreate` (25.3): `company_id`, `period` (`YYYY-MM`), optional `budget_id` and `forecast_version_id`. The company needs a period for the month (404 `not_found`). The budget and forecast version, when given, must be of the company and the month's financial year (422 `validation_error`); when omitted they default to the year's approved budget and latest approved forecast version (or none). One non-returned pack per company and month (409 `pack_exists`; a returned pack is final and a new one may then be created). Created as a `draft`.
+- **Permissions:** `management_accounts.prepare` in the company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`; 409 `pack_exists`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Inserts one `management_accounts` row, status `draft`, preparer the caller. Stores no figure.
+- **Audit effects:** `management_account.created`, `detail_json` `{period, budget_id, forecast_version_id}`.
+
+#### GET /api/v1/management-accounts/{pack_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.read`. The pack is composed live from the ledger now: KPIs, P&L (month and YTD with budget and variance), balance sheet, cash flow, trial balance, project profitability, budget versus actual and the forecast outturn, each section with its commentary. An issued pack carries `ledger_change`: when the ledger has changed since issue (`changed`, `entries_added`, `message` "the ledger has changed since this pack was issued (n entries)"). The integrity block merges the statements' checks.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Pack`.
+- **Validation:** Path id only. The pack is composed from the ledger at the moment of the read: eight sections (`kpis`, `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `project_profitability`, `budget_variance`, `forecast`), each with its commentary. An issued pack recomputes the ledger fingerprint; when it differs from `issued_fingerprint`, `ledger_change` is `{changed: true, entries_added, message}` with the message "the ledger has changed since this pack was issued (n entries)". The integrity block merges the statements' checks. The pack stores no figure.
+- **Permissions:** `reports.read` in the pack's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `management_accounts`, `management_account_comments`, `budgets`, `budget_lines`, `forecast_versions`, `forecast_lines`, `ledger_entries` and the statement definitions. Nothing is written.
+- **Audit effects:** None.
+
+#### PUT /api/v1/management-accounts/{pack_id}/comments
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Needs `management_accounts.prepare`. Each `{section, line_code?, body}` replaces the comment of the same section and line; an empty body removes it. Draft or in-review packs only (409 `invalid_status`). Audited.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647). Body: `PackComments` (section 25.3).
+- **Response schema:** 200 `Pack`.
+- **Validation:** Body `PackComments` (25.3): each `{section, line_code?, body}` replaces the comment of the same section and line; an empty body removes it. `section` must be one of the eight section codes; any other value is FastAPI's 422 list body (`loc`, `msg`, `type`; section 2), not a Day 8 code (the engine's `invalid_section` check sits behind the schema and is not reachable through the API; probed with TestClient). Draft or in-review packs only (409 `invalid_status`); an issued or returned pack is frozen (also a database trigger).
+- **Permissions:** `management_accounts.prepare` in the pack's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 409 `conflict`.
+- **Database effects:** One transaction. Inserts, replaces or deletes `management_account_comments` rows of the pack.
+- **Audit effects:** `management_account.comments_set`, `detail_json` `{sections}`.
+
+#### GET /api/v1/management-accounts/{pack_id}/export
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `reports.export` and `reports.read`. `format=zip` (422 `unsupported_format` otherwise). One CSV per section written from the sections the pack composed, a README with the honesty labels and fingerprint, and a manifest with each file's SHA-256 (stdlib `zipfile`). Writes a `report_runs` row. Works for a pack in any status.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647). Query: `format`: string (max length 10) (default zip).
+- **Response schema:** 200 `application/zip` file.
+- **Validation:** Path id; `format` must be `zip` (422 `unsupported_format`). Works for a pack in any status. The ZIP holds one CSV per section that has data, written from the sections the pack composed (`01-kpis.csv` ... `08-forecast.csv`, names as in `engines/reporting/export.py` `PACK_FILES`), a `README.txt` with the honesty labels, the fingerprint and the commentary, and `manifest.json` with each file's SHA-256 (stdlib `zipfile`; entries are timestamped 1980-01-01 so the archive is reproducible). Response headers as for a report export. No server-side PDF is built: the pack page prints from the browser.
+- **Permissions:** `reports.export` and `reports.read` in the pack's company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `unsupported_format`.
+- **Database effects:** Writes one `report_runs` row (kind `management-accounts`, format `zip`, linked to the pack) and one `audit_logs` row; reads the ledger as the pack does.
+- **Audit effects:** `report_run.exported`, `detail_json` `{kind, format, management_account_id}`.
+
+#### POST /api/v1/management-accounts/{pack_id}/issue
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `management_accounts.issue`. In review to issued by a user other than the preparer (403 `segregation_of_duties`). Stores the ledger fingerprint and writes a `report_runs` row. An issued pack is frozen. Audited.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Pack`.
+- **Validation:** Path id only. The permission is judged first (403 `forbidden`), then status `in_review` (409 `invalid_status`), then the preparer is refused (403 `segregation_of_duties`). Stores the ledger fingerprint (`count:max_id:sum_debit` of the company's ledger entries up to the end of the pack's month). An issued pack is frozen, with its commentary.
+- **Permissions:** `management_accounts.issue` in the pack's company (`GROUP_FD`, `FD`, `FC`), and a user other than the preparer (database CHECK `ck_management_accounts_issuer_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`.
+- **Database effects:** One transaction. Sets the pack `issued` with the issuer, time and `issued_fingerprint`; inserts one `report_runs` row (kind `management-accounts`, format `screen`, parameters `{pack_id, period, budget_id, forecast_version_id, event: issued}`). No journal is posted.
+- **Audit effects:** `management_account.issued`, `detail_json` `{ledger_fingerprint}`; and `report_run.generated`, `detail_json` `{kind, format, management_account_id}`.
+
+#### POST /api/v1/management-accounts/{pack_id}/return
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `management_accounts.issue`. In review to returned with `reason` (5-500 characters, 422 `invalid_reason`). A returned pack is final; a new pack may then be created for the month. Audited.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647). Body: `PackReturn` (section 25.3).
+- **Response schema:** 200 `Pack`.
+- **Validation:** Body `PackReturn` (25.3): `reason` (the schema allows 1 to 500 characters; the engine refuses fewer than 5 or more than 500: 422 `invalid_reason`). Status `in_review` only (409 `invalid_status`). A returned pack is final: a new pack may then be created for the month.
+- **Permissions:** `management_accounts.issue` in the pack's company (`GROUP_FD`, `FD`, `FC`). The preparer is not refused (backlog B8-P3-1).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** One transaction. Sets the pack `returned` with who, when and the reason (CHECK `ck_management_accounts_returned_has_who_and_why`).
+- **Audit effects:** `management_account.returned`, `detail_json` `{reason}`.
+
+#### POST /api/v1/management-accounts/{pack_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `management_accounts.prepare`. Draft to in review (409 `invalid_status` otherwise). Audited.
+- **Request schema:** Path: `pack_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Pack`.
+- **Validation:** Path id only. Status `draft` only (409 `invalid_status`). The submitter need not be the preparer.
+- **Permissions:** `management_accounts.prepare` in the pack's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`.
+- **Database effects:** One transaction. Sets the pack `in_review` with the submitter and time.
+- **Audit effects:** `management_account.submitted`, `detail_json` `{}`.
+
+### 25.8 Budgets
+
+Budgets by P&L account and month for a company and financial year. The demonstration budget is synthetic.
+
+#### GET /api/v1/budgets
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `budgets.read`. By financial year and id. `allowed_actions` (edit_lines, import, submit, approve, reject) is what the server would accept from you now. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `fiscal_year`: integer (min 2000; max 2100) or null.
+- **Response schema:** 200 `BudgetPage`.
+- **Validation:** `company_id` required; optional `fiscal_year` filter. By financial year and id. `allowed_actions` per row: `edit_lines`, `import`, `submit` (draft, with `budgets.manage`); `approve`, `reject` (submitted, with `budgets.approve`, never for the preparer; `approve` is omitted while another budget of the company and year is approved).
+- **Permissions:** `budgets.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `budgets`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/budgets
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `budgets.manage`. A draft budget for a company and financial year (the company needs the year's 12 periods, else 422 `validation_error`); code defaults to `BUD-{company}-{year}-{nn}`, 409 `duplicate_code`. Audited. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Body: `BudgetCreate` (section 25.3).
+- **Response schema:** 201 `Budget`.
+- **Validation:** Body `BudgetCreate` (25.3): `company_id`, `fiscal_year`, `name`, optional `code` (default `BUD-{company}-{year}-{nn}`; 409 `duplicate_code`). The company needs the year's twelve periods (422 `validation_error`). Created as a `draft`. Budgets are by P&L account and month only.
+- **Permissions:** `budgets.manage` in the company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`; 409 `duplicate_code`; 409 `conflict`.
+- **Database effects:** One transaction. Inserts one `budgets` row, status `draft`.
+- **Audit effects:** `budget.created`, `detail_json` `{code, fiscal_year}`.
+
+#### GET /api/v1/budgets/{budget_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `budgets.read`. Lines by account and month in the account's normal-side direction (income and costs both positive), the total per account and the year's `months`. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Budget`.
+- **Validation:** Path id only. Lines by account and month in the account's normal-side direction (income and costs both positive), the total per account and the year's `months`. Labelled "Synthetic demonstration budget" in the demonstration data.
+- **Permissions:** `budgets.read` in the budget's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `budgets`, `budget_lines`, `chart_of_accounts`, `financial_periods`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/budgets/{budget_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `budgets.approve`. Submitted to approved. The approver must be a different user from the preparer (403 `segregation_of_duties`). One approved budget per company and year (409 `budget_exists`); an approved budget is immutable. Audited.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Budget`.
+- **Validation:** Path id only. The permission is judged first, then status `submitted` (409 `invalid_status`), then the preparer is refused (403 `segregation_of_duties`). One approved budget per company and year (409 `budget_exists`; partial unique index `uq_budgets_company_id_fiscal_year_approved`). An approved budget is immutable (engine and triggers).
+- **Permissions:** `budgets.approve` in the budget's company (`GROUP_FD`, `FD`), and a user other than the preparer (database CHECK `ck_budgets_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`, `budget_exists`.
+- **Database effects:** One transaction. Sets the budget `approved` with the approver and time.
+- **Audit effects:** `budget.approved`, `detail_json` `{}`.
+
+#### POST /api/v1/budgets/{budget_id}/import
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `budgets.manage`. `csv_text` with the exact header `account_code,period,amount` (period `YYYY-MM`, amount in major units with exactly 2 decimals). Every row is checked; any error refuses the whole file (422 `validation_error` with `errors`: `{row, code, message, ...}` where code is unknown_account, not_pl_account, period_not_in_year, bad_amount, duplicate_row, bad_header or bad_row; row 1 is the header). A valid import replaces the draft's lines. `validate_only=true` returns the same errors without importing (200, `valid` false). Draft only. Audited.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647). Body: `BudgetImport` (section 25.3).
+- **Response schema:** 200 `BudgetImportResult`.
+- **Validation:** Body `BudgetImport` (25.3): `csv_text` and `validate_only`. The exact header is `account_code,period,amount`; `period` is `YYYY-MM`; `amount` is major units with exactly two decimals. Every row is checked and any error refuses the whole file: 422 `validation_error` with `errors`, a list of `{row, code, message, ...}` (row 1 is the header, data rows are numbered from 2), codes `unknown_account`, `not_pl_account`, `period_not_in_year`, `bad_amount`, `duplicate_row`, `bad_header`, `bad_row`. A valid import **replaces** the draft's lines. `validate_only=true` returns the same errors without importing (200, `valid` false). Draft only (409 `invalid_status`). A BOM and CRLF are accepted.
+- **Permissions:** `budgets.manage` in the budget's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `validation_error` (with `errors`).
+- **Database effects:** One transaction. Replaces the `budget_lines` of the draft budget (all or nothing).
+- **Audit effects:** `budget.imported`, `detail_json` `{lines}` (not written for `validate_only`).
+
+#### PUT /api/v1/budgets/{budget_id}/lines
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Needs `budgets.manage`. Each `{account_code, period, amount_minor}` is inserted or updated; `amount_minor: null` removes the line; `replace=true` clears the lines first. Profit and loss accounts only (422 `not_pl_account`), months of the year (422 `period_not_in_year`). Draft only: 409 `invalid_status` once submitted or decided. Audited.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647). Body: `LinesBody` (section 25.3).
+- **Response schema:** 200 `Budget`.
+- **Validation:** Body `LinesBody` (25.3): `lines` of `{account_code, period (YYYY-MM), amount_minor}` and `replace`. Each line is inserted or updated; `amount_minor: null` removes it; `replace=true` clears the lines first. Profit and loss accounts only (422 `not_pl_account`), months of the budget's year (422 `period_not_in_year`), known accounts (422 `unknown_account`), no duplicate account and month in the request (422 `duplicate_row`), `amount_minor` an integer within plus or minus 10^13 or null (a decimal, a string or a larger value is FastAPI's 422 list body (`loc`, `msg`, `type`; section 2), not a Day 8 code: `bad_amount` is not returned here; it is a row error of the CSV import only). Draft only (409 `invalid_status`; also database triggers).
+- **Permissions:** `budgets.manage` in the budget's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `validation_error`, `unknown_account`, `not_pl_account`, `period_not_in_year`, `duplicate_row`.
+- **Database effects:** One transaction. Inserts, updates or deletes `budget_lines` of the draft budget.
+- **Audit effects:** `budget.lines_set`, `detail_json` `{changed, replace}`.
+
+#### POST /api/v1/budgets/{budget_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `budgets.approve`. Submitted to rejected with `reason` (5-500 characters, 422 `invalid_reason`). The approver must be a different user from the preparer (403 `segregation_of_duties`). A rejected budget is final in this API; prepare a new one. Audited.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647). Body: `ReasonBody` (section 25.3).
+- **Response schema:** 200 `Budget`.
+- **Validation:** Body `ReasonBody` (25.3): `reason` (the schema allows 1 to 500 characters; the engine refuses fewer than 5 or more than 500: 422 `invalid_reason`). Status `submitted` only (409 `invalid_status`); the preparer is refused (403 `segregation_of_duties`). A rejected budget is final in this API: the engine has a reopen step back to draft that no route exposes, so the preparer prepares a new budget.
+- **Permissions:** `budgets.approve` in the budget's company (`GROUP_FD`, `FD`), and a user other than the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** One transaction. Sets the budget `rejected` with who, when and the reason (CHECK `ck_budgets_rejected_has_who_and_why`).
+- **Audit effects:** `budget.rejected`, `detail_json` `{reason}`.
+
+#### POST /api/v1/budgets/{budget_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `budgets.manage`. Draft to submitted; 422 `no_lines` for an empty budget. Audited.
+- **Request schema:** Path: `budget_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Budget`.
+- **Validation:** Path id only. Status `draft` (409 `invalid_status`); a budget with no lines is 422 `no_lines`.
+- **Permissions:** `budgets.manage` in the budget's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `no_lines`.
+- **Database effects:** One transaction. Sets the budget `submitted` with the submitter and time.
+- **Audit effects:** `budget.submitted`, `detail_json` `{}`.
+
+### 25.9 Budget versus actual
+
+#### GET /api/v1/budget-variance
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `budgets.read`. For the month range `date_from`..`date_to` (whole months of the budget's financial year, 422 `range_not_period_aligned`; within one year, 422 `range_crosses_financial_year`) and year to date: actual (ledger), budget, variance, variance % (2 dp half-up from unrounded values; null with `variance_pct_reason` when the budget is 0) and `status` favourable / adverse / on_budget in words, per P&L account (normal-side amounts) and per P&L line (presentation signs), plus profit. Drill with `GET /reports/drill`. Computed live; nothing stored. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `budget_id`: integer (min 1; max 2147483647); `date_from`: date or null; `date_to`: date or null; `include_zero`: boolean (default false).
+- **Response schema:** 200 `BudgetVariance`.
+- **Validation:** `company_id` and `budget_id` required; `date_from` and `date_to` required by the service (422 `validation_error`). The range must lie inside the budget's financial year (a range that starts before or ends after it is 422 `range_crosses_financial_year`, even for a single month of another year; checked first) and must then be whole months, starting on the first day and ending on the last day of a month (422 `range_not_period_aligned`); `date_to` before `date_from` is 422 `invalid_date`. Per P&L account (normal-side amounts) and per P&L line (presentation signs), plus profit: month and year-to-date actual (ledger), budget, variance, variance % (2 dp `HALF_UP` from unrounded values; `null` with `variance_pct_reason` when the budget is 0) and `status` `favourable`, `adverse` or `on_budget` in words. `include_zero` adds 0.00 rows. Nothing is stored.
+- **Permissions:** `budgets.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`, `invalid_date`, `range_not_period_aligned`, `range_crosses_financial_year`.
+- **Database effects:** Read-only: `budgets`, `budget_lines`, `ledger_entries`, `chart_of_accounts`, `financial_periods`, `report_lines`.
+- **Audit effects:** None.
+
+### 25.10 Forecast versions
+
+A forecast version's outturn is the live ledger actual up to its actuals month plus the stored forecast months.
+
+#### GET /api/v1/forecasts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `forecasts.read`. `allowed_actions`: edit_lines, submit, approve, reject, copy, export - what the server would accept from you now. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647); `fiscal_year`: integer (min 2000; max 2100) or null.
+- **Response schema:** 200 `ForecastPage`.
+- **Validation:** `company_id` required; optional `fiscal_year` filter. `allowed_actions` per row: `edit_lines`, `submit` (draft, with `forecasts.manage`); `approve`, `reject` (submitted, with `forecasts.approve`, never for the preparer); `copy` (`forecasts.manage`, any status); `export` (`reports.export`).
+- **Permissions:** `forecasts.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `forecast_versions`, `budgets`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/forecasts
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `forecasts.manage`. A draft version whose lines start as the base budget's months after `actuals_through` (`YYYY-MM`). The base budget must be approved (409 `budget_not_approved`). Audited. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Body: `ForecastCreate` (section 25.3).
+- **Response schema:** 201 `Forecast`.
+- **Validation:** Body `ForecastCreate` (25.3): `company_id`, `base_budget_id`, `actuals_through` (`YYYY-MM`), `name`, optional `code`. The base budget must be of the company (404 `not_found`) and **approved** (409 `budget_not_approved`); `actuals_through` must be a month of the budget's year (422 `period_not_in_year`); a duplicate code is 409 `duplicate_code`. The version is a `draft` whose lines start as the budget's months after `actuals_through`.
+- **Permissions:** `forecasts.manage` in the company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `budget_not_approved`, `duplicate_code`; 422 `validation_error`, `period_not_in_year`.
+- **Database effects:** One transaction. Inserts one `forecast_versions` row (draft) and its `forecast_lines` for the months after the actuals month.
+- **Audit effects:** `forecast_version.created`, `detail_json` `{code, base_budget_id, actuals_through}`.
+
+#### GET /api/v1/forecasts/{version_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `forecasts.read`. Outturn per account and month: months up to and including `actuals_through` are `actual` (read live from the ledger, read-only), later months are `forecast` (stored; `editable_months`). Full-year outturn against the base budget (variance, variance %, favourable / adverse), the profit row and the assumptions. Budget figures are a synthetic demonstration budget.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Forecast`.
+- **Validation:** Path id only. Outturn per account and month: months up to and including `actuals_through` are `actual` (read live from the ledger, read-only, so they move with the ledger even for an approved version); later months are `forecast` (stored; `editable_months`). Full-year outturn against the base budget (variance, variance %, favourable or adverse), the profit row and the assumptions.
+- **Permissions:** `forecasts.read` in the version's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `forecast_versions`, `forecast_lines`, `forecast_assumptions`, `budgets`, `budget_lines`, `ledger_entries`.
+- **Audit effects:** None.
+
+#### POST /api/v1/forecasts/{version_id}/approve
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `forecasts.approve`. Submitted to approved. The approver must be a different user from the preparer (403 `segregation_of_duties`). An approved version is immutable. Audited.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Forecast`.
+- **Validation:** Path id only. The permission is judged first, then status `submitted` (409 `invalid_status`), then the preparer is refused (403 `segregation_of_duties`). An approved version is immutable (engine and triggers). The engine and the database have no one-approved rule for forecast versions (several versions of a year may be approved; only budgets have one); a pack uses the latest approved.
+- **Permissions:** `forecasts.approve` in the version's company (`GROUP_FD`, `FD`), and a user other than the preparer (database CHECK `ck_forecast_versions_approver_not_preparer`, engine, API and `allowed_actions`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`.
+- **Database effects:** One transaction. Sets the version `approved` with the approver and time.
+- **Audit effects:** `forecast_version.approved`, `detail_json` `{}`.
+
+#### POST /api/v1/forecasts/{version_id}/copy
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `forecasts.manage`. A draft copy of a version in any status, optionally with a different `actuals_through`. Audited.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647). Body: `ForecastCopy` (section 25.3).
+- **Response schema:** 201 `Forecast`.
+- **Validation:** Body `ForecastCopy` (25.3): `name` (required), optional `code` and `actuals_through`. A draft copy of a version in any status, optionally with a different actuals-through month; a duplicate code is 409 `duplicate_code`. The copy has the caller as preparer and the same base budget. Only forecast months are copied (a source actual month that becomes a forecast month starts from the budget); **assumptions are not copied**.
+- **Permissions:** `forecasts.manage` in the version's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_code`; 422 `validation_error`, `period_not_in_year`.
+- **Database effects:** One transaction. Inserts one `forecast_versions` row (draft, `copied_from_id` set) with its `forecast_lines` for the months after the actuals month.
+- **Audit effects:** `forecast_version.copied`, `detail_json` `{code, copied_from_id, actuals_through}`.
+
+#### PUT /api/v1/forecasts/{version_id}/lines
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Needs `forecasts.manage`. Each `{account_code, period, amount_minor}`; only months after `actuals_through` can be edited (422 `period_is_actual`: actual months come from the ledger). `amount_minor: null` removes a line. Draft only (409 `invalid_status`). Audited.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647). Body: `LinesBody` (section 25.3).
+- **Response schema:** 200 `Forecast`.
+- **Validation:** Body `LinesBody` (25.3), as for a budget, except that only months **after** `actuals_through` can be edited (422 `period_is_actual`: actual months come from the ledger). 422 `unknown_account`, `not_pl_account`, `period_not_in_year`, `duplicate_row`; `amount_minor` must be an integer within plus or minus 10^13 or null, otherwise FastAPI's 422 list body (`loc`, `msg`, `type`; section 2), not a Day 8 code (`bad_amount` is not returned here). Draft only (409 `invalid_status`; also database triggers).
+- **Permissions:** `forecasts.manage` in the version's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`; 422 `validation_error`, `unknown_account`, `not_pl_account`, `period_not_in_year`, `period_is_actual`, `duplicate_row`.
+- **Database effects:** One transaction. Inserts, updates or deletes `forecast_lines` of the draft version.
+- **Audit effects:** `forecast_version.lines_set`, `detail_json` `{changed, replace}`.
+
+#### POST /api/v1/forecasts/{version_id}/reject
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `forecasts.approve`. Submitted to rejected with `reason` (5-500 characters, 422 `invalid_reason`). The approver must be a different user from the preparer (403 `segregation_of_duties`). Audited.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647). Body: `ReasonBody` (section 25.3).
+- **Response schema:** 200 `Forecast`.
+- **Validation:** Body `ReasonBody` (25.3): `reason` (the schema allows 1 to 500 characters; the engine refuses fewer than 5 or more than 500: 422 `invalid_reason`). Status `submitted` only (409 `invalid_status`); the preparer is refused (403 `segregation_of_duties`). Final in this API (the engine's reopen is not exposed).
+- **Permissions:** `forecasts.approve` in the version's company (`GROUP_FD`, `FD`), and a user other than the preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 403 `segregation_of_duties`; 409 `invalid_status`; 422 `invalid_reason`.
+- **Database effects:** One transaction. Sets the version `rejected` with who, when and the reason.
+- **Audit effects:** `forecast_version.rejected`, `detail_json` `{reason}`.
+
+#### POST /api/v1/forecasts/{version_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `forecasts.manage`. Draft to submitted. Audited.
+- **Request schema:** Path: `version_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Forecast`.
+- **Validation:** Path id only. Status `draft` only (409 `invalid_status`).
+- **Permissions:** `forecasts.manage` in the version's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `invalid_status`.
+- **Database effects:** One transaction. Sets the version `submitted` with the submitter and time.
+- **Audit effects:** `forecast_version.submitted`, `detail_json` `{}`.
+
+### 25.11 What-if scenarios
+
+Scenarios are computed live from a forecast version and driver assumptions; they are never posted and never a forecast of record.
+
+#### GET /api/v1/forecast-scenarios
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `forecasts.read`. What-if scenario — not a forecast of record.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `ScenarioPage`.
+- **Validation:** `company_id` required. Every row carries the label "What-if scenario — not a forecast of record" and `allowed_actions` (`edit_assumptions`, `create_version` with `forecasts.manage`).
+- **Permissions:** `forecasts.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `forecast_scenarios`, `forecast_versions`, `users`.
+- **Audit effects:** None.
+
+#### POST /api/v1/forecast-scenarios
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `forecasts.manage`. A scenario is a base forecast version plus driver assumptions; it is never posted, never approved and never stored as figures. Audited.
+- **Request schema:** Body: `ScenarioCreate` (section 25.3).
+- **Response schema:** 201 `Scenario`.
+- **Validation:** Body `ScenarioCreate` (25.3): `company_id`, `base_version_id`, `name`, optional `code`. The base version must be of the company (404 `not_found`); duplicate code per company 409 `duplicate_code`. A scenario is a base version plus assumptions: never posted, never approved, never stored as figures.
+- **Permissions:** `forecasts.manage` in the company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_code`; 422 `validation_error`.
+- **Database effects:** One transaction. Inserts one `forecast_scenarios` row.
+- **Audit effects:** `forecast_scenario.created`, `detail_json` `{code, base_version_id}`.
+
+#### GET /api/v1/forecast-scenarios/{scenario_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `forecasts.read`. For every account and forecast month from the driver's start month the scenario amount is the base amount x (100 + pct) / 100, rounded half-up once per account and month; actual months are never changed. Shows base and scenario per month, totals by driver and the profit impact. What-if scenario — not a forecast of record.
+- **Request schema:** Path: `scenario_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `Scenario`.
+- **Validation:** Path id only. The result is computed live: for every account and every forecast month from the driver's start month, scenario amount = `HALF_UP`(base amount x (100 + pct) / 100), rounded once per account and month. Actual months are never changed (a driver starting inside the actual months applies from the first forecast month). Shows base and scenario per month, totals by driver and the profit impact (scenario profit less base profit; income +, costs -). Finance (FX) accounts have no driver and are unchanged. Labelled "What-if scenario — not a forecast of record".
+- **Permissions:** `forecasts.read` in the scenario's company (`GROUP_FD`, `FD`, `FC`, `FM`, `PROJECT_ACCOUNTANT`, `AUDITOR`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2).
+- **Database effects:** Read-only: `forecast_scenarios`, `forecast_assumptions`, `forecast_versions`, `forecast_lines`, `ledger_entries`. Nothing is stored.
+- **Audit effects:** None.
+
+#### PUT /api/v1/forecast-scenarios/{scenario_id}/assumptions
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Needs `forecasts.manage`. Replaces the set: at most one per driver (`revenue_pct`, `cost_of_sales_pct`, `payroll_pct`, `overheads_pct`; 422 `invalid_driver`, `duplicate_driver`), `value_pct` a 2-dp percentage from -100.00 to 1000.00 (422 `invalid_percentage`), applied from `from_period` (`YYYY-MM`). Audited.
+- **Request schema:** Path: `scenario_id`: integer (min 1; max 2147483647). Body: `AssumptionsBody` (section 25.3).
+- **Response schema:** 200 `Scenario`.
+- **Validation:** Body `AssumptionsBody` (25.3): `assumptions` of `{driver, value_pct, from_period, note?}`. The set is replaced. At most one per driver (422 `duplicate_driver`); `driver` one of `revenue_pct` (income accounts), `cost_of_sales_pct`, `payroll_pct` (6000, 6010, 6020, 6100, 6110), `overheads_pct` (every other expense account); any other driver is FastAPI's 422 list body (`loc`, `msg`, `type`; section 2), not a Day 8 code (`invalid_driver` is not reachable through the API); `value_pct` a string with exactly two decimals (`5.00`; `5.0` or `5` is FastAPI's 422 list body (`loc`, `msg`, `type`; section 2), not a Day 8 code, from the schema pattern) and, only for the range check, from -100.00 to 1000.00 (422 `invalid_percentage`, for example `1500.00` or `-100.01`); `from_period` a month of the base version's year (422 `period_not_in_year`).
+- **Permissions:** `forecasts.manage` in the scenario's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 422 `validation_error`, `duplicate_driver`, `invalid_percentage` (range only), `period_not_in_year`; 409 `conflict` (a database constraint refused the change).
+- **Database effects:** One transaction. Replaces the scenario's `forecast_assumptions` rows.
+- **Audit effects:** `forecast_scenario.assumptions_set`, `detail_json` `{drivers}`.
+
+#### POST /api/v1/forecast-scenarios/{scenario_id}/create-version
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `forecasts.manage`. A new draft forecast version holding the scenario's forecast-month amounts and assumptions; it then follows the normal submit and approve workflow. Audited.
+- **Request schema:** Path: `scenario_id`: integer (min 1; max 2147483647). Body: `ScenarioVersion` (section 25.3).
+- **Response schema:** 201 `Forecast`.
+- **Validation:** Body `ScenarioVersion` (25.3): `name` (required) and optional `code` of the new version (409 `duplicate_code`). Creates a new **draft** forecast version holding the scenario's forecast-month amounts and the assumptions recorded on it; it then follows the normal submit and approve workflow (approver other than the preparer). The scenario itself is unchanged and still not a forecast of record.
+- **Permissions:** `forecasts.manage` in the scenario's company (`FC`, `FM`).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown record, or a company the caller cannot access); 403 `forbidden` (permission not held in the record's company); 422 list body for schema violations (section 2); 409 `duplicate_code`.
+- **Database effects:** One transaction. Copies the base version (a new `forecast_versions` row, draft, with its `forecast_lines`), overwrites the forecast months with the scenario's amounts and inserts the scenario's assumptions as `forecast_assumptions` owned by the new version.
+- **Audit effects:** `forecast_version.copied` (the copy of the base version) and `forecast_version.created_from_scenario`, `detail_json` `{scenario_id, scenario_code, base_version_id}`.
+
+## 26. Day 8 audit actions
+
+Every create, import, lines change, submit, approve, reject, issue, return, comment change, copy and export writes to `audit_logs` in the same transaction as the change: `entity_type` is the record type, `action` is `{entity_type}.{verb}`, `entity_id` the record id as text, `company_id` the record's company, `detail_json` a JSON object with sorted keys. Reads (statements, KPIs, drill-down, packs, lists) and refused actions are not audited. Day 8 posts no journal, so no `journal.*` row is written.
+
+| `entity_type` | Verbs written | Typical `detail_json` keys |
+|---|---|---|
+| `budget` | `created`, `lines_set`, `imported`, `submitted`, `approved`, `rejected` | `code`, `fiscal_year` on `created`; `changed`, `replace` on `lines_set`; `lines` on `imported`; `reason` on `rejected` |
+| `forecast_version` | `created`, `copied`, `lines_set`, `submitted`, `approved`, `rejected`, `created_from_scenario` | `code`, `base_budget_id`, `actuals_through` on `created`; `code`, `copied_from_id`, `actuals_through` on `copied`; `changed`, `replace` on `lines_set`; `reason` on `rejected`; `scenario_id`, `scenario_code`, `base_version_id` on `created_from_scenario` |
+| `forecast_scenario` | `created`, `assumptions_set` | `code`, `base_version_id` on `created`; `drivers` on `assumptions_set` |
+| `management_account` | `created`, `comments_set`, `submitted`, `issued`, `returned` | `period`, `budget_id`, `forecast_version_id` on `created`; `sections` on `comments_set`; `ledger_fingerprint` on `issued`; `reason` on `returned` |
+| `report_run` | `exported`, `generated` | `kind`, `format`, `management_account_id`; `exported` for every CSV or ZIP export, `generated` when a pack is issued |
+
+The engine also writes `budget.reopened`, `forecast_version.reopened` and `management_account.references_set` when those engine functions are called; no Day 8 route calls them. Issuing a pack therefore writes `management_account.issued` plus `report_run.generated` (and one `report_runs` row); exporting writes `report_run.exported` plus one `report_runs` row. The audit table is not append-only (`DATABASE_DESIGN.md` 2.8); `report_runs` is (a trigger refuses UPDATE and DELETE).
+
+## 27. Day 8 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-08-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` by `backend/tests/test_docs_openapi.py` and has 281 operations; every Day 8 operation in this document was compared with the file for method, path, success status, request and response schema and parameters while this section was written, and every schema field row in 25.3 was compared with the file.
+- **The plan's endpoint table is built as listed.** All 39 routes exist (`DAY8_ROUTES`). Beyond the plan's text: `GET /budgets` and `GET /forecasts` take an optional `fiscal_year`; `POST /budgets/{id}/import` takes JSON `{csv_text, validate_only}` (the Day 4 convention) rather than a file upload; the pack and budget-variance routes carry the labels and `allowed_actions` described in 25.1.
+- **Contract wart: dates are optional in OpenAPI but required.** `date_from`, `date_to`, `as_at` and `period` are declared optional on the report routes because the requirement depends on the statement or the kind; the service answers 422 `validation_error` when a needed one is missing.
+- **Engine payloads are loosely typed in OpenAPI.** Large engine-defined payloads (pack section data, statement notes, outturn and variance rows, project rows) are `object` in the schema. The shapes are the engines' and the frontend contract types'; this document does not enumerate them.
+- **Engine codes the API never returns.** The engines also raise `invalid_section` (pack comments), `invalid_driver` (scenario assumptions) and `bad_amount` (budget and forecast lines), but the request schemas (a `Literal` section and driver, a strict integer amount, a two-decimal pattern for `value_pct`) refuse those inputs first with FastAPI's 422 list body. Through the API, `invalid_percentage` means only a value outside -100.00 to 1000.00 and `bad_amount` appears only as a row error of the budget CSV import. Probed with `TestClient` on a seeded temporary database on 2026-11-28.
+- **No reopen route.** A rejected budget or forecast version is final in the API; the engine's `reopen_budget` and `reopen_forecast` are not exposed. A returned pack is final by design.
+- **Exports: CSV, ZIP and browser print only.** One CSV per report, the pack as a ZIP of CSVs with a README and a SHA-256 manifest, and the browser's print stylesheet on the pack page ("Print / save as PDF" uses the browser). **No server-side PDF and no XLSX** (the product owner's Q4; no new dependency). The pack's `02-profit-and-loss.csv` has no budget or variance columns although the screen shows them; those figures are in `07-budget-variance.csv` (backlog B8-P3-2).
+- **A forecast needs an approved budget** (409 `budget_not_approved`) and a budget CSV import replaces all draft lines (backlog B8-P3-3).
+- **A pack may reference a draft budget or forecast** and still be issued (backlog B8-P5-1); a budget or forecast id of another company on pack create is 422, not 404 (B8-P5-2).
+- **The export errors differ from the screens'.** An export reports engine errors with the engine's code (for example `invalid_date`), and a forecast export without `version_id` is a 404 (B8-P5-4).
+- **Drill entries are not paginated** (`include_entries`; B8-P5-9).
+- **Not built (stated):** group consolidation (translation to a group currency and intercompany elimination: a named gap against PART 3.2 "group reporting", per the product owner's Q3; each entity is reported in its own functional currency and nothing is translated or eliminated), multi-currency translation, budgets by cost centre or project (Day 6 holds project budgets), rolling forecasts beyond one financial year, server-side PDF and XLSX, scheduled report distribution, KPI history, and the `financial_kpis`, `reporting_snapshots` and `export_jobs` tables (a stored KPI or snapshot would be a second source of balances).
+- **Reporting on the seed-only demo database is empty.** With no posted journals every statement is empty ("No posted journals in this period"); the realistic demonstration is the isolated H database built by `scripts/build_h_world_db.py` (see `docs/video-series/video-08-reporting.md`).
+- **Bar scope.** Scenario H's statement figures (trial balance, profit and loss, balance sheet, cash flow) and scenario F's project figures are asserted by the Day 8 tests from the bar YAML at run time against these routes in an isolated database; this document states no bar figure.

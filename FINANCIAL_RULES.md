@@ -209,5 +209,49 @@ Engines: `backend/app/engines/fx/`, `engines/treasury/`, `engines/settlement.py`
   timesheet = amount paid. Disputed hours create no journal, payable or accrual: they are a contingent liability,
   disclosed and not provided (IAS 37.86).
 
+## Rules in force from Day 8 (reporting and FP&A)
+- **Source of every figure.** Statements, KPIs, budget versus actual, forecast actual months, packs and exports are
+  computed from `ledger_entries` (posted journals only) at request time, per company in its functional currency, in
+  integer minor units. Nothing stores a balance.
+- **Mapping is data.** Seeded report definitions map every chart account to exactly one line: P&L `PL-STD` (income,
+  cost of sales, expense, finance types) or balance sheet `BS-STD` (asset, liability, equity types), and every
+  balance-sheet account to a cash-flow role. An unmapped account is never dropped: it appears as "Unmapped accounts"
+  and the statement's integrity block fails; a data-quality check requires full coverage.
+- **Presentation signs.** P&L income +, costs -, FX net (gain +); balance sheet assets +, liabilities -, equity +; cash
+  flow inflow +, outflow -. Negatives shown in brackets; Dr/Cr stated in text on the trial balance.
+- **P&L** (`PL-STD`): revenue, cost of sales, gross profit, payroll costs (6000, 6010, 6020, 6100, 6110), other
+  expenses by account, operating profit, finance (7100 realised FX, 7200 unrealised FX; FX below operating profit,
+  CONVENTIONS section 5), profit before tax, tax (0, out of scope), profit for the period. LCT site costs stay in
+  overheads (CONVENTIONS section 9).
+- **Balance sheet** (`BS-STD`, as at a date): retained earnings brought forward = 3100 + all P&L-account entries dated
+  before the financial year start; profit for the period = P&L from the year start to the as-at date; cash at bank =
+  every bank account's GL account. Retentions are a contract asset; the amount due after more than one year is
+  disclosed from Day 6's retention schedule (not recomputed).
+- **Cash flow** (`CF-INDIRECT`, indirect method, a range within one financial year): profit for the period, plus
+  depreciation added back (credit movement on 1510), less unrealised FX on cash (cash-account entries of
+  `fx_revaluation` journals), plus working-capital lines (each = minus the change in an asset or plus the change in a
+  liability over the range, at GBP carrying amounts) = net cash from operating activities; investing = minus the
+  change in 1500; financing = the change in 3000; plus the effect of exchange rates on cash (the same revaluation
+  entries) = net increase in cash. Opening cash + net increase must equal the ledger cash balance at the end date; any
+  difference is shown as "Unclassified movement" and fails integrity.
+- **Trial balance** columns (opening, period Dr, period Cr, closing) come from the same entries; closing equals Day
+  2's trial balance for the end date.
+- **Integrity block** on every statement: balanced, no unmapped accounts, cash reconciled, P&L profit = balance-sheet
+  profit = cash-flow first line.
+- **Project profitability** is Day 6's engine (`portfolio`, `project_finance_summary`) per project, with a ledger
+  tie-out (posted cost and revenue by project); Day 6 take-on amounts are shown as "pre-ledger take-on - not posted to
+  this ledger"; WIP is illustrative and not posted.
+- **Budget versus actual**: variance = actual - budget in presentation sign (positive = favourable on a line);
+  variance % = variance / |budget| to 2 dp `HALF_UP` from unrounded values, null with a reason when the budget is 0;
+  favourable/adverse by the line's nature, in words. Ranges are whole months within one financial year.
+- **Forecast outturn** per account and month = live ledger actuals through the version's actuals month + stored
+  forecast lines after it (actual months are never stored). Scenario drivers apply a 2-dp percentage from a chosen
+  month, each line and month rounded `HALF_UP` once; scenarios are never posted.
+- **Segregation of duties**: budget and forecast approver differs from the preparer; the management-accounts pack
+  issuer differs from the preparer (engine, API 403 `segregation_of_duties`, database CHECK). Approved budgets and
+  forecasts and issued packs are immutable.
+- **Ledger fingerprint** (exports and issued packs) = count, highest id and sum of debits of the company's ledger
+  entries up to the report date; a pack whose fingerprint has changed says so when opened.
+
 ## Added by later stages
-reporting (Day 8), close (Day 9).
+close (Day 9).

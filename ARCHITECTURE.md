@@ -75,6 +75,27 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Rates | Insert-only; exact-date lookup; synthetic demo rates for non-EURGBP pairs, none for EURGBP | The bar's 8 EURGBP rates stay the only EURGBP rates |
 | Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave | Day 5 lost hours to a queue of full runs behind one lock |
 
+## Technology decisions (Day 8)
+- **Statements from the ledger at request time** (`engines/reporting`): no balance, KPI or snapshot table (plan D4);
+  `report_runs` logs parameters and a ledger fingerprint for exports and issued packs. Reasons: one source of truth;
+  an issued pack can prove whether the ledger has moved since issue.
+- **Statement mapping as seeded data** (`report_definitions`, `report_lines`, `report_line_accounts`) with a coverage
+  check, so an account added later must be mapped and is never silently dropped (plan D6).
+- **Bar H proved in an isolated database built through the app** (`backend/tests/h_world.py`, `scripts/build_h_world_db.py`)
+  and, for the browser, a third backend + Vite pair on 8102/5176 (Day 6's second pair is the precedent). The shared
+  e2e database keeps H's pre-close timing (E-J1 Proposed, no H-J5, October open) for Day 9 (plan D1-D3).
+- **Project profitability reuses Day 6's engine**; Day 8 adds only a ledger tie-out (no second calculation of F).
+- **FP&A engines** (`engines/fpa`): budgets, budget versus actual, forecast versions (live actuals + stored forecast
+  months), what-if scenarios; workflow and segregation of duties in engine, API and database.
+- **Exports without a new dependency**: CSV and stdlib `zipfile`; print stylesheet for PDF via the browser (the product owner's
+  Q4 default; openpyxl not installed).
+- **Per-entity statements; no consolidation** (the product owner's Q3 default): outputs carry company, currency and account-level
+  amounts so a translation/elimination layer can sit on top later.
+
+## Enterprise comparison (Day 8)
+See `docs/enterprise/day-08-reporting-fpa-comparison.md` (Anaplan, OneStream, Power BI; every vendor statement
+sourced or flagged unsourced).
+
 ## Technology decisions (Day 7)
 
 | Decision | Choice | Reason |

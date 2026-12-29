@@ -31,6 +31,10 @@ Day 7 adds employee master integrity, employee pay data, the stored payroll rule
 shares and expense categories (PASS on the seed) and the 1190 loans, 2240 sub-ledger, payroll run
 journal and workforce segregation-of-duties checks (NOT APPLICABLE on a fresh seed), in
 validation_day7.py, with the same convention.
+
+Day 8 adds statement mapping coverage, bank accounts on the cash at bank line and the synthetic
+budget fixture (PASS on the seed) and the report-run and reporting segregation-of-duties checks
+(NOT APPLICABLE on a fresh seed), in validation_day8.py, with the same convention.
 """
 
 import re
@@ -50,6 +54,7 @@ from app.demo_data.day4_access import DAY4_PERMISSIONS, DAY4_ROLE_PERMISSIONS
 from app.demo_data.day5_access import DAY5_PERMISSIONS, DAY5_ROLE_PERMISSIONS
 from app.demo_data.day6_access import DAY6_PERMISSIONS, DAY6_ROLE_PERMISSIONS
 from app.demo_data.day7_access import DAY7_PERMISSIONS, DAY7_ROLE_PERMISSIONS
+from app.demo_data.day8_access import DAY8_PERMISSIONS, DAY8_ROLE_PERMISSIONS
 from app.demo_data.exchange_rates import DEMO_RATE_COUNT, EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
@@ -171,7 +176,22 @@ DAY7_WORKFLOW_TABLES = (
     "purchase_requisition_lines",
 )
 
-# Record counts promised by docs/architecture/day-01-plan.md to day-07-plan.md.
+# Day 8 seeds the 3 statement definitions (PL-STD, BS-STD, CF-INDIRECT, with their lines and the
+# account mapping) and no budgets, forecasts, scenarios, packs or report runs.
+DAY8_COUNTS = {"report_definitions": 3}
+DAY8_WORKFLOW_TABLES = (
+    "budgets",
+    "budget_lines",
+    "forecast_versions",
+    "forecast_lines",
+    "forecast_scenarios",
+    "forecast_assumptions",
+    "management_accounts",
+    "management_account_comments",
+    "report_runs",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md to day-08-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
@@ -183,13 +203,15 @@ EXPECTED_COUNTS = {
     + len(DAY4_PERMISSIONS)
     + len(DAY5_PERMISSIONS)
     + len(DAY6_PERMISSIONS)
-    + len(DAY7_PERMISSIONS),
+    + len(DAY7_PERMISSIONS)
+    + len(DAY8_PERMISSIONS),
     "role_permissions": 107
     + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY4_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY5_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY6_ROLE_PERMISSIONS.values())
-    + sum(len(codes) for codes in DAY7_ROLE_PERMISSIONS.values()),
+    + sum(len(codes) for codes in DAY7_ROLE_PERMISSIONS.values())
+    + sum(len(codes) for codes in DAY8_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
@@ -211,6 +233,8 @@ EXPECTED_COUNTS = {
     **{table: 0 for table in DAY6_TRANSACTION_TABLES},
     **DAY7_COUNTS,
     **{table: 0 for table in DAY7_WORKFLOW_TABLES},
+    **DAY8_COUNTS,
+    **{table: 0 for table in DAY8_WORKFLOW_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -660,7 +684,7 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1 to 7 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1 to 8 data."""
     failures: list[str] = []
     expected_permissions = {
         p["code"]: p["module"]
@@ -672,6 +696,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             *DAY5_PERMISSIONS,
             *DAY6_PERMISSIONS,
             *DAY7_PERMISSIONS,
+            *DAY8_PERMISSIONS,
         )
     }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
@@ -720,6 +745,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             | set(DAY5_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY6_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY7_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY8_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -785,6 +811,7 @@ def run_data_quality(session: Session) -> DataQualityReport:
     from app.demo_data.validation_day5 import DAY5_CHECKS
     from app.demo_data.validation_day6 import DAY6_CHECKS
     from app.demo_data.validation_day7 import DAY7_CHECKS
+    from app.demo_data.validation_day8 import DAY8_CHECKS
 
     results = [
         check(session)
@@ -795,6 +822,7 @@ def run_data_quality(session: Session) -> DataQualityReport:
             *DAY5_CHECKS,
             *DAY6_CHECKS,
             *DAY7_CHECKS,
+            *DAY8_CHECKS,
         )
     ]
     results += [

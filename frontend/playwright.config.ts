@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { defineConfig } from '@playwright/test'
+import { hPairWanted } from './tests/e2e/support/cli-filters'
 
 /**
  * Browser journeys against a real backend and a real database, isolated from development:
@@ -17,6 +18,13 @@ import { defineConfig } from '@playwright/test'
  * database (a sub-folder of the run folder). The spec itself migrates and seeds it with NSIMBE_DEMO_DATE=2027-12-31 so
  * Oct 2026 to Dec 2027 are open; no other spec touches it, and the shared e2e and demo databases are never involved.
  * NSIMBE_E2E_RETENTION_PAIR=off starts only the first pair (spec 22 then fails loudly if it is run).
+ *
+ * Day 8 (decision D3, spec 27 only): a THIRD pair on 127.0.0.1:8102 / 5176 over the isolated H statement database. The
+ * backend command is scripts/build_h_world_db.py --serve-port: it builds the database through the app (about a minute)
+ * and only then starts uvicorn, so the server never serves an empty or unmigrated file. Playwright starts the servers in
+ * order, so global setup runs after the build. NSIMBE_E2E_H_PAIR=off starts no third pair (spec 27 then fails loudly
+ * if it is run). When test files are named on the command line and none of them is spec 27, the pair is left out too.
+ * October is never closed there and it is never the shared e2e database.
  */
 // Playwright is always run from frontend/ (npm run e2e), so the working directory is the frontend root.
 const FRONTEND = process.cwd()
@@ -25,6 +33,8 @@ const API_PORT = 8100
 const WEB_PORT = 5174
 const RETENTION_API_PORT = 8101
 const RETENTION_WEB_PORT = 5175
+const H_API_PORT = 8102
+const H_WEB_PORT = 5176
 
 process.env.NSIMBE_E2E_DIR ??= mkdtempSync(path.join(tmpdir(), 'nsimbe-e2e-'))
 process.env.NSIMBE_E2E_PASSWORD ??= `E2e-${randomBytes(12).toString('hex')}`
@@ -37,6 +47,12 @@ const retentionDir = path.join(runDir, 'retention')
 mkdirSync(retentionDir, { recursive: true })
 const retentionDatabaseUrl = `sqlite:///${path.join(retentionDir, 'e2e-retention.sqlite3').replaceAll('\\', '/')}`
 const retentionPair = process.env.NSIMBE_E2E_RETENTION_PAIR !== 'off'
+
+const hDir = path.join(runDir, 'h-world')
+mkdirSync(hDir, { recursive: true })
+const hDatabase = path.join(hDir, 'h-world.sqlite3')
+// Only positional test-file filters count (never the value of --project, -g, --workers ...); a filter keeps the pair when it matches spec 27's path.
+const hPair = hPairWanted(process.argv, process.env, path.join(FRONTEND, 'tests', 'e2e', '27-h-statements.spec.ts'))
 
 const viewports = [
   { name: 'desktop-1920', width: 1920, height: 1080 },
@@ -66,7 +82,7 @@ export default defineConfig({
   },
   projects: viewports.map(({ name, width, height }) => ({
     name,
-    use: { viewport: { width, height } },
+    use: { viewport: { width, height }, hasTouch: width < 768 },
   })),
   webServer: [
     {
@@ -109,6 +125,26 @@ export default defineConfig({
             reuseExistingServer: false,
             timeout: 60_000,
             env: { NSIMBE_API_URL: `http://127.0.0.1:${RETENTION_API_PORT}`, NSIMBE_DEV_PORT: String(RETENTION_WEB_PORT) },
+          },
+        ]
+      : []),
+    ...(hPair
+      ? [
+          {
+            command: `"${python}" "${path.join(ROOT, 'scripts', 'build_h_world_db.py')}" --out "${hDatabase}" --serve-port ${H_API_PORT}`,
+            cwd: ROOT,
+            port: H_API_PORT,
+            reuseExistingServer: false,
+            timeout: 900_000,
+            env: {},
+          },
+          {
+            command: 'npm run dev -- --host 127.0.0.1 --strictPort',
+            cwd: FRONTEND,
+            port: H_WEB_PORT,
+            reuseExistingServer: false,
+            timeout: 60_000,
+            env: { NSIMBE_API_URL: `http://127.0.0.1:${H_API_PORT}`, NSIMBE_DEV_PORT: String(H_WEB_PORT) },
           },
         ]
       : []),

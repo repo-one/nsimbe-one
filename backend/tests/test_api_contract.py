@@ -7,6 +7,7 @@ from api_factories import (
     DAY5_ROUTES,
     DAY6_ROUTES,
     DAY7_ROUTES,
+    DAY8_ROUTES,
     DEMO_DATE,
     login_as,
     populate,
@@ -102,9 +103,11 @@ def test_protected_route_list_covers_the_contract():
     day5 = {(method, f"{API}{path}") for method, path in DAY5_ROUTES}
     day6 = {(method, f"{API}{path}") for method, path in DAY6_ROUTES}
     day7 = {(method, f"{API}{path}") for method, path in DAY7_ROUTES}
+    day8 = {(method, f"{API}{path}") for method, path in DAY8_ROUTES}
     assert len(day1) == 10 and len(day2) == 13 and len(day3) == 75 and len(day4) == 34
     assert len(day5) == 28 and len(day6) == 33 and len(day7) == 47
-    assert set(_protected_routes()) == day1 | day2 | day3 | day4 | day5 | day6 | day7
+    assert len(day8) == 39
+    assert set(_protected_routes()) == (day1 | day2 | day3 | day4 | day5 | day6 | day7 | day8)
 
 
 def test_openapi_lists_every_contract_path_with_response_models(client):
@@ -124,7 +127,7 @@ def test_health_reports_settings_and_synthetic_classification(client, world):
     assert body == {
         "status": "ok",
         "database": "ok",
-        "migration_revision": "0007_day7_workforce_finance",
+        "migration_revision": "0008_day8_reporting_fpa",
         "seed_version": "test-seed-1",
         "demo_date": DEMO_DATE.isoformat(),
         "data_classification": "synthetic",

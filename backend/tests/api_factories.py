@@ -677,6 +677,49 @@ DAY7_ROUTES = {
 }
 
 
+DAY8_ROUTES = {
+    ("GET", "/reports/trial-balance"),
+    ("GET", "/reports/profit-and-loss"),
+    ("GET", "/reports/balance-sheet"),
+    ("GET", "/reports/cash-flow"),
+    ("GET", "/reports/drill"),
+    ("GET", "/reports/kpis"),
+    ("GET", "/reports/project-profitability"),
+    ("GET", "/reports/{kind}/export"),
+    ("GET", "/exports"),
+    ("GET", "/management-accounts"),
+    ("POST", "/management-accounts"),
+    ("GET", "/management-accounts/{pack_id}"),
+    ("PUT", "/management-accounts/{pack_id}/comments"),
+    ("POST", "/management-accounts/{pack_id}/submit"),
+    ("POST", "/management-accounts/{pack_id}/issue"),
+    ("POST", "/management-accounts/{pack_id}/return"),
+    ("GET", "/management-accounts/{pack_id}/export"),
+    ("GET", "/budgets"),
+    ("POST", "/budgets"),
+    ("GET", "/budgets/{budget_id}"),
+    ("PUT", "/budgets/{budget_id}/lines"),
+    ("POST", "/budgets/{budget_id}/import"),
+    ("POST", "/budgets/{budget_id}/submit"),
+    ("POST", "/budgets/{budget_id}/approve"),
+    ("POST", "/budgets/{budget_id}/reject"),
+    ("GET", "/budget-variance"),
+    ("GET", "/forecasts"),
+    ("POST", "/forecasts"),
+    ("GET", "/forecasts/{version_id}"),
+    ("PUT", "/forecasts/{version_id}/lines"),
+    ("POST", "/forecasts/{version_id}/copy"),
+    ("POST", "/forecasts/{version_id}/submit"),
+    ("POST", "/forecasts/{version_id}/approve"),
+    ("POST", "/forecasts/{version_id}/reject"),
+    ("GET", "/forecast-scenarios"),
+    ("POST", "/forecast-scenarios"),
+    ("GET", "/forecast-scenarios/{scenario_id}"),
+    ("PUT", "/forecast-scenarios/{scenario_id}/assumptions"),
+    ("POST", "/forecast-scenarios/{scenario_id}/create-version"),
+}
+
+
 def seeded_template(directory: Path) -> Path:
     """A migrated database with the real seed (every demo actor, empty of transactions)."""
     from app.demo_data.seed import run_seed
@@ -987,6 +1030,85 @@ class D3Api:
 @pytest.fixture
 def api(d3_env) -> D3Api:
     return D3Api(d3_env)
+
+
+# --- Day 8 API driver --------------------------------------------------------------------
+# Budgets, forecasts and packs built through the endpoints with the demo actors of the Day 8 plan:
+# james.holloway (FM) prepares, alison.crowther (FD) approves, richard.ashworth (FC) prepares and
+# issues. The amounts are the TEST's own (not bar figures): the figures that matter are read back
+# from the API and compared with the ledger.
+
+D8_YEAR = 2026
+D8_MONTHS = [f"2026-{m:02d}" for m in (10, 11, 12)] + [f"2027-{m:02d}" for m in range(1, 10)]
+D8_ACTORS = {
+    "GROUP_FD": "nicholas.ashdown",
+    "FD": "alison.crowther",
+    "FC": "richard.ashworth",
+    "FM": "james.holloway",
+    "PROJECT_ACCOUNTANT": "hannah.doyle",
+    "PROJECT_MANAGER": "michael.brennan",
+    "AUDITOR": "samuel.fenwick",
+    "SYS_ADMIN": "daniel.pryor",
+}
+D8_PREPARER, D8_APPROVER = "james.holloway", "alison.crowther"
+D8_BUDGET_AMOUNTS = {"4000": 100_000_000, "5100": 10_000_000, "5200": 60_000_000, "6300": 300_000}
+
+
+def d8_lines(amounts: dict[str, int] | None = None, months: list[str] | None = None) -> list[dict]:
+    return [
+        {"account_code": code, "period": month, "amount_minor": amount}
+        for code, amount in (amounts or D8_BUDGET_AMOUNTS).items()
+        for month in (months or D8_MONTHS)
+    ]
+
+
+class D8Api(D3Api):
+    """The Day 3 driver plus builders for budgets, forecasts, scenarios and packs."""
+
+    def budget(self, state="draft", *, name="Test budget", amounts=None, user=D8_PREPARER) -> dict:
+        budget = self.post(
+            user,
+            "/budgets",
+            {"company_id": self.mcuk, "fiscal_year": D8_YEAR, "name": name},
+            201,
+        )
+        self.ok(
+            user,
+            "PUT",
+            f"/budgets/{budget['id']}/lines",
+            {"lines": d8_lines(amounts)},
+        )
+        steps = {"submitted": ["submit"], "approved": ["submit", "approve"]}.get(state, [])
+        for step in steps:
+            who = D8_APPROVER if step == "approve" else user
+            budget = self.post(who, f"/budgets/{budget['id']}/{step}")
+        return self.get(user, f"/budgets/{budget['id']}")
+
+    def forecast(self, budget, state="draft", *, through="2026-10", name="Test forecast") -> dict:
+        version = self.post(
+            D8_PREPARER,
+            "/forecasts",
+            {
+                "company_id": self.mcuk,
+                "name": name,
+                "base_budget_id": budget["id"],
+                "actuals_through": through,
+            },
+            201,
+        )
+        steps = {"submitted": ["submit"], "approved": ["submit", "approve"]}.get(state, [])
+        for step in steps:
+            who = D8_APPROVER if step == "approve" else D8_PREPARER
+            version = self.post(who, f"/forecasts/{version['id']}/{step}")
+        return self.get(D8_PREPARER, f"/forecasts/{version['id']}")
+
+    def pack(self, period="2026-10", user=D8_PREPARER, **extra) -> dict:
+        return self.post(
+            user,
+            "/management-accounts",
+            {"company_id": self.mcuk, "period": period, **extra},
+            201,
+        )
 
 
 # --- Day 4 worlds -----------------------------------------------------------------------

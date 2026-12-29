@@ -1,6 +1,6 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury, 0006_day6_project_finance and 0007_day7_workforce_finance)
+# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury, 0006_day6_project_finance, 0007_day7_workforce_finance and 0008_day8_reporting_fpa)
 
-Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. `backend/migrations/versions/0007_day7_workforce_finance.py` rebuilds `journal_headers` (three new sources: `payroll`, `expense_claim`, `expense_reimbursement`), `journal_lines` and `ledger_entries` (the counterparty type `employee`), recreating every existing trigger and index verbatim, adds `purchase_orders.requisition_id` with `ALTER TABLE ... ADD COLUMN`, and creates 17 workforce-finance tables (`employees`, `employee_salaries`, `employee_loans`, `employee_pay_elements`, `employee_cost_allocations`, `payroll_rule_sets`, `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`, `expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`, `expense_reimbursement_batches`, `purchase_requisitions`, `purchase_requisition_lines`) with 86 triggers in all (4 on the ledger tables, 2 on `purchase_orders`). Purpose text follows `docs/architecture/day-07-plan.md` as well. All rates and all amounts in the database are synthetic.
+Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. `backend/migrations/versions/0007_day7_workforce_finance.py` rebuilds `journal_headers` (three new sources: `payroll`, `expense_claim`, `expense_reimbursement`), `journal_lines` and `ledger_entries` (the counterparty type `employee`), recreating every existing trigger and index verbatim, adds `purchase_orders.requisition_id` with `ALTER TABLE ... ADD COLUMN`, and creates 17 workforce-finance tables (`employees`, `employee_salaries`, `employee_loans`, `employee_pay_elements`, `employee_cost_allocations`, `payroll_rule_sets`, `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`, `expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`, `expense_reimbursement_batches`, `purchase_requisitions`, `purchase_requisition_lines`) with 86 triggers in all (4 on the ledger tables, 2 on `purchase_orders`). Purpose text follows `docs/architecture/day-07-plan.md` as well. `backend/migrations/versions/0008_day8_reporting_fpa.py` rebuilds no table and changes no existing table, journal source or counterparty type: it creates 12 reporting and FP&A tables (`report_definitions`, `report_lines`, `report_line_accounts`, `budgets`, `budget_lines`, `forecast_versions`, `forecast_lines`, `forecast_scenarios`, `forecast_assumptions`, `management_accounts`, `management_account_comments`, `report_runs`) with 20 named indexes (two of them partial unique) and 47 triggers in all. Purpose text follows `docs/architecture/day-08-plan.md` as well. All rates and all amounts in the database are synthetic.
 
 Conventions used below:
 
@@ -8,7 +8,7 @@ Conventions used below:
 - Primary key and UNIQUE constraints are backed by SQLite auto-indexes named `sqlite_autoindex_<table>_<n>`. They are listed here under their constraint names.
 - `NULL` in the Default column means no default is declared.
 
-Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the 17 Day 7 workforce-finance tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance, Day 7 workforce finance), then `alembic_version`. 86 tables in all: 85 application tables and `alembic_version`; 268 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`); the Day 7 column `purchase_orders.requisition_id` is the last column of `purchase_orders`, and the Day 7 changes to `journal_headers`, `journal_lines` and `ledger_entries` are CHECK-list changes only (no new column).
+Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the 17 Day 7 workforce-finance tables, then the 12 Day 8 reporting and FP&A tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance, Day 7 workforce finance, Day 8 reporting and FP&A), then `alembic_version`. 98 tables in all: 97 application tables and `alembic_version`; 315 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`); the Day 7 column `purchase_orders.requisition_id` is the last column of `purchase_orders`, and the Day 7 changes to `journal_headers`, `journal_lines` and `ledger_entries` are CHECK-list changes only (no new column). Day 8 changes no existing table.
 
 The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
@@ -3294,6 +3294,406 @@ Constraints and indexes:
 
 ---
 
+## report_definitions
+
+A statement definition (Day 8, D6): `PL-STD` (profit and loss), `BS-STD` (balance sheet) and `CF-INDIRECT` (indirect cash flow). Seeded data, three rows. A definition holds the layout and the mapping of chart accounts to lines; it holds **no figure**. Written by `seed_report_definitions` (`backend/app/demo_data/reporting.py`).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| code | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_report_definitions_code_not_blank | Definition code: `PL-STD`, `BS-STD` or `CF-INDIRECT`, unique, not blank (CHECK). |
+| statement | VARCHAR(2) | NO | NULL | CHECK ck_report_definitions_statement_values | Statement type: `pl` (profit and loss), `bs` (balance sheet) or `cf` (cash flow) (CHECK). |
+| name | VARCHAR(100) | NO | NULL | CHECK ck_report_definitions_name_not_blank | Display name, not blank (CHECK). |
+| is_active | BOOLEAN | NO | '1' |  | Active flag. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC (the seed stamps its fixed seed timestamp). |
+
+Constraints and indexes:
+
+- PK `pk_report_definitions` (id)
+- UNIQUE `uq_report_definitions_code` (code)
+- CHECK `ck_report_definitions_statement_values`: `statement IN ('pl', 'bs', 'cf')`
+- CHECK `ck_report_definitions_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_report_definitions_name_not_blank`: `length(trim(name)) > 0`
+- No triggers.
+
+---
+
+## report_lines
+
+A line of a statement definition, in presentation order (`sort_order`): an account line, a group, a subtotal (its `components` are the codes of the lines it adds up), a fixed line (such as `tax`, always 0), or a note. The line codes (`acct_4000`, `gross_profit`, `cash_at_bank` ...) are what the API, the drill-down and the tests use. Seeded data: 70 lines (PL-STD 18, BS-STD 27, CF-INDIRECT 25).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| definition_id | INTEGER | NO | NULL | FK to report_definitions.id; in UNIQUE uq_report_lines_definition_id_code; indexed | The definition the line belongs to; UNIQUE with the line code. |
+| code | VARCHAR(40) | NO | NULL | in UNIQUE uq_report_lines_definition_id_code; CHECK ck_report_lines_code_not_blank | Line code (`acct_4000`, `gross_profit`, `wc_trade_debtors` ...), not blank (CHECK), unique within the definition. |
+| label | VARCHAR(150) | NO | NULL | CHECK ck_report_lines_label_not_blank | Line label shown on screen and in exports, not blank (CHECK). |
+| line_type | VARCHAR(10) | NO | NULL | CHECK ck_report_lines_line_type_values | `accounts` (an account or a set of mapped accounts), `group`, `subtotal`, `fixed`, or `note` (CHECK). |
+| sort_order | INTEGER | NO | NULL | indexed | Presentation order within the definition. |
+| components | TEXT | YES | NULL | CHECK ck_report_lines_components_json | For a subtotal: a JSON array of the line codes it adds up (CHECK: valid JSON when present); NULL otherwise. |
+| always_show | BOOLEAN | NO | '0' |  | 1 when the line is shown even if its amount is zero in every column (subtotals, `tax`, `investing`, `financing`). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_report_lines` (id)
+- FK `fk_report_lines_definition_id_report_definitions`: definition_id references `report_definitions (id)`
+- UNIQUE `uq_report_lines_definition_id_code` (definition_id, code)
+- CHECK `ck_report_lines_line_type_values`: `line_type IN ('accounts', 'group', 'subtotal', 'fixed', 'note')`
+- CHECK `ck_report_lines_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_report_lines_label_not_blank`: `length(trim(label)) > 0`
+- CHECK `ck_report_lines_components_json`: `components IS NULL OR json_valid(components)`
+- INDEX `ix_report_lines_definition_id_sort_order` (definition_id, sort_order)
+- No triggers.
+
+---
+
+## report_line_accounts
+
+Maps a chart account to exactly one line of a definition (UNIQUE per definition, so an account cannot be on two lines of one statement), and on the balance-sheet definition names the account's cash-flow role (`cash_flow_role`). Seeded data: 46 rows, one per chart account (17 on PL-STD, 29 on BS-STD; CF-INDIRECT has no account rows, its lines are computed from the balance-sheet roles). An account with no row is never dropped: the statement shows an `Unmapped accounts` line and its integrity block fails.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| definition_id | INTEGER | NO | NULL | FK to report_definitions.id; in UNIQUE uq_report_line_accounts_definition_id_account_id | The definition; UNIQUE with the account, so an account maps to one line per definition. |
+| line_id | INTEGER | NO | NULL | FK to report_lines.id; indexed | The line the account is mapped to; it must belong to the same definition (trigger). |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id; in UNIQUE uq_report_line_accounts_definition_id_account_id; indexed | The mapped chart account. |
+| cash_flow_role | VARCHAR(40) | YES | NULL | CHECK ck_report_line_accounts_cash_flow_role_not_blank | On the balance-sheet definition: the account's cash-flow role, which is `cash` (bank accounts), `retained_earnings` (3100), or the code of the cash-flow line the account's movement feeds (`wc_trade_debtors`, `addback_depreciation`, `investing`, `financing` ...); NULL on the P&L definition; not blank when present (CHECK). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_report_line_accounts` (id)
+- FK `fk_report_line_accounts_definition_id_report_definitions`: definition_id references `report_definitions (id)`
+- FK `fk_report_line_accounts_line_id_report_lines`: line_id references `report_lines (id)`
+- FK `fk_report_line_accounts_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- UNIQUE `uq_report_line_accounts_definition_id_account_id` (definition_id, account_id)
+- CHECK `ck_report_line_accounts_cash_flow_role_not_blank`: `cash_flow_role IS NULL OR length(trim(cash_flow_role)) > 0`
+- INDEX `ix_report_line_accounts_account_id` (account_id)
+- INDEX `ix_report_line_accounts_line_id` (line_id)
+- Triggers: `trg_report_line_accounts_line_insert`, `trg_report_line_accounts_line_update` (see the Day 8 trigger list below)
+
+---
+
+## budgets
+
+A budget for one company and financial year (Day 8, AC5): `draft` -> `submitted` -> `approved` or `rejected` (a rejected budget can be returned to `draft`). The approver differs from the preparer (CHECK). At most one budget per company and year is approved (partial unique index). An approved budget is frozen (trigger). Budgets are by P&L account and month only (no cost centre or project dimension). Workflow tables are empty in the seed; the synthetic demonstration budget (D5) is loaded by CSV import through the application.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; in UNIQUE uq_budgets_company_id_fiscal_year_code; indexed; partial unique index | Company of the budget. |
+| fiscal_year | INTEGER | NO | NULL | in UNIQUE uq_budgets_company_id_fiscal_year_code; partial unique index; CHECK ck_budgets_fiscal_year_range | Financial year (the company's `financial_periods.fiscal_year`), 2000 to 2100 (CHECK). |
+| code | VARCHAR(30) | NO | NULL | in UNIQUE uq_budgets_company_id_fiscal_year_code; CHECK ck_budgets_code_not_blank | Budget code, not blank (CHECK); unique per company and year. |
+| name | VARCHAR(150) | NO | NULL | CHECK ck_budgets_name_not_blank | Budget name, not blank (CHECK). |
+| status | VARCHAR(10) | NO | 'draft' | indexed; CHECK ck_budgets_status_values, ck_budgets_approved_has_approver, ck_budgets_rejected_has_who_and_why | `draft` (default), `submitted`, `approved` or `rejected` (CHECK). Inserted as a draft and moves only along legal steps (triggers). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_budgets_approver_not_preparer | Preparer. The approver must differ (CHECK). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id | User who submitted the budget; NULL until submitted. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_budgets_approver_not_preparer, ck_budgets_approved_has_approver | Approver (`budgets.approve`), not the preparer (CHECK); required from `approved` on (CHECK). |
+| approved_at | DATETIME | YES | NULL | CHECK ck_budgets_approved_has_approver | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_budgets_rejected_has_who_and_why | User who rejected the budget. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_budgets_rejected_has_who_and_why | Time of rejection, UTC. |
+| reject_reason | VARCHAR(500) | YES | NULL | CHECK ck_budgets_rejected_has_who_and_why | Reason; a CHECK requires who, when and a non-blank reason when rejected. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_budgets` (id)
+- FK `fk_budgets_company_id_companies`: company_id references `companies (id)`
+- FK `fk_budgets_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_budgets_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_budgets_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_budgets_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_budgets_company_id_fiscal_year_code` (company_id, fiscal_year, code)
+- CHECK `ck_budgets_status_values`: `status IN ('draft', 'submitted', 'approved', 'rejected')`
+- CHECK `ck_budgets_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_budgets_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_budgets_fiscal_year_range`: `fiscal_year BETWEEN 2000 AND 2100`
+- CHECK `ck_budgets_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_budgets_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_budgets_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND reject_reason IS NOT NULL AND length(trim(reject_reason)) > 0)`
+- INDEX `ix_budgets_company_id_status` (company_id, status)
+- UNIQUE partial INDEX `uq_budgets_company_id_fiscal_year_approved` (company_id, fiscal_year) WHERE `status = 'approved'`
+- Triggers: `trg_budgets_delete_draft_only`, `trg_budgets_frozen`, `trg_budgets_identity_fixed`, `trg_budgets_insert_draft`, `trg_budgets_status_steps` (see the Day 8 trigger list below)
+
+---
+
+## budget_lines
+
+One amount of a budget for a P&L account and a financial period, in the company's functional currency, minor units, in the account's normal-side direction (income and costs are both entered as positive amounts). The period must belong to the budget's company and fiscal year and the account must be an income, cost-of-sales, expense or finance account (triggers). Lines change only while the budget is a draft (triggers). A budget line is a plan figure, not a balance.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| budget_id | INTEGER | NO | NULL | FK to budgets.id; in UNIQUE uq_budget_lines_budget_id_account_id_period_id | The budget; UNIQUE with the account and period. |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id; in UNIQUE uq_budget_lines_budget_id_account_id_period_id; indexed | A P&L account (income, cost of sales, expense or finance; trigger). |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; in UNIQUE uq_budget_lines_budget_id_account_id_period_id; indexed | The financial period; it must be of the budget's company and fiscal year (trigger). |
+| amount_minor | INTEGER | NO | NULL |  | Planned amount in minor units of the company's functional currency, normal-side direction (positive for income and for costs). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_budget_lines` (id)
+- FK `fk_budget_lines_budget_id_budgets`: budget_id references `budgets (id)`
+- FK `fk_budget_lines_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_budget_lines_period_id_financial_periods`: period_id references `financial_periods (id)`
+- UNIQUE `uq_budget_lines_budget_id_account_id_period_id` (budget_id, account_id, period_id)
+- INDEX `ix_budget_lines_account_id` (account_id)
+- INDEX `ix_budget_lines_period_id` (period_id)
+- Triggers: `trg_budget_lines_account_insert`, `trg_budget_lines_account_update`, `trg_budget_lines_frozen_delete`, `trg_budget_lines_frozen_insert`, `trg_budget_lines_frozen_update`, `trg_budget_lines_period_insert`, `trg_budget_lines_period_update` (see the Day 8 trigger list below)
+
+---
+
+## forecast_versions
+
+A forecast version (Day 8, AC7): a base budget, a 'copied from' version (optional) and an actuals-through period. The outturn of an account is the **live ledger actual** for months up to the actuals-through period plus the stored `forecast_lines` for the months after it. Same workflow and SoD CHECK as a budget. Unlike a budget, `code` is unique across companies. An approved version is frozen (trigger). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK; CHECK ck_forecast_versions_not_copied_from_itself | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the version. |
+| fiscal_year | INTEGER | NO | NULL | indexed; CHECK ck_forecast_versions_fiscal_year_range | Financial year, 2000 to 2100 (CHECK). |
+| code | VARCHAR(30) | NO | NULL | UNIQUE; CHECK ck_forecast_versions_code_not_blank | Version code, not blank (CHECK), unique across companies. |
+| name | VARCHAR(150) | NO | NULL | CHECK ck_forecast_versions_name_not_blank | Version name, not blank (CHECK). |
+| base_budget_id | INTEGER | NO | NULL | FK to budgets.id; indexed | The budget the forecast is based on; of the same company and fiscal year (trigger). Must be approved when the version is created (engine, 409 `budget_not_approved`). |
+| copied_from_id | INTEGER | YES | NULL | FK to forecast_versions.id; CHECK ck_forecast_versions_not_copied_from_itself | The version this one was copied from, of the same company (trigger); NULL otherwise; not itself (CHECK). |
+| actuals_through_period_id | INTEGER | NO | NULL | FK to financial_periods.id | The last month read live from the ledger; forecast lines exist only after it. Of the version's company and fiscal year (trigger). |
+| status | VARCHAR(10) | NO | 'draft' | CHECK ck_forecast_versions_status_values, ck_forecast_versions_approved_has_approver, ck_forecast_versions_rejected_has_who_and_why | `draft` (default), `submitted`, `approved` or `rejected` (CHECK). Inserted as a draft and moves only along legal steps (triggers). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_forecast_versions_approver_not_preparer | Preparer. The approver must differ (CHECK). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id | User who submitted the version; NULL until submitted. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| approved_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_forecast_versions_approver_not_preparer, ck_forecast_versions_approved_has_approver | Approver (`forecasts.approve`), not the preparer (CHECK); required from `approved` on (CHECK). |
+| approved_at | DATETIME | YES | NULL | CHECK ck_forecast_versions_approved_has_approver | Time of approval, UTC. |
+| rejected_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_forecast_versions_rejected_has_who_and_why | User who rejected the version. |
+| rejected_at | DATETIME | YES | NULL | CHECK ck_forecast_versions_rejected_has_who_and_why | Time of rejection, UTC. |
+| reject_reason | VARCHAR(500) | YES | NULL | CHECK ck_forecast_versions_rejected_has_who_and_why | Reason; a CHECK requires who, when and a non-blank reason when rejected. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_forecast_versions` (id)
+- FK `fk_forecast_versions_company_id_companies`: company_id references `companies (id)`
+- FK `fk_forecast_versions_base_budget_id_budgets`: base_budget_id references `budgets (id)`
+- FK `fk_forecast_versions_copied_from_id_forecast_versions`: copied_from_id references `forecast_versions (id)`
+- FK `fk_forecast_versions_actuals_through_period_id_financial_periods`: actuals_through_period_id references `financial_periods (id)`
+- FK `fk_forecast_versions_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_forecast_versions_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_forecast_versions_approved_by_user_id_users`: approved_by_user_id references `users (id)`
+- FK `fk_forecast_versions_rejected_by_user_id_users`: rejected_by_user_id references `users (id)`
+- UNIQUE `uq_forecast_versions_code` (code)
+- CHECK `ck_forecast_versions_status_values`: `status IN ('draft', 'submitted', 'approved', 'rejected')`
+- CHECK `ck_forecast_versions_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_forecast_versions_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_forecast_versions_fiscal_year_range`: `fiscal_year BETWEEN 2000 AND 2100`
+- CHECK `ck_forecast_versions_approver_not_preparer`: `approved_by_user_id <> prepared_by_user_id`
+- CHECK `ck_forecast_versions_approved_has_approver`: `status <> 'approved' OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)`
+- CHECK `ck_forecast_versions_rejected_has_who_and_why`: `status <> 'rejected' OR (rejected_by_user_id IS NOT NULL AND rejected_at IS NOT NULL AND reject_reason IS NOT NULL AND length(trim(reject_reason)) > 0)`
+- CHECK `ck_forecast_versions_not_copied_from_itself`: `copied_from_id IS NULL OR copied_from_id <> id`
+- INDEX `ix_forecast_versions_base_budget_id` (base_budget_id)
+- INDEX `ix_forecast_versions_company_id_fiscal_year` (company_id, fiscal_year)
+- Triggers: `trg_forecast_versions_delete_draft_only`, `trg_forecast_versions_frozen`, `trg_forecast_versions_insert_draft`, `trg_forecast_versions_lines_consistent`, `trg_forecast_versions_references_insert`, `trg_forecast_versions_references_update`, `trg_forecast_versions_status_steps` (see the Day 8 trigger list below)
+
+---
+
+## forecast_lines
+
+One forecast amount for a P&L account and a period **after** the version's actuals-through period (trigger), same sign convention as budget lines. Actual months are never stored here: they are read from `ledger_entries` when asked (plan D4, no copy of balances). Lines change only while the version is a draft (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| version_id | INTEGER | NO | NULL | FK to forecast_versions.id; in UNIQUE uq_forecast_lines_version_id_account_id_period_id | The forecast version; UNIQUE with the account and period. |
+| account_id | INTEGER | NO | NULL | FK to chart_of_accounts.id; in UNIQUE uq_forecast_lines_version_id_account_id_period_id; indexed | A P&L account (trigger). |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; in UNIQUE uq_forecast_lines_version_id_account_id_period_id; indexed | A period of the version's fiscal year after its actuals-through period (trigger). |
+| amount_minor | INTEGER | NO | NULL |  | Forecast amount in minor units, normal-side direction. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_forecast_lines` (id)
+- FK `fk_forecast_lines_version_id_forecast_versions`: version_id references `forecast_versions (id)`
+- FK `fk_forecast_lines_account_id_chart_of_accounts`: account_id references `chart_of_accounts (id)`
+- FK `fk_forecast_lines_period_id_financial_periods`: period_id references `financial_periods (id)`
+- UNIQUE `uq_forecast_lines_version_id_account_id_period_id` (version_id, account_id, period_id)
+- INDEX `ix_forecast_lines_account_id` (account_id)
+- INDEX `ix_forecast_lines_period_id` (period_id)
+- Triggers: `trg_forecast_lines_account_insert`, `trg_forecast_lines_account_update`, `trg_forecast_lines_frozen_delete`, `trg_forecast_lines_frozen_insert`, `trg_forecast_lines_frozen_update`, `trg_forecast_lines_period_insert`, `trg_forecast_lines_period_update` (see the Day 8 trigger list below)
+
+---
+
+## forecast_scenarios
+
+A what-if scenario: a base forecast version plus assumptions (`forecast_assumptions`). It holds no result: the result is computed live from the base version and the assumptions, shown beside the base with the profit impact, never posted and never a forecast of record. Not in PART 5.2; added so that what-ifs stay apart from versions of record. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; in UNIQUE uq_forecast_scenarios_company_id_code | Company of the scenario. |
+| base_version_id | INTEGER | NO | NULL | FK to forecast_versions.id; indexed | The forecast version the scenario starts from; of the scenario's company (trigger). |
+| code | VARCHAR(30) | NO | NULL | in UNIQUE uq_forecast_scenarios_company_id_code; CHECK ck_forecast_scenarios_code_not_blank | Scenario code, not blank (CHECK), unique per company. |
+| name | VARCHAR(150) | NO | NULL | CHECK ck_forecast_scenarios_name_not_blank | Scenario name, not blank (CHECK). |
+| created_by_user_id | INTEGER | NO | NULL | FK to users.id | User who created the scenario. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_forecast_scenarios` (id)
+- FK `fk_forecast_scenarios_company_id_companies`: company_id references `companies (id)`
+- FK `fk_forecast_scenarios_base_version_id_forecast_versions`: base_version_id references `forecast_versions (id)`
+- FK `fk_forecast_scenarios_created_by_user_id_users`: created_by_user_id references `users (id)`
+- UNIQUE `uq_forecast_scenarios_company_id_code` (company_id, code)
+- CHECK `ck_forecast_scenarios_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_forecast_scenarios_name_not_blank`: `length(trim(name)) > 0`
+- INDEX `ix_forecast_scenarios_base_version_id` (base_version_id)
+- Triggers: `trg_forecast_scenarios_base_company_insert`, `trg_forecast_scenarios_base_company_update` (see the Day 8 trigger list below)
+
+---
+
+## forecast_assumptions
+
+A scenario driver (`revenue_pct`, `cost_of_sales_pct`, `payroll_pct` or `overheads_pct`) as a signed 2-decimal percentage text applying from a period, belonging to exactly one owner: a scenario or a forecast version (CHECK). The assumptions of a version change only while it is a draft (triggers). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| version_id | INTEGER | YES | NULL | FK to forecast_versions.id; indexed; CHECK ck_forecast_assumptions_one_owner | Owning forecast version, or NULL when a scenario owns the assumption (CHECK: exactly one owner). |
+| scenario_id | INTEGER | YES | NULL | FK to forecast_scenarios.id; indexed; CHECK ck_forecast_assumptions_one_owner | Owning scenario, or NULL when a version owns it. |
+| driver | VARCHAR(30) | NO | NULL | CHECK ck_forecast_assumptions_driver_values | `revenue_pct`, `cost_of_sales_pct`, `payroll_pct` or `overheads_pct` (CHECK). |
+| value_pct | VARCHAR(10) | NO | NULL | CHECK ck_forecast_assumptions_value_pct_format | Signed percentage as text with exactly two decimals, -100.00 to 1000.00 (CHECK on the shape and range); applied from `from_period_id`. |
+| from_period_id | INTEGER | NO | NULL | FK to financial_periods.id; indexed | First period the driver applies to; in the owner's company and fiscal year (trigger). |
+| note | VARCHAR(300) | YES | NULL |  | Optional free-text note. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_forecast_assumptions` (id)
+- FK `fk_forecast_assumptions_version_id_forecast_versions`: version_id references `forecast_versions (id)`
+- FK `fk_forecast_assumptions_scenario_id_forecast_scenarios`: scenario_id references `forecast_scenarios (id)`
+- FK `fk_forecast_assumptions_from_period_id_financial_periods`: from_period_id references `financial_periods (id)`
+- CHECK `ck_forecast_assumptions_one_owner`: `(version_id IS NULL) <> (scenario_id IS NULL)`
+- CHECK `ck_forecast_assumptions_driver_values`: `driver IN ('revenue_pct', 'cost_of_sales_pct', 'payroll_pct', 'overheads_pct')`
+- CHECK `ck_forecast_assumptions_value_pct_format`: `(CASE WHEN substr(value_pct, 1, 1) = '-' THEN substr(value_pct, 2) ELSE value_pct END) GLOB '[0-9]*' AND (CASE WHEN substr(value_pct, 1, 1) = '-' THEN substr(value_pct, 2) ELSE value_pct END) NOT GLOB '*[^0-9.]*' AND (CASE WHEN substr(value_pct, 1, 1) = '-' THEN substr(value_pct, 2) ELSE value_pct END) NOT GLOB '*.*.*' AND (CASE WHEN substr(value_pct, 1, 1) = '-' THEN substr(value_pct, 2) ELSE value_pct END) GLOB '*[0-9].[0-9][0-9]' AND CAST(value_pct AS REAL) BETWEEN -100 AND 1000`
+- INDEX `ix_forecast_assumptions_from_period_id` (from_period_id)
+- INDEX `ix_forecast_assumptions_scenario_id` (scenario_id)
+- INDEX `ix_forecast_assumptions_version_id` (version_id)
+- Triggers: `trg_forecast_assumptions_frozen_delete`, `trg_forecast_assumptions_frozen_insert`, `trg_forecast_assumptions_frozen_update`, `trg_forecast_assumptions_period_insert`, `trg_forecast_assumptions_period_update` (see the Day 8 trigger list below)
+
+---
+
+## management_accounts
+
+The monthly management accounts pack of a company and period (Day 8, AC9): **workflow state only**. The figures are composed live from the ledger when the pack is read; `issued_fingerprint` records the ledger fingerprint (count, max id and sum of debits of the company's ledger entries up to the pack's period end) at issue, so that opening the pack later can say the ledger has changed. `draft` -> `in_review` -> `issued` or `returned`. The issuer differs from the preparer (CHECK). One non-returned pack per company and period (partial unique index). Issued and returned packs are frozen. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed; partial unique index | Company of the pack. |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; partial unique index | The month the pack covers; of the pack's company (trigger). One non-returned pack per company and period (partial unique index). |
+| status | VARCHAR(10) | NO | 'draft' | indexed; CHECK ck_management_accounts_status_values, ck_management_accounts_issued_has_issuer_and_fingerprint, ck_management_accounts_returned_has_who_and_why | `draft` (default), `in_review`, `issued` or `returned` (CHECK). Inserted as a draft and moves only along legal steps (triggers). |
+| budget_id | INTEGER | YES | NULL | FK to budgets.id | Optional budget the pack compares with; of the pack's company (trigger). |
+| forecast_version_id | INTEGER | YES | NULL | FK to forecast_versions.id | Optional forecast version whose outturn the pack shows; of the pack's company (trigger). |
+| prepared_by_user_id | INTEGER | NO | NULL | FK to users.id; CHECK ck_management_accounts_issuer_not_preparer | Preparer (`management_accounts.prepare`). The issuer must differ (CHECK). |
+| prepared_at | DATETIME | NO | NULL |  | Time of preparation, UTC. |
+| submitted_by_user_id | INTEGER | YES | NULL | FK to users.id | User who submitted the pack for review. |
+| submitted_at | DATETIME | YES | NULL |  | Time of submission, UTC. |
+| issued_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_management_accounts_issuer_not_preparer, ck_management_accounts_issued_has_issuer_and_fingerprint | Issuer (`management_accounts.issue`), not the preparer (CHECK); required from `issued` on (CHECK). |
+| issued_at | DATETIME | YES | NULL | CHECK ck_management_accounts_issued_has_issuer_and_fingerprint | Time of issue, UTC. |
+| returned_by_user_id | INTEGER | YES | NULL | FK to users.id; CHECK ck_management_accounts_returned_has_who_and_why | User who returned the pack with a reason. |
+| returned_at | DATETIME | YES | NULL | CHECK ck_management_accounts_returned_has_who_and_why | Time of return, UTC. |
+| return_reason | VARCHAR(500) | YES | NULL | CHECK ck_management_accounts_returned_has_who_and_why | Reason; a CHECK requires who, when and a non-blank reason when returned. |
+| issued_fingerprint | VARCHAR(200) | YES | NULL | CHECK ck_management_accounts_issued_has_issuer_and_fingerprint | Ledger fingerprint at issue (`count:max_id:sum_debit` of the company's ledger entries up to the period end). Not a figure to report; used only to detect later ledger changes. Required when issued (CHECK). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+| updated_at | DATETIME | NO | NULL |  | Last update time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_management_accounts` (id)
+- FK `fk_management_accounts_company_id_companies`: company_id references `companies (id)`
+- FK `fk_management_accounts_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_management_accounts_budget_id_budgets`: budget_id references `budgets (id)`
+- FK `fk_management_accounts_forecast_version_id_forecast_versions`: forecast_version_id references `forecast_versions (id)`
+- FK `fk_management_accounts_prepared_by_user_id_users`: prepared_by_user_id references `users (id)`
+- FK `fk_management_accounts_submitted_by_user_id_users`: submitted_by_user_id references `users (id)`
+- FK `fk_management_accounts_issued_by_user_id_users`: issued_by_user_id references `users (id)`
+- FK `fk_management_accounts_returned_by_user_id_users`: returned_by_user_id references `users (id)`
+- CHECK `ck_management_accounts_status_values`: `status IN ('draft', 'in_review', 'issued', 'returned')`
+- CHECK `ck_management_accounts_issuer_not_preparer`: `issued_by_user_id <> prepared_by_user_id`
+- CHECK `ck_management_accounts_issued_has_issuer_and_fingerprint`: `status <> 'issued' OR (issued_by_user_id IS NOT NULL AND issued_at IS NOT NULL AND issued_fingerprint IS NOT NULL)`
+- CHECK `ck_management_accounts_returned_has_who_and_why`: `status <> 'returned' OR (returned_by_user_id IS NOT NULL AND returned_at IS NOT NULL AND return_reason IS NOT NULL AND length(trim(return_reason)) > 0)`
+- INDEX `ix_management_accounts_company_id_status` (company_id, status)
+- UNIQUE partial INDEX `uq_management_accounts_company_id_period_id_live` (company_id, period_id) WHERE `status <> 'returned'`
+- Triggers: `trg_management_accounts_delete_draft_only`, `trg_management_accounts_frozen`, `trg_management_accounts_insert_draft`, `trg_management_accounts_references_insert`, `trg_management_accounts_references_update`, `trg_management_accounts_status_steps` (see the Day 8 trigger list below)
+
+---
+
+## management_account_comments
+
+Commentary on a section (optionally a line) of a pack. Text only; frozen once the pack is issued (triggers).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| pack_id | INTEGER | NO | NULL | FK to management_accounts.id; indexed | The pack; frozen once it is issued (triggers). |
+| section | VARCHAR(40) | NO | NULL | indexed; CHECK ck_management_account_comments_section_not_blank | Section of the pack the comment belongs to, not blank (CHECK). |
+| line_code | VARCHAR(60) | YES | NULL |  | Optional statement line code; NULL for a section-level comment. |
+| body | TEXT | NO | NULL | CHECK ck_management_account_comments_body_not_blank | Comment text, not blank (CHECK). |
+| author_user_id | INTEGER | NO | NULL | FK to users.id | Author of the comment. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_management_account_comments` (id)
+- FK `fk_management_account_comments_pack_id_management_accounts`: pack_id references `management_accounts (id)`
+- FK `fk_management_account_comments_author_user_id_users`: author_user_id references `users (id)`
+- CHECK `ck_management_account_comments_section_not_blank`: `length(trim(section)) > 0`
+- CHECK `ck_management_account_comments_body_not_blank`: `length(trim(body)) > 0`
+- INDEX `ix_management_account_comments_pack_id_section` (pack_id, section)
+- Triggers: `trg_management_account_comments_frozen_delete`, `trg_management_account_comments_frozen_insert`, `trg_management_account_comments_frozen_update` (see the Day 8 trigger list below)
+
+---
+
+## report_runs
+
+A log of reports and exports: parameters, who, when, format and the ledger fingerprint at that moment (plan D4). **Insert-only and figure-free**: there is no amount column and `parameters` holds request parameters only (the data-quality report inspects the JSON keys). Serves `GET /exports`; every CSV export, every pack ZIP export and the issue of a pack (format `screen`, event `issued`) write a row; reading a statement on screen does not. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company the report or export was run for. |
+| kind | VARCHAR(40) | NO | NULL | CHECK ck_report_runs_kind_not_blank | What was run: an export kind (`trial-balance`, `profit-and-loss`, `balance-sheet`, `cash-flow`, `budget-variance`, `project-profitability`, `forecast`) or `management-accounts` (a pack ZIP export or the issue of a pack); not blank (CHECK). |
+| parameters | TEXT | NO | NULL | CHECK ck_report_runs_parameters_json | Request parameters as JSON text (CHECK: valid JSON). Parameters only: no figure is stored (plan D4). |
+| format | VARCHAR(10) | NO | NULL | CHECK ck_report_runs_format_values | `csv`, `zip` or `screen` (CHECK). `screen` is written only when a pack is issued. |
+| ledger_fingerprint | VARCHAR(200) | NO | NULL |  | Ledger fingerprint (count, max id, sum of debits) of the company's entries up to the report date, when it was run. |
+| management_account_id | INTEGER | YES | NULL | FK to management_accounts.id; indexed | The pack, when the run belongs to one; of the run's company (trigger). |
+| generated_by_user_id | INTEGER | NO | NULL | FK to users.id | User who ran it. |
+| generated_at | DATETIME | NO | NULL | indexed | Time of the run, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_report_runs` (id)
+- FK `fk_report_runs_company_id_companies`: company_id references `companies (id)`
+- FK `fk_report_runs_management_account_id_management_accounts`: management_account_id references `management_accounts (id)`
+- FK `fk_report_runs_generated_by_user_id_users`: generated_by_user_id references `users (id)`
+- CHECK `ck_report_runs_format_values`: `format IN ('csv', 'zip', 'screen')`
+- CHECK `ck_report_runs_kind_not_blank`: `length(trim(kind)) > 0`
+- CHECK `ck_report_runs_parameters_json`: `json_valid(parameters)`
+- INDEX `ix_report_runs_company_id_generated_at` (company_id, generated_at)
+- INDEX `ix_report_runs_management_account_id` (management_account_id)
+- Triggers: `trg_report_runs_no_delete`, `trg_report_runs_no_update`, `trg_report_runs_pack_company` (see the Day 8 trigger list below)
+
+---
+
+### Not built on Day 8 (stated)
+
+The Day 8 plan (D4) deliberately does **not** create `financial_kpis` or `reporting_snapshots` (PART 5.2): a stored KPI or snapshot would be a second source of balances, so every statement, KPI, variance, outturn, pack and export figure is computed from `ledger_entries` when asked, and no Day 8 table has a balance or statement-figure column (`report_runs` holds parameters, who, when, format and a ledger fingerprint only). `export_jobs` is not built either: exports are synchronous and `report_runs` logs them. There are no tables for group consolidation, intercompany elimination, multi-currency translation, budgets by cost centre or project (Day 6 holds project budgets), rolling forecasts beyond one financial year, scheduled report distribution or KPI history.
+
+---
+
 ## Day 2 triggers
 
 Seven SQLite triggers, created by raw SQL in `0002_day2_general_ledger` and dropped by its `downgrade`. Revision 0003 drops and recreates them, unchanged, when it rebuilds the three ledger tables (SQLite cannot alter a CHECK in place). They are the database's own immutability rules and apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`, so the statement fails with an integrity error.
@@ -3632,9 +4032,65 @@ Eighty-six SQLite triggers created by `0007_day7_workforce_finance` by raw SQL, 
 
 ---
 
+## Day 8 triggers: reporting and FP&A
+
+Forty-seven SQLite triggers created by `0008_day8_reporting_fpa` by raw SQL, dropped by its `downgrade` (which first refuses if any Day 8 row exists). They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by group: budgets 5 (inserted as a draft, legal status steps, approved frozen, only a draft deleted, company and year fixed while in use), budget lines 7 (period in the budget's company and year, P&L account only, lines change only while the budget is a draft), forecast versions 7 (the same four workflow triggers, base budget and actuals period in the company and year, the actuals boundary cannot move over stored lines), forecast lines 7 (period after the actuals-through period, P&L account only, frozen unless the version is a draft), scenarios 2 (base version in the company), assumptions 5 (start period in the owner's company and year; a version's assumptions change only while it is a draft), report line accounts 2 (the line belongs to the definition), management accounts 6 (the four workflow triggers and period, budget and forecast in the company), pack comments 3 (frozen once issued), report runs 3 (insert-only; the pack is of the run's company). Total 47. The other 268 triggers are unchanged: 0008 rebuilds no table. The segregation-of-duties rules are CHECK constraints on the tables (budget approver and forecast approver differ from the preparer; pack issuer differs from the preparer). Nothing in this revision stops a user holding both permissions in the application from preparing and then submitting; submit and return are not approvals (`DATABASE_DESIGN.md` 14.7).
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_budget_lines_account_insert` | `budget_lines`, INSERT | the account is not an income, cost-of-sales, expense or finance account | `a budget line must be on a P&L account (income, cost of sales, expense or finance)` | A budget on a balance-sheet account. |
+| `trg_budget_lines_account_update` | `budget_lines`, UPDATE | as on insert, when the line is updated | `a budget line must be on a P&L account (income, cost of sales, expense or finance)` | Moving a line to a balance-sheet account. |
+| `trg_budget_lines_frozen_delete` | `budget_lines`, DELETE | the parent budget's status is not draft | `budget lines change only while the budget is a draft` | Deleting lines after submission. |
+| `trg_budget_lines_frozen_insert` | `budget_lines`, INSERT | the parent budget's status is not draft | `budget lines change only while the budget is a draft` | Adding lines after submission. |
+| `trg_budget_lines_frozen_update` | `budget_lines`, UPDATE | the old or the new parent budget's status is not draft | `budget lines change only while the budget is a draft` | Changing or moving lines after submission. |
+| `trg_budget_lines_period_insert` | `budget_lines`, INSERT | the period is not a period of the budget's company and fiscal year | `the budget line period must belong to the budget company and fiscal year` | A budget line in another company's or year's period. |
+| `trg_budget_lines_period_update` | `budget_lines`, UPDATE | as on insert, when the line is updated | `the budget line period must belong to the budget company and fiscal year` | Re-pointing a line at another company's or year's period. |
+| `trg_budgets_delete_draft_only` | `budgets`, DELETE | the old status is not draft | `only a draft budget can be deleted` | Deleting a submitted, approved or rejected budget. |
+| `trg_budgets_frozen` | `budgets`, UPDATE | the old status is approved | `an approved budget cannot be changed` | Changing an approved budget. |
+| `trg_budgets_identity_fixed` | `budgets`, UPDATE | the company or fiscal year changes and the budget has lines or is the base of a forecast version | `the company and fiscal year of a budget in use cannot be changed` | Moving a budget in use to another company or year. |
+| `trg_budgets_insert_draft` | `budgets`, INSERT | the new row's status is not draft | `a budget can only be inserted as a draft` | Creating a budget that is already approved (workflow bypass). |
+| `trg_budgets_status_steps` | `budgets`, UPDATE | the status changes by a step other than draft to submitted, submitted to approved or rejected, rejected to draft | `illegal budget status step` | Illegal jumps such as draft to approved. |
+| `trg_forecast_assumptions_frozen_delete` | `forecast_assumptions`, DELETE | the owning version's status is not draft | `the assumptions of a forecast version change only while it is a draft` | Deleting assumptions after submission. |
+| `trg_forecast_assumptions_frozen_insert` | `forecast_assumptions`, INSERT | the owning version's status is not draft | `the assumptions of a forecast version change only while it is a draft` | Adding assumptions to a submitted or approved version. |
+| `trg_forecast_assumptions_frozen_update` | `forecast_assumptions`, UPDATE | the old or the new owning version's status is not draft | `the assumptions of a forecast version change only while it is a draft` | Changing assumptions after submission. |
+| `trg_forecast_assumptions_period_insert` | `forecast_assumptions`, INSERT | an owner is given and the start period is not in the owner's company and fiscal year | `the assumption start period must be in the owner company and fiscal year` | An assumption starting in another company's or year's period. |
+| `trg_forecast_assumptions_period_update` | `forecast_assumptions`, UPDATE | as on insert, when the assumption is updated | `the assumption start period must be in the owner company and fiscal year` | Re-pointing an assumption at another company's or year's period. |
+| `trg_forecast_lines_account_insert` | `forecast_lines`, INSERT | the account is not an income, cost-of-sales, expense or finance account | `a forecast line must be on a P&L account (income, cost of sales, expense or finance)` | A forecast on a balance-sheet account. |
+| `trg_forecast_lines_account_update` | `forecast_lines`, UPDATE | as on insert, when the line is updated | `a forecast line must be on a P&L account (income, cost of sales, expense or finance)` | Moving a line to a balance-sheet account. |
+| `trg_forecast_lines_frozen_delete` | `forecast_lines`, DELETE | the parent version's status is not draft | `forecast lines change only while the forecast is a draft` | Deleting lines after submission. |
+| `trg_forecast_lines_frozen_insert` | `forecast_lines`, INSERT | the parent version's status is not draft | `forecast lines change only while the forecast is a draft` | Adding lines after submission. |
+| `trg_forecast_lines_frozen_update` | `forecast_lines`, UPDATE | the old or the new parent version's status is not draft | `forecast lines change only while the forecast is a draft` | Changing or moving lines after submission. |
+| `trg_forecast_lines_period_insert` | `forecast_lines`, INSERT | the period is not in the version's company and fiscal year, or does not start after the actuals-through period's end | `a forecast line period must be in the version fiscal year and after its actuals-through period` | A forecast line over a month that is read live from the ledger. |
+| `trg_forecast_lines_period_update` | `forecast_lines`, UPDATE | as on insert, when the line is updated | `a forecast line period must be in the version fiscal year and after its actuals-through period` | Moving a line onto an actual month or another year. |
+| `trg_forecast_scenarios_base_company_insert` | `forecast_scenarios`, INSERT | the base version is not a version of the scenario's company | `the scenario base version must belong to the scenario company` | A scenario on another company's forecast. |
+| `trg_forecast_scenarios_base_company_update` | `forecast_scenarios`, UPDATE | as on insert, when the scenario is updated | `the scenario base version must belong to the scenario company` | Re-pointing a scenario at another company's forecast. |
+| `trg_forecast_versions_delete_draft_only` | `forecast_versions`, DELETE | the old status is not draft | `only a draft forecast version can be deleted` | Deleting a submitted, approved or rejected version. |
+| `trg_forecast_versions_frozen` | `forecast_versions`, UPDATE | the old status is approved | `an approved forecast version cannot be changed` | Changing an approved forecast version. |
+| `trg_forecast_versions_insert_draft` | `forecast_versions`, INSERT | the new row's status is not draft | `a forecast version can only be inserted as a draft` | Creating a forecast version that is already approved. |
+| `trg_forecast_versions_lines_consistent` | `forecast_versions`, UPDATE | the company, fiscal year or actuals-through period changes and an existing line would then fall on or before the actuals month or outside the company or year | `the company, fiscal year and actuals period of a forecast version cannot move past its lines` | Moving the actuals boundary over stored forecast lines. |
+| `trg_forecast_versions_references_insert` | `forecast_versions`, INSERT | the base budget or the actuals-through period is not of the version's company and fiscal year, or the copied-from version is of another company | `the forecast base budget and actuals period must be of the version company and fiscal year, and a copied-from version of the same company` | A forecast based on another company's or year's budget or period. |
+| `trg_forecast_versions_references_update` | `forecast_versions`, UPDATE | as on insert, when the version is updated | `the forecast base budget and actuals period must be of the version company and fiscal year, and a copied-from version of the same company` | Re-pointing a version at another company's or year's budget or period. |
+| `trg_forecast_versions_status_steps` | `forecast_versions`, UPDATE | the status changes by a step other than draft to submitted, submitted to approved or rejected, rejected to draft | `illegal forecast version status step` | Illegal jumps such as draft to approved. |
+| `trg_management_account_comments_frozen_delete` | `management_account_comments`, DELETE | the pack is issued | `the comments of an issued management accounts pack cannot be changed` | Deleting commentary after issue. |
+| `trg_management_account_comments_frozen_insert` | `management_account_comments`, INSERT | the pack is issued | `the comments of an issued management accounts pack cannot be changed` | Adding commentary to an issued pack. |
+| `trg_management_account_comments_frozen_update` | `management_account_comments`, UPDATE | the old or the new pack is issued | `the comments of an issued management accounts pack cannot be changed` | Changing commentary after issue. |
+| `trg_management_accounts_delete_draft_only` | `management_accounts`, DELETE | the old status is not draft | `only a draft management accounts pack can be deleted` | Deleting a pack that was submitted or issued. |
+| `trg_management_accounts_frozen` | `management_accounts`, UPDATE | the old status is issued or returned | `an issued or returned management accounts pack cannot be changed` | Changing an issued or returned pack. |
+| `trg_management_accounts_insert_draft` | `management_accounts`, INSERT | the new row's status is not draft | `a management accounts pack can only be inserted as a draft` | Creating a pack that is already issued (workflow bypass). |
+| `trg_management_accounts_references_insert` | `management_accounts`, INSERT | the period is not a period of the pack's company, or a given budget or forecast version is of another company | `the pack period, budget and forecast version must belong to the pack company` | A pack of one company pointing at another company's period, budget or forecast. |
+| `trg_management_accounts_references_update` | `management_accounts`, UPDATE | as on insert, when the pack is updated | `the pack period, budget and forecast version must belong to the pack company` | Re-pointing a pack at another company's period, budget or forecast. |
+| `trg_management_accounts_status_steps` | `management_accounts`, UPDATE | the status changes by a step other than draft to in_review, in_review to issued or returned | `illegal management accounts pack status step` | Illegal jumps such as draft to issued. |
+| `trg_report_line_accounts_line_insert` | `report_line_accounts`, INSERT | the line is not a line of the same definition | `the report line must belong to the report definition` | Mapping an account to a line of another statement. |
+| `trg_report_line_accounts_line_update` | `report_line_accounts`, UPDATE | as on insert, when a mapping is updated | `the report line must belong to the report definition` | Re-pointing a mapping at a line of another statement. |
+| `trg_report_runs_no_delete` | `report_runs`, DELETE | always | `report runs are insert-only: a row cannot be changed or deleted` | Deleting from the report-run log. |
+| `trg_report_runs_no_update` | `report_runs`, UPDATE | always | `report runs are insert-only: a row cannot be changed or deleted` | Changing the report-run log. |
+| `trg_report_runs_pack_company` | `report_runs`, INSERT | a pack is given and it is not a pack of the run's company | `the report run pack must belong to the run company` | A report run pointing at another company's pack. |
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0007_day7_workforce_finance` (`0006_day6_project_finance` after revision 0006, `0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0008_day8_reporting_fpa` (`0007_day7_workforce_finance` after revision 0007, `0006_day6_project_finance` after revision 0006, `0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

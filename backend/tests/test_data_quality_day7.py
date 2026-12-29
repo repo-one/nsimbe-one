@@ -401,7 +401,7 @@ def test_integrity_checks_are_not_applicable_on_the_fresh_seed_never_pass(fresh)
         assert results[name].status == NOT_APPLICABLE, name
         assert results[name].checked == 0 and results[name].note
     assert "1190" in results[LOANS].note  # the ledger holds no 1190 entry at seed time
-    assert report.summary == "32 PASS, 0 FAIL, 28 NOT APPLICABLE"
+    assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
     assert report.ok
 
 
