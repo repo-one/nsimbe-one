@@ -76,6 +76,15 @@ DAY8_INTEGRITY_CHECKS = (
     "Report runs hold no figures",
     "Reporting segregation of duties",
 )
+DAY9_SEEDED_CHECKS = (
+    "Close controls per company",
+    "Approval matrix covers every amount",
+    "Approval matrix roles equal permission holders",
+    "Segregation of duties conflicts",
+    "Compliance occurrences for FY2026/27",
+    "Day 9 workflow tables empty",
+    "Audit log empty after the seed",
+)
 APPLICABLE_CHECKS = (
     ENTITY_RELATIONSHIPS,
     MISSING_REFERENCES,
@@ -106,6 +115,7 @@ APPLICABLE_CHECKS = (
     PROJECT_MASTER,
     *DAY7_SEEDED_CHECKS,
     *DAY8_SEEDED_CHECKS,
+    *DAY9_SEEDED_CHECKS,
 )
 # Day 4 integrity checks: real functions, NOT APPLICABLE on a fresh seed (no bank records)
 DAY4_INTEGRITY_CHECKS = (
@@ -213,7 +223,7 @@ def test_fresh_seed_passes_every_applicable_check(seeded):
     statuses = {r.name: r.status for r in report.results if r.status != NOT_APPLICABLE}
     assert statuses == {name: PASS for name in APPLICABLE_CHECKS}
     assert all(r.checked > 0 and not r.failures for r in report.results if r.status == PASS)
-    assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
+    assert report.summary == "42 PASS, 0 FAIL, 30 NOT APPLICABLE"
 
 
 def test_checks_without_data_are_not_applicable_never_pass(seeded):
@@ -709,7 +719,9 @@ _JOURNAL_HEADER = (
     "INSERT INTO journal_headers (company_id, journal_type, source, gl_date, period_id, "
     "description, currency_code, status, total_debit_minor, total_credit_minor, "
     "prepared_by_user_id, prepared_at, created_at, updated_at) VALUES (1, 'accrual', 'manual', "
-    "'2026-11-10', 1, 'stray', 'GBP', 'draft', 100, 100, 1, '2026-11-10', '2026-11-10', "
+    "'2026-11-10', (SELECT id FROM financial_periods WHERE company_id = 1 "
+    "AND start_date <= '2026-11-10' AND end_date >= '2026-11-10'), "
+    "'stray', 'GBP', 'draft', 100, 100, 1, '2026-11-10', '2026-11-10', "
     "'2026-11-10')"
 )
 _JOURNAL_LINE = (
@@ -724,8 +736,9 @@ _JOURNAL_APPROVED = (
 _LEDGER_ENTRY = (
     "INSERT INTO ledger_entries (company_id, journal_id, journal_line_id, account_id, period_id, "
     "gl_date, debit_minor, credit_minor, currency_code, transaction_currency_code, "
-    "transaction_amount_minor, posted_at) VALUES (1, 1, 1, 1, 1, '2026-11-10', 100, 0, 'GBP', "
-    "'GBP', 100, '2026-11-10')"
+    "transaction_amount_minor, posted_at) VALUES (1, 1, 1, 1, (SELECT id FROM financial_periods "
+    "WHERE company_id = 1 AND start_date <= '2026-11-10' AND end_date >= '2026-11-10'), "
+    "'2026-11-10', 100, 0, 'GBP', 'GBP', 100, '2026-11-10')"
 )
 _JOURNAL_SEQUENCE = (
     "INSERT INTO journal_sequences (company_id, series, year, month, last_number) "

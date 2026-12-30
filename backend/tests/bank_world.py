@@ -30,6 +30,7 @@ import ap_world
 import gl_world
 import pytest
 from ap_world import scenario
+from approval_world import grant_roles
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -93,6 +94,7 @@ def bank_template(ap_template, tmp_path_factory) -> Path:
                 password_hash="x",
             )
         )
+        grant_roles(session)  # Day 9 P4: approver roles for the new users
         session.commit()
     engine.dispose()
     return path

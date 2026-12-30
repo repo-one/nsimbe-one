@@ -22,6 +22,7 @@ from app.models import (
     EmployeeLoan,
     JournalHeader,
     PayrollCostAllocation,
+    PayrollRun,
 )
 
 world_template = gl_world.world_template
@@ -224,6 +225,26 @@ def test_create_refuses_a_closed_period_and_foreign_bank(pw):
         select(BankAccount.id).where(BankAccount.company_id == pw.company_ids["MIEG"])
     ).first()
     refused("invalid_bank_account", 422, payroll_world.new_run, pw, bank_account_id=other)
+
+
+def test_create_refuses_a_pay_date_in_a_closed_period(pw):
+    """B7-P2-1: the GL date is open but the pay date is not (a Sep 2026 pay date is closed)."""
+    refused("period_not_open", 409, payroll_world.new_run, pw, pay_date="2026-09-30")
+    assert pw.session.scalar(select(func.count()).select_from(PayrollRun)) == 0
+
+
+def test_approval_refuses_a_pay_date_whose_period_closed_meanwhile(pw):
+    """B7-P2-1: G-J1 must not post when `pay_run` could never post G-J2 afterwards."""
+    gl_world.set_period_status(pw, "MCUK", "Nov 2026", "open")
+    run = payroll_world.submitted_run(pw, pay_date="2026-11-03")
+    gl_world.set_period_status(pw, "MCUK", "Nov 2026", "closed")
+    before = pw.session.scalar(select(func.count()).select_from(JournalHeader))
+    refused("period_not_open", 409, payroll.approve_run, pw.session, pw.approver, run.id)
+    assert (run.status, run.journal_id) == ("pending_approval", None)
+    assert pw.session.scalar(select(func.count()).select_from(JournalHeader)) == before
+    gl_world.set_period_status(pw, "MCUK", "Nov 2026", "open")
+    payroll.approve_run(pw.session, pw.approver, run.id)
+    assert run.status == "approved"
 
 
 # --- net pay adoption refusals -------------------------------------------------------------

@@ -358,7 +358,7 @@ def test_head_is_0008_with_the_day8_table_and_trigger_counts(database_url, alemb
     tables7, triggers7 = kinds(database_url, "table"), kinds(database_url, "trigger")
     assert len(tables7) == DAY7_TABLES and len(triggers7) == DAY7_TRIGGERS
     assert not NEW_TABLES & tables7
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     assert version(database_url) == HEAD
     tables, triggers = kinds(database_url, "table"), kinds(database_url, "trigger")
     assert tables - tables7 == NEW_TABLES and len(tables) == DAY7_TABLES + 12 == 97
@@ -367,6 +367,9 @@ def test_head_is_0008_with_the_day8_table_and_trigger_counts(database_url, alemb
     assert len(migration()._new_trigger_names()) == DAY8_TRIGGERS
     assert len(set(migration()._new_trigger_names())) == DAY8_TRIGGERS
     assert not NOT_BUILT & tables  # decision D4 and the plan: not built
+    command.upgrade(
+        alembic_config, "head"
+    )  # 0009 sits on top of the migration these tests exercise
     command.check(alembic_config)  # the models and the migrated schema agree
 
 
@@ -374,7 +377,7 @@ def test_alembic_has_one_head_and_it_is_0008():
     from alembic.script import ScriptDirectory
 
     heads = ScriptDirectory.from_config(make_alembic_config("sqlite://")).get_heads()
-    assert heads == [HEAD]
+    assert heads == ["0009_day9_audit_controls_close"]  # 0009 sits on top of 0008
     assert migration().down_revision == DAY7_HEAD and migration().revision == HEAD
 
 
@@ -389,7 +392,7 @@ def test_a_populated_day7_database_upgrades_keeping_every_row_index_and_trigger(
     assert rows_before["employees"]
     assert not NEW_TABLES & day7_tables
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     after = snapshot(url)
 
     assert version(url) == HEAD
@@ -406,6 +409,7 @@ def test_a_populated_day7_database_upgrades_keeping_every_row_index_and_trigger(
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
+    command.upgrade(config, "head")  # 0009 sits on top of the migration these tests exercise
     command.check(config)
 
 
@@ -417,7 +421,7 @@ def test_the_downgrade_restores_the_0007_schema_and_rows_exactly_and_can_go_up_a
     rows_before = {
         t: table_rows(url, t) for t, (kind, *_r) in schema_before.items() if kind == "table"
     }
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     command.downgrade(config, DAY7_HEAD)
 
     assert version(url) == DAY7_HEAD
@@ -427,15 +431,19 @@ def test_the_downgrade_restores_the_0007_schema_and_rows_exactly_and_can_go_up_a
     connection = sqlite3.connect(db_path(url))
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     connection.close()
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     assert version(url) == HEAD
+    command.upgrade(config, "head")  # 0009 sits on top of the migration these tests exercise
     command.check(config)
 
 
 def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
     command.upgrade(alembic_config, DAY7_HEAD)
     schema_0007 = snapshot(database_url)
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
+    command.upgrade(
+        alembic_config, "head"
+    )  # 0009 sits on top of the migration these tests exercise
     command.check(alembic_config)
     assert NEW_TABLES <= set(snapshot(database_url))
     command.downgrade(alembic_config, DAY7_HEAD)
@@ -446,7 +454,7 @@ def test_the_empty_database_round_trips_exactly(database_url, alembic_config):
 def test_the_trigger_set_grows_by_exactly_the_day8_triggers(database_url, alembic_config):
     command.upgrade(alembic_config, DAY7_HEAD)
     day7 = kinds(database_url, "trigger")
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     head = kinds(database_url, "trigger")
     assert day7 < head and head - day7 == set(migration()._new_trigger_names())
 
@@ -454,7 +462,7 @@ def test_the_trigger_set_grows_by_exactly_the_day8_triggers(database_url, alembi
 def test_no_ledger_table_is_touched_and_no_balance_is_stored(database_url, alembic_config):
     command.upgrade(alembic_config, DAY7_HEAD)
     before = snapshot(database_url)
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, HEAD)
     after = snapshot(database_url)
     for table in ("journal_headers", "journal_lines", "ledger_entries", "chart_of_accounts"):
         assert after[table] == before[table], table
@@ -480,6 +488,7 @@ def test_the_models_cover_exactly_the_new_tables():
 
 
 def _downgrade_refused(url, config, fragment):
+    command.downgrade(config, HEAD)  # the world is at 0009 (no Day 9 rows): step back to 0008
     before = snapshot(url)
     with pytest.raises(RuntimeError) as raised:
         command.downgrade(config, DAY7_HEAD)

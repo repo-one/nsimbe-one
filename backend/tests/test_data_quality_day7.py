@@ -401,7 +401,7 @@ def test_integrity_checks_are_not_applicable_on_the_fresh_seed_never_pass(fresh)
         assert results[name].status == NOT_APPLICABLE, name
         assert results[name].checked == 0 and results[name].note
     assert "1190" in results[LOANS].note  # the ledger holds no 1190 entry at seed time
-    assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
+    assert report.summary == "42 PASS, 0 FAIL, 30 NOT APPLICABLE"
     assert report.ok
 
 
@@ -421,6 +421,7 @@ def test_the_clean_world_makes_every_day7_check_applicable_and_pass(session):
     assert {r.name for r in report.results if r.status == FAIL} == {
         "Record counts against plan",
         "General ledger starts empty",
+        "Audit log empty after the seed",  # the bar journeys write audit rows
     }
 
 

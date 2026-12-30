@@ -1,7 +1,9 @@
 """Project take-on: job-cost history brought forward at go-live (Day 6, lead decision D1).
 
 A sub-ledger record, NOT a journal: cost to date by category and billed to date, dated in a CLOSED
-period of the project's company (422 `take_on_period_not_closed`; also a database trigger). One
+period of the project's company AND before the go-live date `FIRST_OPEN_DATE` (422
+`take_on_period_not_closed`; the closed-period rule is also a database trigger). The go-live rule
+keeps a take-on from being dated in a period that Day 9's close has closed after go-live. One
 live (pending or approved) take-on per project (409 `take_on_exists`). Contingency is not a
 take-on category (422 `contingency_not_allowed`). Prepared by one user, approved by another.
 
@@ -17,6 +19,7 @@ from collections.abc import Mapping
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.engines.go_live import FIRST_OPEN_DATE
 from app.engines.projects._common import (
     MAX_AMOUNT_MINOR,
     approve_record,
@@ -41,6 +44,14 @@ def prepare_take_on(session: Session, user_id: int, data: Mapping) -> ProjectTak
     require_user(session, user_id)
     project = load_project(session, data.get("project_id"))
     take_on_date = as_date(data.get("take_on_date"), "take_on_date")
+    if take_on_date >= FIRST_OPEN_DATE:
+        raise err(
+            "take_on_period_not_closed",
+            f"The take-on date {take_on_date.isoformat()} must be before the go-live date "
+            f"{FIRST_OPEN_DATE.isoformat()}: a take-on is history brought forward, and a period "
+            "closed after go-live holds posted ledger activity.",
+            422,
+        )
     if not company_closed_period(session, project.company_id, take_on_date):
         raise err(
             "take_on_period_not_closed",

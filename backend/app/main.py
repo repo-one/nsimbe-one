@@ -2,11 +2,19 @@ from fastapi import APIRouter, FastAPI
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (
+    access,
     admin,
     approvals,
+    attachments,
+    audit,
     auth,
+    backups,
     bank,
+    close,
+    compliance,
+    controls,
     expenses,
+    findings,
     fpa,
     fx,
     gl,
@@ -56,6 +64,14 @@ def create_app() -> FastAPI:
         reports,
         fpa,
         approvals,
+        close,
+        controls,
+        attachments,
+        audit,
+        findings,
+        compliance,
+        access,
+        backups,
     ):
         api_router.include_router(module.router)
     application.include_router(api_router)

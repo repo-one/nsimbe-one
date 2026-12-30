@@ -1,4 +1,4 @@
-# API specification (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
+# API specification (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7, Day 8 and Day 9)
 
 Base path: `/api/v1`. FastAPI app `Nsimbe One API` version `0.1.0`
 (`backend/app/main.py`). JSON in, JSON out. All data is synthetic.
@@ -8439,3 +8439,1059 @@ Where the code differs from `docs/architecture/day-08-plan.md`, the code is desc
 - **Not built (stated):** group consolidation (translation to a group currency and intercompany elimination: a named gap against PART 3.2 "group reporting", per the product owner's Q3; each entity is reported in its own functional currency and nothing is translated or eliminated), multi-currency translation, budgets by cost centre or project (Day 6 holds project budgets), rolling forecasts beyond one financial year, server-side PDF and XLSX, scheduled report distribution, KPI history, and the `financial_kpis`, `reporting_snapshots` and `export_jobs` tables (a stored KPI or snapshot would be a second source of balances).
 - **Reporting on the seed-only demo database is empty.** With no posted journals every statement is empty ("No posted journals in this period"); the realistic demonstration is the isolated H database built by `scripts/build_h_world_db.py` (see `docs/video-series/video-08-reporting.md`).
 - **Bar scope.** Scenario H's statement figures (trial balance, profit and loss, balance sheet, cash flow) and scenario F's project figures are asserted by the Day 8 tests from the bar YAML at run time against these routes in an isolated database; this document states no bar figure.
+
+## 28. Day 9 endpoints: period close, controls, audit, findings, compliance, access and backups
+
+38 new endpoints under `/api/v1`, all requiring the session cookie: 4 for the period close (the live close page, an attempt, one stored attempt, reopening), 10 for controls and manual control tests, 3 for evidence files, 3 for the audit log (viewer, CSV export, entity trail), 9 for audit findings, 2 for the compliance calendar, 4 for access (role by permission matrix, effective access per user, segregation-of-duties conflicts, the approval matrix) and 3 for backups (19 `GET` routes and 19 `POST` and `PUT` routes; one `PUT`: `PUT /control-tests/{id}`). Day 9 changes **no** existing operation's path, method or schema (`changed schemas = 0` against the Day 8 `openapi.json`), but **eleven existing approve and release operations can now also answer 403 `approval_limit_exceeded` or `approval_matrix_missing`**, and every journal-producing route answers a closed period with `period_not_open` (28.12). The committed `docs/api/openapi.json` has 319 operations (281 + 38), counted on 2026-12-02; each Day 9 operation in this document was compared with it for method, path, success status, parameters and request and response schema names.
+
+**Nothing in this section is simulated.** Controls are evaluated against the live ledger when asked; a control result row stores only the measured values of that evaluation (evidence), never a balance another screen reads (plan D3, D5). The close posts **no** journal. Statements that apply to the whole section (PART 8):
+
+1. **A backup is "recoverable" only after a verified restore.** `GET /backups` says `recoverable: true` only when the file was restored into a temporary database and compared (`verify_status` `verified`); every other backup says "Not yet verified" or "Verification failed". Restoring over the live database is an **offline command-line script** (`scripts/restore_db.py`), not an API: no route restores the live database.
+2. **Approval thresholds are synthetic.** The approval matrix is a set of demonstration bands (up to 1,000,000.00 in the company's functional currency keeps today's approver roles; above that only FD or GROUP_FD). The matrix is **read-only**: it changes by migration or seed, not in the application.
+3. **Compliance deadlines are illustrative, not legal advice.** The calendar lists filing dates only: no VAT, CIS, PAYE or corporation tax figure. `labels` carry that sentence and every item carries `illustrative: true`.
+4. **The audit log is insert-only, not tamper-proof.** Triggers refuse UPDATE and DELETE (`DATABASE_DESIGN.md` 15.5); there is no hash chain.
+5. **No role editing, no year-end close.** Access and the matrix are read-only views; the close handles monthly periods only.
+6. **The compliance, approval-matrix and control texts quote the seed.** MCUK's close controls CC1 to CC9 carry the bar's control and pass-condition text (read by the tests from the YAML at run time); this document states no bar figure.
+
+What is not built is listed in section 30.
+
+### 28.1 Conventions shared by every Day 9 endpoint
+
+**Order of checks.** The first failing check decides the response: 1. no valid session: 401 `not_authenticated`, before request validation; 2. request validation by the schema: 422 with FastAPI's list body (section 2); 3. company and record: a record or company the caller cannot access is 404 `not_found`, identical to one that does not exist; a permission not held *in that company* is 403 `forbidden`; 4. the engine: status (409 `invalid_status` and the other 409 codes below), then **segregation of duties (403 `segregation_of_duties`)** where the route has one, then the rules (the codes under each endpoint). On the close attempt and reopen, the **approval matrix check (403 `approval_limit_exceeded`) is the last engine check**, after the state checks; on every hooked Day 2 to Day 8 approve action it runs after the document's own segregation-of-duties check (28.12).
+
+**Per-company permissions.** As Days 2 to 8: a permission is held in company X if a valid role assignment grants it for company X, or through a group-scope assignment (`GROUP_FD`). The sixteen Day 9 permissions are in 28.2. `AUDITOR` reads, records only the user access review test, raises and closes findings and changes nothing else; `SYS_ADMIN` holds `backups.manage` and the read permissions `access.read` and `backups.read` and **no finance permission**.
+
+**Transaction contract.** Every write runs in one transaction: success commits; any refusal rolls back everything (the one exception: a failed backup verification is a *result*, answered 200 and stored). A database IntegrityError that slips past the engine returns 409 `conflict`. Reads write nothing, except `GET /audit-logs/export`, which writes one `audit_log.exported` row.
+
+**Statuses.**
+
+| Record | Statuses | Moves |
+|---|---|---|
+| Financial period | `future`, `open`, `closed` | Only `open` can be closed (a `future` period: 409 `period_not_closable`); close needs every earlier period closed (409 `earlier_period_open`); a closed period reopens only as the company's latest closed period (28.4). |
+| Close attempt | `blocked`, `passed` | An attempt is stored either way. `passed` closes the period in the same transaction and writes a `closed` sign-off; `blocked` leaves it open. Attempts are numbered 1, 2, 3 per period. |
+| Control test (manual) | `draft`, `submitted`, `signed_off`, `returned` (automated results: `recorded`) | create gives `draft`; the tester edits, adds evidence and submits (sample, steps and at least one piece of evidence needed); a different `controls.signoff` holder signs off or returns it with a reason; a returned test is edited and submitted again; `signed_off` is frozen. |
+| Audit finding | `open`, `responded`, `remediated`, `closed` | raised `open` by the auditor; the owner adds actions and responds (needs an action); every action done, the owner declares it `remediated`; the auditor closes it (closer is not the owner); `closed` is frozen. |
+| Audit action | `open`, `done` | added by the finding's owner while the finding is open or responded; completed by the action's owner or the finding's owner with a note. |
+| Compliance item | `open`, `completed` in the database; `upcoming`, `due`, `overdue`, `completed` on the API | Computed on read against the demo date: `overdue` (open, due before the demo date), `due` (open, within 7 days), otherwise `upcoming`. The month-end close item completes by closing the period, not by hand. |
+| Backup | `not_verified`, `verified`, `failed` | created `not_verified`; verified once: restored into a temporary database and compared. |
+
+**Segregation of duties** (engine, API and, where one table can say it, the database): the signer of a control test is never its tester; a period is never reopened by the user who closed it; a finding is never closed by its owner; every approval hooked to the matrix keeps its own preparer-is-not-approver rule. Each is a 403 `segregation_of_duties` and, where the table says so, a database trigger or CHECK (`DATABASE_DESIGN.md` 15.6). `allowed_actions` hides what the caller may not do.
+
+**`allowed_actions`.** Every Day 9 record carries `allowed_actions`, computed on the server for the caller: close page `attempt_close`, `reopen`; control `test`; control test `edit`, `add_evidence`, `submit`, `sign_off`, `return`, `raise_finding`; finding `add_action`, `respond`, `remediate`, `add_evidence`, `close`; action `complete`; compliance item `complete`; backups `create`, per backup `verify`; audit log `export`. The UI shows only these.
+
+**Money, units and dates.** Amounts in control `measured` values and in the approval matrix are integer minor units of the company's functional currency; `min_amount` and `max_amount` are major-unit text for display. Dates are `YYYY-MM-DD`, times are ISO-8601 UTC.
+
+**Lists.** The Day 9 lists (`/controls`, `/control-tests`, `/audit-findings`, `/compliance-calendar`, `/access/users`, `/access/sod-conflicts`, `/approval-matrix`, `/backups`) return `{items, total}` (compliance adds `demo_date` and `labels`, the SoD report `unmitigated_count`); only `/audit-logs` is paged (`limit` 1 to 200, default 50; `offset`).
+
+**Error envelope.** As section 2: `{"detail": {"code", "message", ...extra}}`. Extra keys sit beside `code` and `message`: on a close refusal `detail.period`, `detail.period_status` or `detail.earlier_period`; on `approval_limit_exceeded` and `approval_matrix_missing` the band and roles (below).
+
+**Common errors.** Each endpoint lists its own; these are shared.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `not_authenticated` | no live session |
+| 403 | `forbidden` | permission not held in the record's company, or the caller is not the tester or owner the action needs |
+| 404 | `not_found` | the record or company does not exist or is not accessible; a file or record of another company |
+| 403 | `segregation_of_duties` | the signer is the tester; the reopener is the closer; the closer of a finding is its owner |
+| 403 | `approval_limit_exceeded` | the approver holds none of the roles of the band that covers the document's functional amount; `detail` has `document_type`, `amount_minor`, `band_min_minor`, `band_max_minor`, `required_roles`, `approver_roles` and `reasons` (the list of every refusal reason, each `{code, message, detail}`) |
+| 403 | `approval_matrix_missing` | no band covers the amount (fail closed: nobody may approve); `detail` has `document_type`, `amount_minor`, `reasons` |
+| 409 | `invalid_status` | the action does not fit the record's status (`detail.status` where given) |
+| 409 | `conflict` | a database constraint refused the change |
+| 422 | `validation_error` | a rule of the request (a blank required text, both an attachment and a snapshot, an inactive owner) |
+| 422 | `list body` | request-schema violation |
+
+**Closed periods.** After a period closes, every journal-producing route refuses a GL date in it: 409 `period_not_open` (sub-ledger and engine routes) or 422 `period_closed` (Day 2 manual-journal validation), nothing saved; and the database refuses a direct `ledger_entries` insert into a non-open period with a trigger (`DATABASE_DESIGN.md` 15.5). Details in 28.12.
+
+### 28.2 Day 9 permission catalogue
+
+Sixteen permissions added by `backend/app/demo_data/day9_access.py` (seed `day09.1`: 101 permissions and 423 role grants at head, 16 and 54 added), judged per company. The grants below were read from a temporary database seeded at head on 2026-12-02 and equal the plan's table.
+
+| Permission | Meaning | Granted to roles |
+|---|---|---|
+| `audit.read` | View the audit log and the trail of one record. | `AUDITOR`, `FC`, `FD`, `GROUP_FD` |
+| `audit.export` | Export the filtered audit log as CSV. | `AUDITOR`, `FC`, `FD`, `GROUP_FD` |
+| `controls.read` | View the control register, live status, stored history, manual tests and the close page. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD` |
+| `controls.test` | Record a manual control test and add evidence (the Auditor only for the user access review). | `AUDITOR`, `FC`, `FM` |
+| `controls.signoff` | Sign off or return a manual control test recorded by someone else. | `FC`, `FD`, `GROUP_FD` |
+| `periods.close` | Attempt to close a period. | `FC`, `FD`, `GROUP_FD` |
+| `periods.reopen` | Reopen the latest closed period (not the closer). | `FD`, `GROUP_FD` |
+| `findings.read` | View audit findings, actions and evidence. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD` |
+| `findings.raise` | Raise an audit finding. | `AUDITOR` |
+| `findings.close` | Verify and close a remediated finding (not the owner). | `AUDITOR` |
+| `findings.respond` | Own a finding: add actions, respond, complete actions, attach evidence, declare remediated. | `FC`, `FD`, `FM` |
+| `compliance.read` | View the compliance calendar. | `AUDITOR`, `FC`, `FD`, `FM`, `GROUP_FD`, `HR_PAYROLL` |
+| `compliance.complete` | Complete a compliance item with a reference or evidence. | `FC`, `FM`, `HR_PAYROLL` |
+| `access.read` | View the role by permission matrix, effective access, SoD conflicts and the approval matrix. | `AUDITOR`, `FC`, `FD`, `GROUP_FD`, `SYS_ADMIN` |
+| `backups.read` | View the backup history. | `AUDITOR`, `FC`, `FD`, `GROUP_FD`, `SYS_ADMIN` |
+| `backups.manage` | Create and verify backups. | `SYS_ADMIN` |
+
+In the demonstration data (MCUK) the Day 9 close journey uses: `richard.ashworth` (Financial Controller) to attempt the close; `alison.crowther` (Financial Director) to approve revaluation E-J1 (prepared by `harriet.lowe`); `james.holloway` (Financial Manager) to prepare the suspense clearance H-J5, approved by `richard.ashworth`; `samuel.fenwick` (Auditor) to raise and close findings; the System Administrator for backups. `PROJECT_MANAGER`, `EMPLOYEE`, `AP_OFFICER`, `AR_OFFICER`, `TREASURY_ANALYST` and `PROJECT_ACCOUNTANT` hold no Day 9 permission (an acceptance test asserts that every role without a route's permission gets 403, or 404 under company isolation, with no row changed).
+
+### 28.3 Day 9 schemas
+
+Generated from the live OpenAPI components: 56 schema names are new (14 request schemas first, then 42 response schemas). Day 9 changes no existing schema (`changed` = 0). The Day 9 request schemas refuse unknown fields (422). Bounds are those of the schema; the engine may be stricter (stated per endpoint). Free-text request fields are trimmed, bounded and refuse control characters (long text fields keep line breaks). `UserRef` is the Day 2 user reference. `allowed_actions` is `array of string`: what the server would accept from the caller now.
+
+**Request schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `ActionComplete` | `attachment_id` | integer (min 1; max 2147483647) or null | no |
+| `ActionComplete` | `note` | string (min length 1; max length 2000) | yes |
+| `ActionCreate` | `description` | string (min length 1; max length 2000) | yes |
+| `ActionCreate` | `due_date` | date | yes |
+| `ActionCreate` | `owner_user_id` | integer (min 1; max 2147483647) | yes |
+| `AttachmentUpload` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `AttachmentUpload` | `content_base64` | string (min length 1; max length 3000000) | yes |
+| `AttachmentUpload` | `content_type` | string (min length 0; max length 100) | yes |
+| `AttachmentUpload` | `filename` | string (min length 0; max length 100) | yes |
+| `CloseAttemptCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `CloseAttemptCreate` | `period_id` | integer (min 1; max 2147483647) | yes |
+| `ComplianceComplete` | `attachment_id` | integer (min 1; max 2147483647) or null | no |
+| `ComplianceComplete` | `reference` | string (min length 1; max length 100) or null | no |
+| `ControlTestCreate` | `control_id` | integer (min 1; max 2147483647) | yes |
+| `ControlTestCreate` | `period_id` | integer (min 1; max 2147483647) | yes |
+| `ControlTestCreate` | `result` | string (one of `effective`, `deficient`) | yes |
+| `ControlTestCreate` | `sample_description` | string (min length 1; max length 2000) or null | no |
+| `ControlTestCreate` | `steps` | string (min length 1; max length 2000) or null | no |
+| `ControlTestUpdate` | `result` | string (one of `effective`, `deficient`) or null | no |
+| `ControlTestUpdate` | `sample_description` | string (min length 1; max length 2000) or null | no |
+| `ControlTestUpdate` | `steps` | string (min length 1; max length 2000) or null | no |
+| `EvidenceCreate` | `attachment_id` | integer (min 1; max 2147483647) or null | no |
+| `EvidenceCreate` | `description` | string (min length 0; max length 500) | yes |
+| `EvidenceCreate` | `system_snapshot` | boolean | no |
+| `FindingClose` | `attachment_id` | integer (min 1; max 2147483647) or null | no |
+| `FindingClose` | `comment` | string (min length 1; max length 1000) | yes |
+| `FindingCreate` | `close_attempt_id` | integer (min 1; max 2147483647) or null | no |
+| `FindingCreate` | `company_id` | integer (min 1; max 2147483647) | yes |
+| `FindingCreate` | `control_id` | integer (min 1; max 2147483647) or null | no |
+| `FindingCreate` | `control_test_id` | integer (min 1; max 2147483647) or null | no |
+| `FindingCreate` | `description` | string (min length 1; max length 2000) | yes |
+| `FindingCreate` | `owner_user_id` | integer (min 1; max 2147483647) | yes |
+| `FindingCreate` | `recommendation` | string (min length 1; max length 2000) | yes |
+| `FindingCreate` | `severity` | string (one of `low`, `medium`, `high`) | yes |
+| `FindingCreate` | `title` | string (min length 1; max length 200) | yes |
+| `FindingEvidenceCreate` | `action_id` | integer (min 1; max 2147483647) or null | no |
+| `FindingEvidenceCreate` | `attachment_id` | integer (min 1; max 2147483647) | yes |
+| `ReopenBody` | `reason` | string (min length 3; max length 500) | yes |
+| `ReturnBody` | `reason` | string (min length 3; max length 500) | yes |
+| `SignoffBody` | `comment` | string (min length 1; max length 1000) or null | no |
+
+**Response schemas (new)**
+
+| Schema | Field | Type and bounds | Required |
+|---|---|---|---|
+| `ActionView` | `allowed_actions` | array of string | yes |
+| `ActionView` | `completed_at` | datetime or null | yes |
+| `ActionView` | `completed_by` | UserRef or null | yes |
+| `ActionView` | `completion_note` | string or null | yes |
+| `ActionView` | `description` | string | yes |
+| `ActionView` | `due_date` | date | yes |
+| `ActionView` | `id` | integer | yes |
+| `ActionView` | `overdue` | boolean | yes |
+| `ActionView` | `owner` | UserRef | yes |
+| `ActionView` | `status` | string (one of `open`, `done`) | yes |
+| `ApprovalBand` | `approver_roles` | array of string | yes |
+| `ApprovalBand` | `company_id` | integer | yes |
+| `ApprovalBand` | `currency_code` | string | yes |
+| `ApprovalBand` | `document_type` | string | yes |
+| `ApprovalBand` | `id` | integer | yes |
+| `ApprovalBand` | `label` | string | yes |
+| `ApprovalBand` | `max_amount` | string or null | yes |
+| `ApprovalBand` | `max_amount_minor` | integer or null | yes |
+| `ApprovalBand` | `min_amount` | string | yes |
+| `ApprovalBand` | `min_amount_minor` | integer | yes |
+| `ApprovalBand` | `note` | string or null | yes |
+| `ApprovalMatrixPage` | `items` | array of ApprovalBand | yes |
+| `ApprovalMatrixPage` | `labels` | array of string | yes |
+| `ApprovalMatrixPage` | `total` | integer | yes |
+| `AttachmentSummary` | `company_id` | integer | yes |
+| `AttachmentSummary` | `content_type` | string | yes |
+| `AttachmentSummary` | `filename` | string | yes |
+| `AttachmentSummary` | `id` | integer | yes |
+| `AttachmentSummary` | `sha256` | string | yes |
+| `AttachmentSummary` | `size_bytes` | integer | yes |
+| `AttachmentSummary` | `uploaded_at` | datetime | yes |
+| `AttachmentSummary` | `uploaded_by` | integer | yes |
+| `AttachmentView` | `allowed_actions` | array of string | yes |
+| `AttachmentView` | `company_id` | integer | yes |
+| `AttachmentView` | `content_type` | string | yes |
+| `AttachmentView` | `download_url` | string | yes |
+| `AttachmentView` | `filename` | string | yes |
+| `AttachmentView` | `id` | integer | yes |
+| `AttachmentView` | `sha256` | string | yes |
+| `AttachmentView` | `size_bytes` | integer | yes |
+| `AttachmentView` | `uploaded_at` | datetime | yes |
+| `AttachmentView` | `uploaded_by` | UserRef | yes |
+| `AttemptDetail` | `allowed_actions` | array of string | yes |
+| `AttemptDetail` | `attempt` | AttemptView | yes |
+| `AttemptDetail` | `period` | PeriodView | yes |
+| `AttemptView` | `attempt_number` | integer | yes |
+| `AttemptView` | `attempted_at` | datetime | yes |
+| `AttemptView` | `attempted_by` | UserRef | yes |
+| `AttemptView` | `company_id` | integer | yes |
+| `AttemptView` | `controls` | array of ControlOutcome | yes |
+| `AttemptView` | `failing_controls` | array of string | yes |
+| `AttemptView` | `id` | integer | yes |
+| `AttemptView` | `period_id` | integer | yes |
+| `AttemptView` | `result` | string (one of `blocked`, `passed`) | yes |
+| `AuditPage` | `allowed_actions` | array of string | yes |
+| `AuditPage` | `items` | array of AuditRow | yes |
+| `AuditPage` | `limit` | integer | yes |
+| `AuditPage` | `offset` | integer | yes |
+| `AuditPage` | `total` | integer | yes |
+| `AuditRow` | `action` | string | yes |
+| `AuditRow` | `actor` | UserRef or null | yes |
+| `AuditRow` | `company_id` | integer or null | yes |
+| `AuditRow` | `detail` | object or null | yes |
+| `AuditRow` | `entity_id` | string or null | yes |
+| `AuditRow` | `entity_type` | string | yes |
+| `AuditRow` | `id` | integer | yes |
+| `AuditRow` | `occurred_at` | datetime | yes |
+| `BackupPage` | `allowed_actions` | array of string | yes |
+| `BackupPage` | `items` | array of BackupView | yes |
+| `BackupPage` | `labels` | array of string | yes |
+| `BackupPage` | `total` | integer | yes |
+| `BackupView` | `alembic_revision` | string | yes |
+| `BackupView` | `allowed_actions` | array of string | yes |
+| `BackupView` | `created_at` | datetime | yes |
+| `BackupView` | `created_by` | UserRef | yes |
+| `BackupView` | `file_name` | string | yes |
+| `BackupView` | `id` | integer | yes |
+| `BackupView` | `ledger_fingerprint` | string | yes |
+| `BackupView` | `recoverable` | boolean | yes |
+| `BackupView` | `sha256` | string | yes |
+| `BackupView` | `size_bytes` | integer | yes |
+| `BackupView` | `status_text` | string | yes |
+| `BackupView` | `table_counts` | object (values integer) | yes |
+| `BackupView` | `verified_at` | datetime or null | yes |
+| `BackupView` | `verified_by` | UserRef or null | yes |
+| `BackupView` | `verify_detail` | string or null | yes |
+| `BackupView` | `verify_status` | string (one of `not_verified`, `verified`, `failed`) | yes |
+| `CloseAttemptResponse` | `allowed_actions` | array of string | yes |
+| `CloseAttemptResponse` | `attempt` | AttemptView | yes |
+| `CloseAttemptResponse` | `controls` | array of ControlOutcome | yes |
+| `CloseAttemptResponse` | `period_status` | string (one of `future`, `open`, `closed`) | yes |
+| `CloseAttemptResponse` | `result` | string (one of `blocked`, `passed`) | yes |
+| `CloseAttemptResponse` | `signoff` | app__schemas__close__SignoffView or null | yes |
+| `ClosePage` | `allowed_actions` | array of string | yes |
+| `ClosePage` | `attempts` | array of AttemptView | yes |
+| `ClosePage` | `closed_by` | UserRef or null | yes |
+| `ClosePage` | `company_code` | string | yes |
+| `ClosePage` | `company_id` | integer | yes |
+| `ClosePage` | `evaluation` | LiveEvaluation | yes |
+| `ClosePage` | `labels` | array of string | yes |
+| `ClosePage` | `period` | PeriodView | yes |
+| `ClosePage` | `signoffs` | array of app__schemas__close__SignoffView | yes |
+| `ComplianceItem` | `allowed_actions` | array of string | yes |
+| `ComplianceItem` | `attachment_id` | integer or null | yes |
+| `ComplianceItem` | `authority` | string or null | yes |
+| `ComplianceItem` | `company_code` | string | yes |
+| `ComplianceItem` | `company_id` | integer | yes |
+| `ComplianceItem` | `completed_at` | datetime or null | yes |
+| `ComplianceItem` | `completed_by` | UserRef or null | yes |
+| `ComplianceItem` | `days_until_due` | integer | yes |
+| `ComplianceItem` | `due_date` | date | yes |
+| `ComplianceItem` | `due_rule` | string or null | yes |
+| `ComplianceItem` | `frequency` | string | yes |
+| `ComplianceItem` | `id` | integer | yes |
+| `ComplianceItem` | `illustrative` | boolean | yes |
+| `ComplianceItem` | `name` | string | yes |
+| `ComplianceItem` | `note` | string or null | yes |
+| `ComplianceItem` | `obligation_code` | string | yes |
+| `ComplianceItem` | `obligation_id` | integer | yes |
+| `ComplianceItem` | `owner_role_code` | string or null | yes |
+| `ComplianceItem` | `period_label` | string | yes |
+| `ComplianceItem` | `period_status` | string or null | yes |
+| `ComplianceItem` | `read_live_from_period` | boolean | yes |
+| `ComplianceItem` | `reference` | string or null | yes |
+| `ComplianceItem` | `status` | string (one of `upcoming`, `due`, `overdue`, `completed`) | yes |
+| `CompliancePage` | `demo_date` | date | yes |
+| `CompliancePage` | `items` | array of ComplianceItem | yes |
+| `CompliancePage` | `labels` | array of string | yes |
+| `CompliancePage` | `total` | integer | yes |
+| `ControlDetail` | `allowed_actions` | array of string | yes |
+| `ControlDetail` | `control` | ControlView | yes |
+| `ControlDetail` | `history` | array of StoredControlResult | yes |
+| `ControlDetail` | `live` | LiveControlStatus or null | yes |
+| `ControlOutcome` | `code` | string | yes |
+| `ControlOutcome` | `control_id` | integer or null | yes |
+| `ControlOutcome` | `due_working_day` | integer or null | yes |
+| `ControlOutcome` | `measured` | object | yes |
+| `ControlOutcome` | `message` | string or null | yes |
+| `ControlOutcome` | `name` | string | yes |
+| `ControlOutcome` | `owner_role_code` | string or null | yes |
+| `ControlOutcome` | `pass_condition` | string or null | yes |
+| `ControlOutcome` | `passed` | boolean | yes |
+| `ControlOutcome` | `status` | string (one of `pass`, `fail`) | yes |
+| `ControlPage` | `items` | array of ControlView | yes |
+| `ControlPage` | `total` | integer | yes |
+| `ControlTestDetail` | `allowed_actions` | array of string | yes |
+| `ControlTestDetail` | `can_raise_finding` | boolean | yes |
+| `ControlTestDetail` | `company_code` | string | yes |
+| `ControlTestDetail` | `company_id` | integer | yes |
+| `ControlTestDetail` | `control_code` | string | yes |
+| `ControlTestDetail` | `control_id` | integer | yes |
+| `ControlTestDetail` | `control_name` | string | yes |
+| `ControlTestDetail` | `evidence` | array of app__schemas__controls__EvidenceView | yes |
+| `ControlTestDetail` | `id` | integer | yes |
+| `ControlTestDetail` | `period_id` | integer | yes |
+| `ControlTestDetail` | `period_name` | string | yes |
+| `ControlTestDetail` | `result` | string (one of `effective`, `deficient`) | yes |
+| `ControlTestDetail` | `sample_description` | string or null | yes |
+| `ControlTestDetail` | `signoffs` | array of app__schemas__controls__SignoffView | yes |
+| `ControlTestDetail` | `status` | string (one of `recorded`, `draft`, `submitted`, `signed_off`, `returned`) | yes |
+| `ControlTestDetail` | `steps` | string or null | yes |
+| `ControlTestDetail` | `submitted_at` | datetime or null | yes |
+| `ControlTestDetail` | `tested_at` | datetime | yes |
+| `ControlTestDetail` | `tested_by` | UserRef | yes |
+| `ControlTestPage` | `items` | array of ControlTestSummary | yes |
+| `ControlTestPage` | `total` | integer | yes |
+| `ControlTestSummary` | `allowed_actions` | array of string | yes |
+| `ControlTestSummary` | `can_raise_finding` | boolean | yes |
+| `ControlTestSummary` | `company_id` | integer | yes |
+| `ControlTestSummary` | `control_code` | string | yes |
+| `ControlTestSummary` | `control_id` | integer | yes |
+| `ControlTestSummary` | `control_name` | string | yes |
+| `ControlTestSummary` | `id` | integer | yes |
+| `ControlTestSummary` | `period_id` | integer | yes |
+| `ControlTestSummary` | `period_name` | string | yes |
+| `ControlTestSummary` | `result` | string (one of `effective`, `deficient`) | yes |
+| `ControlTestSummary` | `status` | string (one of `recorded`, `draft`, `submitted`, `signed_off`, `returned`) | yes |
+| `ControlTestSummary` | `submitted_at` | datetime or null | yes |
+| `ControlTestSummary` | `tested_at` | datetime | yes |
+| `ControlTestSummary` | `tested_by` | UserRef | yes |
+| `ControlView` | `allowed_actions` | array of string | yes |
+| `ControlView` | `category` | string (one of `close`, `key`) | yes |
+| `ControlView` | `code` | string | yes |
+| `ControlView` | `company_id` | integer | yes |
+| `ControlView` | `control_type` | string (one of `automated`, `manual`) | yes |
+| `ControlView` | `description` | string or null | yes |
+| `ControlView` | `due_working_day` | integer or null | yes |
+| `ControlView` | `evaluator` | string or null | yes |
+| `ControlView` | `frequency` | string | yes |
+| `ControlView` | `id` | integer | yes |
+| `ControlView` | `is_active` | boolean | yes |
+| `ControlView` | `name` | string | yes |
+| `ControlView` | `owner_role_code` | string | yes |
+| `ControlView` | `parameters` | object | yes |
+| `ControlView` | `pass_condition` | string | yes |
+| `ControlView` | `risk` | string | yes |
+| `ControlView` | `sort_order` | integer | yes |
+| `FindingDetail` | `action_count` | integer | yes |
+| `FindingDetail` | `actions` | array of ActionView | yes |
+| `FindingDetail` | `allowed_actions` | array of string | yes |
+| `FindingDetail` | `close_attempt_id` | integer or null | yes |
+| `FindingDetail` | `closed_at` | datetime or null | yes |
+| `FindingDetail` | `closed_by` | UserRef or null | yes |
+| `FindingDetail` | `closing_comment` | string or null | yes |
+| `FindingDetail` | `company_id` | integer | yes |
+| `FindingDetail` | `control_id` | integer or null | yes |
+| `FindingDetail` | `control_test_id` | integer or null | yes |
+| `FindingDetail` | `description` | string | yes |
+| `FindingDetail` | `evidence` | array of app__schemas__findings__EvidenceView | yes |
+| `FindingDetail` | `id` | integer | yes |
+| `FindingDetail` | `open_action_count` | integer | yes |
+| `FindingDetail` | `overdue` | boolean | yes |
+| `FindingDetail` | `overdue_action_count` | integer | yes |
+| `FindingDetail` | `owner` | UserRef | yes |
+| `FindingDetail` | `raised_at` | datetime | yes |
+| `FindingDetail` | `raised_by` | UserRef | yes |
+| `FindingDetail` | `recommendation` | string | yes |
+| `FindingDetail` | `reference` | string | yes |
+| `FindingDetail` | `severity` | string (one of `low`, `medium`, `high`) | yes |
+| `FindingDetail` | `status` | string (one of `open`, `responded`, `remediated`, `closed`) | yes |
+| `FindingDetail` | `title` | string | yes |
+| `FindingPage` | `items` | array of FindingSummary | yes |
+| `FindingPage` | `total` | integer | yes |
+| `FindingSummary` | `action_count` | integer | yes |
+| `FindingSummary` | `allowed_actions` | array of string | yes |
+| `FindingSummary` | `close_attempt_id` | integer or null | yes |
+| `FindingSummary` | `closed_at` | datetime or null | yes |
+| `FindingSummary` | `closed_by` | UserRef or null | yes |
+| `FindingSummary` | `company_id` | integer | yes |
+| `FindingSummary` | `control_id` | integer or null | yes |
+| `FindingSummary` | `control_test_id` | integer or null | yes |
+| `FindingSummary` | `id` | integer | yes |
+| `FindingSummary` | `open_action_count` | integer | yes |
+| `FindingSummary` | `overdue` | boolean | yes |
+| `FindingSummary` | `overdue_action_count` | integer | yes |
+| `FindingSummary` | `owner` | UserRef | yes |
+| `FindingSummary` | `raised_at` | datetime | yes |
+| `FindingSummary` | `raised_by` | UserRef | yes |
+| `FindingSummary` | `reference` | string | yes |
+| `FindingSummary` | `severity` | string (one of `low`, `medium`, `high`) | yes |
+| `FindingSummary` | `status` | string (one of `open`, `responded`, `remediated`, `closed`) | yes |
+| `FindingSummary` | `title` | string | yes |
+| `LiveControlStatus` | `measured` | object | yes |
+| `LiveControlStatus` | `message` | string | yes |
+| `LiveControlStatus` | `passed` | boolean | yes |
+| `LiveControlStatus` | `period_id` | integer | yes |
+| `LiveControlStatus` | `period_name` | string | yes |
+| `LiveControlStatus` | `status` | string (one of `pass`, `fail`) | yes |
+| `LiveEvaluation` | `controls` | array of ControlOutcome | yes |
+| `LiveEvaluation` | `failing_controls` | array of string | yes |
+| `LiveEvaluation` | `passed` | boolean | yes |
+| `PeriodView` | `closed_at` | datetime or null | yes |
+| `PeriodView` | `company_id` | integer | yes |
+| `PeriodView` | `end_date` | date | yes |
+| `PeriodView` | `id` | integer | yes |
+| `PeriodView` | `name` | string | yes |
+| `PeriodView` | `start_date` | date | yes |
+| `PeriodView` | `status` | string (one of `future`, `open`, `closed`) | yes |
+| `PermissionView` | `code` | string | yes |
+| `PermissionView` | `module` | string | yes |
+| `PermissionView` | `roles` | array of string | yes |
+| `ReopenResponse` | `allowed_actions` | array of string | yes |
+| `ReopenResponse` | `period` | PeriodView | yes |
+| `ReopenResponse` | `signoff` | app__schemas__close__SignoffView | yes |
+| `RolePermissionMatrix` | `allowed_actions` | array of string | yes |
+| `RolePermissionMatrix` | `permissions` | array of PermissionView | yes |
+| `RolePermissionMatrix` | `roles` | array of RoleView | yes |
+| `RoleView` | `code` | string | yes |
+| `RoleView` | `name` | string | yes |
+| `RoleView` | `permissions` | array of string | yes |
+| `SodConflictPage` | `items` | array of SodConflictView | yes |
+| `SodConflictPage` | `total` | integer | yes |
+| `SodConflictPage` | `unmitigated_count` | integer | yes |
+| `SodConflictView` | `company_code` | string | yes |
+| `SodConflictView` | `company_id` | integer | yes |
+| `SodConflictView` | `mitigated` | boolean | yes |
+| `SodConflictView` | `mitigation` | string or null | yes |
+| `SodConflictView` | `mitigation_text` | string | yes |
+| `SodConflictView` | `permission_a` | string | yes |
+| `SodConflictView` | `permission_b` | string | yes |
+| `SodConflictView` | `risk` | string | yes |
+| `SodConflictView` | `roles_a` | array of string | yes |
+| `SodConflictView` | `roles_b` | array of string | yes |
+| `SodConflictView` | `rule_code` | string | yes |
+| `SodConflictView` | `rule_name` | string | yes |
+| `SodConflictView` | `status` | string (one of `mitigated`, `unmitigated`) | yes |
+| `SodConflictView` | `user_id` | integer | yes |
+| `SodConflictView` | `username` | string | yes |
+| `StoredControlResult` | `attempt_number` | integer or null | yes |
+| `StoredControlResult` | `close_attempt_id` | integer or null | yes |
+| `StoredControlResult` | `id` | integer | yes |
+| `StoredControlResult` | `kind` | string (one of `automated`, `manual`) | yes |
+| `StoredControlResult` | `measured` | object or null | yes |
+| `StoredControlResult` | `period_id` | integer | yes |
+| `StoredControlResult` | `period_name` | string | yes |
+| `StoredControlResult` | `result` | string (one of `pass`, `fail`, `effective`, `deficient`) | yes |
+| `StoredControlResult` | `status` | string (one of `recorded`, `draft`, `submitted`, `signed_off`, `returned`) | yes |
+| `StoredControlResult` | `submitted_at` | datetime or null | yes |
+| `StoredControlResult` | `tested_at` | datetime | yes |
+| `StoredControlResult` | `tested_by` | UserRef | yes |
+| `TrailPage` | `entity_id` | string | yes |
+| `TrailPage` | `entity_type` | string | yes |
+| `TrailPage` | `items` | array of AuditRow | yes |
+| `TrailPage` | `total` | integer | yes |
+| `UserAccess` | `company_code` | string | yes |
+| `UserAccess` | `company_id` | integer | yes |
+| `UserAccess` | `full_name` | string | yes |
+| `UserAccess` | `permissions` | array of string | yes |
+| `UserAccess` | `roles` | array of string | yes |
+| `UserAccess` | `user_id` | integer | yes |
+| `UserAccess` | `username` | string | yes |
+| `UserAccessPage` | `items` | array of UserAccess | yes |
+| `UserAccessPage` | `total` | integer | yes |
+| `app__schemas__close__SignoffView` | `action` | string (one of `closed`, `reopened`) | yes |
+| `app__schemas__close__SignoffView` | `at` | datetime | yes |
+| `app__schemas__close__SignoffView` | `by` | UserRef | yes |
+| `app__schemas__close__SignoffView` | `close_attempt_id` | integer or null | yes |
+| `app__schemas__close__SignoffView` | `id` | integer | yes |
+| `app__schemas__close__SignoffView` | `reason` | string or null | yes |
+| `app__schemas__controls__EvidenceView` | `added_at` | datetime | yes |
+| `app__schemas__controls__EvidenceView` | `added_by` | UserRef | yes |
+| `app__schemas__controls__EvidenceView` | `attachment` | AttachmentSummary or null | yes |
+| `app__schemas__controls__EvidenceView` | `description` | string | yes |
+| `app__schemas__controls__EvidenceView` | `id` | integer | yes |
+| `app__schemas__controls__SignoffView` | `comment` | string or null | yes |
+| `app__schemas__controls__SignoffView` | `decision` | string (one of `accepted`, `returned`) | yes |
+| `app__schemas__controls__SignoffView` | `id` | integer | yes |
+| `app__schemas__controls__SignoffView` | `signed_at` | datetime | yes |
+| `app__schemas__controls__SignoffView` | `signed_by` | UserRef | yes |
+| `app__schemas__findings__EvidenceView` | `action_id` | integer or null | yes |
+| `app__schemas__findings__EvidenceView` | `added_at` | datetime | yes |
+| `app__schemas__findings__EvidenceView` | `added_by` | UserRef | yes |
+| `app__schemas__findings__EvidenceView` | `attachment` | AttachmentSummary | yes |
+| `app__schemas__findings__EvidenceView` | `id` | integer | yes |
+
+Counts: 40 request field rows and 334 response field rows.
+
+### 28.4 Period close
+
+The close is the control list evaluated live: no stored checklist, no stored balance. Every attempt stores the nine (or however many are active) per-control results with their measured values as evidence.
+
+#### GET /api/v1/period-close
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. The close page of one period: every active close control of the company **evaluated against the live ledger now** (a dry run: nothing is stored), the stored attempts with their per-control results, and the close and reopen sign-offs.
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647), required; `period_id`: integer (min 1; max 2147483647), required.
+- **Response schema:** 200 `ClosePage`: `company_id`, `company_code`, `period` (`PeriodView`: name, dates, `status`, `closed_at`), `evaluation` (`passed`, `failing_controls` in register order, `controls[]` each with `code`, `name`, `pass_condition`, `owner_role_code`, `due_working_day`, `passed`, `status`, `measured`, `message`), `attempts[]` (`AttemptView` with the stored `controls[]`), `signoffs[]`, `closed_by`, `labels`, `allowed_actions`.
+- **Validation:** the period must belong to the company (404 otherwise). The evaluation reads the ledger as it stands whatever the period's status, so on a closed period it says whether the controls would still pass now. `allowed_actions`: `attempt_close` (a `periods.close` holder, an open period, every earlier period closed) and `reopen` (a `periods.reopen` holder who did not close it; the company's latest closed period, never one before go-live).
+- **Permissions:** `controls.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`).
+- **Segregation of duties:** none (a read).
+- **Error handling:** 401 `not_authenticated`; 404 `not_found` (unknown period or company, or a company the caller cannot access); 403 `forbidden`; 422 list body for schema violations (section 2); 422 `no_close_controls` (the company has no active close controls).
+- **Database effects:** Read-only: `control_register`, `financial_periods`, `period_close_attempts`, `control_tests`, `period_close_signoffs`, and for the evaluators `ledger_entries`, `journal_headers`, bank reconciliation and statement tables, sub-ledger balances, FX revaluations, payroll runs. Nothing is written and no balance is stored.
+- **Audit effects:** None.
+
+#### POST /api/v1/period-close/attempts
+
+- **Method:** POST. Success status: 201 (also when the result is `blocked`: a blocked close is an outcome, not an error).
+- **Purpose:** Needs `periods.close`. Evaluates every active close control against the ledger as it stands, stores the attempt (next attempt number for the period) and one result per control with its measured values, and audits it. `result` is `blocked` (the period stays `open`; `attempt.failing_controls` lists the failing control codes in register order) or `passed` (the period becomes `closed`, `closed_at` is set and a `closed` sign-off records who and when). **The close posts no journal.**
+- **Request schema:** Body `CloseAttemptCreate`: `company_id`, `period_id` (integers, min 1; max 2147483647), both required.
+- **Response schema:** 201 `CloseAttemptResponse`: `result` (`blocked` or `passed`), `controls[]` (this attempt's results), `period_status`, `attempt` (`AttemptView`), `signoff` (`SignoffView` or null; set when passed), `allowed_actions`.
+- **Validation:** checked in this order: the period belongs to the company (404); `period_already_closed`; the period is `open` (a `future` period: `period_not_closable`); every earlier period of the company is closed (`earlier_period_open`); the approval matrix for document type `period_close` (band 0 to open-ended: `GROUP_FD`, `FD`, `FC`). Attempts are numbered 1, 2, 3 without gaps (a trigger). A control that fails does not stop the others: all are evaluated and stored.
+- **Permissions:** `periods.close` in the company (`GROUP_FD`, `FD`, `FC`).
+- **Segregation of duties:** the close itself has no preparer. Journal preparation and the close permission are a listed `sod_rules` conflict, mitigated by the per-document check that a journal's approver is never its preparer.
+- **Error handling:** 401 `not_authenticated`; 404 `not_found`; 403 `forbidden`; 403 `approval_limit_exceeded` / `approval_matrix_missing` (an approver role outside the band, or a company with no `period_close` band); 409 `period_already_closed`; 409 `period_not_closable` (`detail.period_status`); 409 `earlier_period_open` (`detail.earlier_period`); 422 `no_close_controls`; 422 list body.
+- **Database effects:** One transaction. Inserts one `period_close_attempts` row and one `control_tests` row per control (`kind` `automated`, `status` `recorded`, `result` `pass` or `fail`, `measured` JSON). If passed: updates `financial_periods.status` to `closed` and sets `closed_at`, and inserts a `period_close_signoffs` row (`closed`). After a pass the database refuses any `ledger_entries` insert into that period (trigger). No journal, ledger entry or balance is written.
+- **Audit effects:** `period_close.attempted` (entity `financial_period`, id of the period; `detail_json` `{period, attempt_id, attempt_number, result, failing_controls, controls}`, where `controls` maps each control code to passed true/false), one `control_test.recorded` per control (entity `control_test`; `{control, result, attempt_id, period}`), and, when passed, `period.closed` (`{period, attempt_id, attempt_number, signoff_id}`).
+
+#### GET /api/v1/period-close/attempts/{attempt_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. One stored attempt with its per-control results. The measured values are those stored with that attempt (the evidence of that evaluation), **not** a balance read now.
+- **Request schema:** Path: `attempt_id`: integer (min 1; max 2147483647).
+- **Response schema:** 200 `AttemptDetail`: `attempt` (`AttemptView`), `period` (`PeriodView`), `allowed_actions`.
+- **Validation:** the attempt must be of a company the caller can access.
+- **Permissions:** `controls.read` in the attempt's company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `period_close_attempts`, `control_tests`, `control_register`, `financial_periods`.
+- **Audit effects:** None.
+
+#### POST /api/v1/periods/{period_id}/reopen
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `periods.reopen`. Reopens the company's **latest closed** period, never one before go-live, and never by the user who closed it. The attempt history is kept; a `reopened` sign-off records who, when and why. The ledger is untouched.
+- **Request schema:** Path: `period_id`: integer (min 1; max 2147483647). Body `ReopenBody`: `reason`: string (min length 3; max length 500), required.
+- **Response schema:** 200 `ReopenResponse`: `period`, `signoff`, `allowed_actions`.
+- **Validation:** the period is `closed` (`period_not_closed`); it starts on or after go-live (`period_before_go_live`); no later period of the company is closed (`not_latest_closed_period`, `detail.latest_closed`); the reopener is not the user who last closed it; then the approval matrix for `period_reopen` (`GROUP_FD`, `FD`).
+- **Permissions:** `periods.reopen` in the period's company (`GROUP_FD`, `FD`; a Financial Controller can close but not reopen).
+- **Segregation of duties:** the reopener differs from the closer: 403 `segregation_of_duties` (engine and API) and a database trigger on `period_close_signoffs`.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 403 `segregation_of_duties`; 403 `approval_limit_exceeded` / `approval_matrix_missing`; 409 `period_not_closed`; 409 `period_before_go_live`; 409 `not_latest_closed_period`; 422 `reason_required` (checked by the engine before the period status, so a blank reason answers 422 even for an open period; the schema's 3-character minimum answers first with the 422 list body); 422 list body.
+- **Database effects:** Updates `financial_periods.status` to `open` and clears `closed_at`; inserts a `period_close_signoffs` row (`reopened`, with the reason). Reopened periods accept journals again.
+- **Audit effects:** `period.reopened` (entity `financial_period`; `{period, reason, signoff_id}`).
+
+### 28.5 Controls and manual control tests
+
+#### GET /api/v1/controls
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. The control register of a company: close controls (`category` `close`, automated, they gate the period close) and manual key controls (`category` `key`, tested and signed off by people, they never gate a close).
+- **Request schema:** Query: `company_id`: integer (min 1; max 2147483647), required; `category`: `close` or `key`, optional (anything else is a 422 list body).
+- **Response schema:** 200 `ControlPage`: `items[]` `ControlView` (id, `code`, `name`, `pass_condition`, `description`, `control_type`, `category`, `evaluator`, `parameters`, `owner_role_code`, `due_working_day`, `frequency`, `risk`, `sort_order`, `is_active`, `allowed_actions`), `total`. Ordered by category then register order.
+- **Validation:** none beyond the schema. `allowed_actions`: `test` when the caller may record a test of that control (the user access review is the auditor's; the other key controls are `FC` and `FM`).
+- **Permissions:** `controls.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found` (company); 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `control_register`.
+- **Audit effects:** None.
+
+#### GET /api/v1/controls/{control_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. One control with, for an automated control and a `period_id`, its **live status for that period** (evaluated now; nothing stored), and its stored history.
+- **Request schema:** Path: `control_id`; Query: `period_id`: integer or null (a period of the control's company).
+- **Response schema:** 200 `ControlDetail`: `control`, `live` (`LiveControlStatus`: `period_id`, `period_name`, `passed`, `status`, `measured`, `message`; null for a manual control or without `period_id`), `history[]` (`StoredControlResult`: the measured values of each close attempt for an automated control, each manual test otherwise; newest first, at most 200; limited to the period when `period_id` is given), `allowed_actions`.
+- **Validation:** the period must belong to the control's company.
+- **Permissions:** `controls.read` in the control's company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found` (control, period or company not accessible); 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only (the evaluators read the ledger and the sub-ledgers).
+- **Audit effects:** None.
+
+#### GET /api/v1/control-tests
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. The manual control tests of a company, newest first. Automated close results are not tests here: read them from the close attempts.
+- **Request schema:** Query: `company_id` (required); `control_id`, `period_id`: integers, optional; `status`: `draft`, `submitted`, `signed_off` or `returned`, optional.
+- **Response schema:** 200 `ControlTestPage`: `items[]` `ControlTestSummary` (control code and name, period, `result`, `status`, tester, `tested_at`, `submitted_at`, `can_raise_finding`, `allowed_actions`), `total`.
+- **Validation:** none beyond the schema.
+- **Permissions:** `controls.read` in the company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `control_tests`, `control_register`, `financial_periods`.
+- **Audit effects:** None.
+
+#### POST /api/v1/control-tests
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `controls.test`. The tester records a manual key control test for a period as a **draft**: sample, steps and a result (`effective` or `deficient`).
+- **Request schema:** Body `ControlTestCreate`: `control_id`, `period_id` (required); `result`: `effective` or `deficient` (required); `sample_description`, `steps`: string (min length 1; max length 2000) or null.
+- **Response schema:** 201 `ControlTestDetail` (the summary plus `company_code`, `sample_description`, `steps`, `evidence[]`, `signoffs[]`).
+- **Validation:** the control and period exist and are of one company (404 otherwise); the control is a manual key control (409 `control_not_manual` for a close control); it is active (409 `control_inactive`); the period is not `future` (409 `period_not_testable`). **The user access review is recorded by the Auditor only; the Auditor records no other test (403 `forbidden`); the other key controls are `FC` and `FM`.**
+- **Permissions:** `controls.test` in the control's company (`FC`, `FM`, `AUDITOR` for the access review only).
+- **Segregation of duties:** the tester becomes the one who cannot sign it off.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 409 `control_not_manual`, `control_inactive`, `period_not_testable`; 422 `validation_error`; 422 list body.
+- **Database effects:** Inserts one `control_tests` row (`kind` `manual`, `status` `draft`; a trigger refuses any other starting status).
+- **Audit effects:** `control_test.created` (entity `control_test`; `{control, period_id, result}`).
+
+#### GET /api/v1/control-tests/{test_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `controls.read`. One manual test with its evidence (attachments carry their SHA-256) and sign-offs.
+- **Request schema:** Path: `test_id`.
+- **Response schema:** 200 `ControlTestDetail`. `allowed_actions`: `edit`, `add_evidence`, `submit` (the tester, draft or returned), `sign_off`, `return` (a `controls.signoff` holder who is not the tester, submitted), `raise_finding` (a signed-off **deficient** test, for a `findings.raise` holder).
+- **Validation:** the test must be of a company the caller can access.
+- **Permissions:** `controls.read` in the test's company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `control_tests`, `control_evidence`, `attachments`, `control_signoffs`.
+- **Audit effects:** None.
+
+#### PUT /api/v1/control-tests/{test_id}
+
+- **Method:** PUT. Success status: 200.
+- **Purpose:** Needs `controls.test`. Change the sample, steps or result of **your own draft or returned** test. A field left out is unchanged.
+- **Request schema:** Path: `test_id`. Body `ControlTestUpdate`: `result`: `effective` or `deficient` or null; `sample_description`, `steps`: string (min length 1; max length 2000) or null. All optional.
+- **Response schema:** 200 `ControlTestDetail`.
+- **Validation:** the caller is the tester (403 `forbidden` otherwise); the test is a draft or returned (409 `invalid_status` afterwards: a submitted test's content is frozen, and the database enforces it).
+- **Permissions:** `controls.test` in the test's company, and the same per-control rule as create.
+- **Segregation of duties:** only the tester edits.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 409 `invalid_status`; 422 `validation_error`; 422 list body.
+- **Database effects:** Updates `control_tests` (`result`, `sample_description`, `steps`).
+- **Audit effects:** `control_test.updated` (`{control, changed, result}`).
+
+#### POST /api/v1/control-tests/{test_id}/evidence
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `controls.test`. Add evidence to your draft or returned test: a note, optionally with an uploaded attachment of the same company (`POST /attachments`), or, **for the user access review only**, `system_snapshot=true`: the live segregation-of-duties and access report of the company taken now, stored as a TXT attachment with its SHA-256.
+- **Request schema:** Path: `test_id`. Body `EvidenceCreate`: `description`: string (max length 500; the engine refuses a blank one), required; `attachment_id`: integer or null; `system_snapshot`: boolean (default false).
+- **Response schema:** 201 `ControlTestDetail` (the new evidence is in `evidence[]`).
+- **Validation:** the caller is the tester; the test is a draft or returned (409 `invalid_status`); an attachment of another company is 404; an attachment and a snapshot together is 422 `validation_error`; a snapshot on a control other than the user access review is 422 `snapshot_not_available`.
+- **Permissions:** `controls.test` in the test's company.
+- **Segregation of duties:** only the tester adds evidence; evidence cannot be added once the test is submitted (a trigger).
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 409 `invalid_status`; 422 `validation_error`; 422 `snapshot_not_available`; 422 list body.
+- **Database effects:** Inserts a `control_evidence` row; for a snapshot also an `attachments` row and its file.
+- **Audit effects:** `control_test.evidence_added` (`{control, evidence_id, attachment_id, snapshot}`); a snapshot also writes `attachment.uploaded`.
+
+#### POST /api/v1/control-tests/{test_id}/submit
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `controls.test`; the tester only. Draft or returned to `submitted`; the test is then frozen until it is signed off or returned.
+- **Request schema:** Path: `test_id`. No body.
+- **Response schema:** 200 `ControlTestDetail`.
+- **Validation:** needs the sample (422 `validation_error`), the steps (422 `validation_error`) and at least one piece of evidence (422 `evidence_required`); status draft or returned (409 `invalid_status`).
+- **Permissions:** `controls.test` in the test's company.
+- **Segregation of duties:** the tester submits; someone else decides.
+- **Error handling:** 401; 404; 403 `forbidden` (not the tester); 409 `invalid_status`; 422 `validation_error`, `evidence_required`.
+- **Database effects:** Updates `control_tests` (`status`, `submitted_at`).
+- **Audit effects:** `control_test.submitted` (`{control, was, result}`).
+
+#### POST /api/v1/control-tests/{test_id}/signoff
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `controls.signoff`. Accept a submitted test: `submitted` to `signed_off`; the test is then frozen. A signed-off **deficient** test offers "Raise finding" to a `findings.raise` holder.
+- **Request schema:** Path: `test_id`. Body `SignoffBody`: `comment`: string (min length 1; max length 1000) or null.
+- **Response schema:** 200 `ControlTestDetail`.
+- **Validation:** status `submitted` (409 `invalid_status`, checked first); then the signer is not the tester (403 `segregation_of_duties`).
+- **Permissions:** `controls.signoff` in the test's company (`GROUP_FD`, `FD`, `FC`).
+- **Segregation of duties:** the signer differs from the tester: engine, API and a database trigger (`trg_control_signoffs_signer_not_tester`).
+- **Error handling:** 401; 404; 403 `forbidden`; 403 `segregation_of_duties`; 409 `invalid_status`; 422 list body.
+- **Database effects:** Inserts a `control_signoffs` row (`accepted`), then updates `control_tests.status` to `signed_off` (a trigger refuses the status without the sign-off row).
+- **Audit effects:** `control_test.signed_off` (`{control, decision, result, tested_by, comment}`).
+
+#### POST /api/v1/control-tests/{test_id}/return
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `controls.signoff`. Return a submitted test to the tester with a reason: `submitted` to `returned`; the tester may change it and submit again.
+- **Request schema:** Path: `test_id`. Body `ReturnBody`: `reason`: string (min length 3; max length 500), required.
+- **Response schema:** 200 `ControlTestDetail`.
+- **Validation:** as sign-off (status first, then not the tester); the reason is stored as the sign-off comment.
+- **Permissions:** `controls.signoff` in the test's company.
+- **Segregation of duties:** as sign-off.
+- **Error handling:** 401; 404; 403 `forbidden`; 403 `segregation_of_duties`; 409 `invalid_status`; 422 list body.
+- **Database effects:** Inserts a `control_signoffs` row (`returned`, with the comment), then updates `control_tests.status` to `returned`.
+- **Audit effects:** `control_test.returned` (same `detail_json` keys as sign-off).
+
+### 28.6 Evidence files
+
+Files are uploaded as **base64 JSON** (no new dependency, plan D11): at most 2 MB; PDF, PNG, JPEG, CSV or TXT; stored content-addressed by SHA-256 under `NSIMBE_EVIDENCE_DIR`, never executed, never rendered.
+
+#### POST /api/v1/attachments
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs a permission that attaches evidence in the company: `controls.test`, `findings.raise`, `findings.close`, `findings.respond` or `compliance.complete`. Upload an evidence file for later attachment to a control test, finding, action or compliance item.
+- **Request schema:** Body `AttachmentUpload`: `company_id` (required); `filename`: string (max length 100); `content_type`: string (max length 100); `content_base64`: string (min length 1; max length 3000000). The schema declares `filename` and `content_type` with a minimum length of 0; the engine refuses an empty name or type (422 `attachment_rejected`).
+- **Response schema:** 201 `AttachmentView`: `id`, `company_id`, `filename`, `content_type`, `size_bytes`, `sha256`, `uploaded_by`, `uploaded_at`, `download_url`, `allowed_actions`.
+- **Validation:** the name is reduced to a safe basename (directories dropped, unsafe characters replaced by `_`, at most 100 characters, extension kept); the declared type is one of `application/pdf`, `image/png`, `image/jpeg`, `text/csv`, `text/plain`; the extension matches the type; the magic bytes match (a PDF, PNG or JPEG signature; a text file is valid UTF-8 without NUL bytes); the content is valid base64, not empty and at most 2 MB. Any failure is 422 `attachment_rejected` with the reason in `message`.
+- **Permissions:** one of the five permissions above in the company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found` (company not accessible); 403 `forbidden`; 422 `attachment_rejected`; 422 list body.
+- **Database effects:** Inserts one `attachments` row (insert-only) and writes the file once, atomically, at `<evidence dir>/<first two hex>/<sha256>`; an identical file is not written twice.
+- **Audit effects:** `attachment.uploaded` (entity `attachment`; `{filename, content_type, size_bytes, sha256}`).
+
+#### GET /api/v1/attachments/{attachment_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs a read permission in the file's company: `controls.read`, `findings.read`, `compliance.read` or `audit.read`. The file's details with its SHA-256.
+- **Request schema:** Path: `attachment_id`.
+- **Response schema:** 200 `AttachmentView`.
+- **Validation:** a file of another company is 404.
+- **Permissions:** any of the four read permissions in the file's company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `attachments`.
+- **Audit effects:** None.
+
+#### GET /api/v1/attachments/{attachment_id}/download
+
+- **Method:** GET. Success status: 200 (`application/octet-stream`).
+- **Purpose:** As the details route. The stored bytes are re-checked against the recorded SHA-256 and sent as an attachment (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`); a browser never renders them.
+- **Request schema:** Path: `attachment_id`.
+- **Response schema:** 200 binary file.
+- **Validation:** the stored file exists and still hashes to `sha256`.
+- **Permissions:** as the details route.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found`; 404 `attachment_file_missing` (the row exists, the file does not); 403 `forbidden`; 409 `attachment_integrity_failed` (the stored bytes changed); 422 list body.
+- **Database effects:** Read-only; reads the file.
+- **Audit effects:** None (a download is not audited).
+
+### 28.7 Audit log
+
+The audit log is **insert-only** (triggers), not tamper-proof. Every Day 9 action writes through the common `record_audit_event()`; the earlier per-module helpers keep working.
+
+#### GET /api/v1/audit-logs
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `audit.read` (in `company_id` when given, else in at least one company). The audit log, filtered, newest first. The caller sees the rows of the companies where they hold `audit.read`; rows that belong to no company (logins, backups) are added for callers whose role is `AUDITOR` or `SYS_ADMIN` (in the seed only the Auditor holds `audit.read`, so only the Auditor reaches them).
+- **Request schema:** Query: `company_id`, `user_id`: integers, optional; `action`: exact action name (max length 60); `entity_type`, `entity_id`: strings (max length 60); `date_from`, `date_to`: dates, inclusive days; `limit`: integer (min 1; max 200; default 50); `offset`: integer (min 0; max 10000000; default 0).
+- **Response schema:** 200 `AuditPage`: `items[]` `AuditRow` (`id`, `occurred_at`, `actor` (`UserRef` or null), `company_id`, `action`, `entity_type`, `entity_id`, `detail` object or null), `total`, `limit`, `offset`, `allowed_actions` (`export` for an `audit.export` holder).
+- **Validation:** `date_from` after `date_to` is 422 `invalid_date_range`.
+- **Permissions:** `audit.read` (`GROUP_FD`, `FD`, `FC`, `AUDITOR`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404 `not_found` (a `company_id` the caller cannot access); 403 `forbidden`; 422 `invalid_date_range`; 422 list body.
+- **Database effects:** Read-only: `audit_logs`.
+- **Audit effects:** None.
+
+#### GET /api/v1/audit-logs/export
+
+- **Method:** GET. Success status: 200 (`text/csv`, attachment `audit-log.csv`).
+- **Purpose:** Needs `audit.export`. The same filters as the viewer without paging, at most 100,000 rows. Columns: `id`, `occurred_at`, `actor_user_id`, `company_id`, `action`, `entity_type`, `entity_id`, `detail_json`. Cells a spreadsheet could read as a formula (starting `=`, `+`, `-`, `@`, tab or carriage return) are prefixed with an apostrophe. Headers: `X-Row-Count`, `X-Truncated` (`true` when the file was cut at the limit), `X-Content-Type-Options: nosniff`.
+- **Request schema:** Query as `/audit-logs`, without `limit` and `offset`: `company_id`, `user_id`, `action`, `entity_type`, `entity_id`, `date_from`, `date_to`, all optional.
+- **Response schema:** 200 CSV text.
+- **Validation:** `invalid_date_range` as above.
+- **Permissions:** `audit.export` in the scope (`GROUP_FD`, `FD`, `FC`, `AUDITOR`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 `invalid_date_range`; 422 list body.
+- **Database effects:** Reads `audit_logs`, then inserts one audit row.
+- **Audit effects:** `audit_log.exported` (entity `audit_log`; `{rows, total_matching, company_id, user_id, action, ...}`), written after the file is built, so it is not in the file.
+
+#### GET /api/v1/audit-trail
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `audit.read`. Everything that happened to one record, **oldest first**, with the actor: for example `entity_type` `financial_period` and a period id (every close attempt, the close, a reopening), `control_test` and a test id (created, evidence added, submitted, signed off) or `journal_header` and a journal id (prepared, submitted, approved, posted).
+- **Request schema:** Query: `entity_type`: string (min length 1; max length 60), required; `entity_id`: string (min length 1; max length 60), required; `company_id`: integer, optional.
+- **Response schema:** 200 `TrailPage`: `entity_type`, `entity_id`, `items[]` `AuditRow`, `total`.
+- **Validation:** the same scope as the viewer: rows of companies the caller may read, plus company-less rows for the Auditor.
+- **Permissions:** `audit.read`.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `audit_logs`.
+- **Audit effects:** None.
+
+### 28.8 Audit findings
+
+Raised by the Auditor; owned by a finance user who holds `findings.respond` (an auditor can never own a remediation); closed by the Auditor, never the owner. Status flow: `open`, `responded` (the owner, with at least one action), `remediated` (every action done), `closed` (then frozen). References are `AF-<entity>-<year>-<nnn>`. Overdue is computed against the demo date.
+
+#### GET /api/v1/audit-findings
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `findings.read`. The findings of a company, newest first.
+- **Request schema:** Query: `company_id` (required); `status`: `open`, `responded`, `remediated` or `closed`; `severity`: `low`, `medium` or `high`; `owner_user_id`: integer; `overdue`: boolean (default false; only findings with an open action due before the demo date).
+- **Response schema:** 200 `FindingPage`: `items[]` `FindingSummary` (reference, title, severity, status, owner, raiser, closer, links, `action_count`, `open_action_count`, `overdue_action_count`, `overdue`, `allowed_actions`), `total`.
+- **Validation:** none beyond the schema.
+- **Permissions:** `findings.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `AUDITOR`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `audit_findings`, `audit_actions`.
+- **Audit effects:** None.
+
+#### POST /api/v1/audit-findings
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `findings.raise`. Raise a finding with title, severity, description and recommendation, optionally linked to a control, a control test and/or a close attempt of the same company, with an owner.
+- **Request schema:** Body `FindingCreate`: `company_id`, `title` (max 200), `severity`, `description`, `recommendation` (max 2000 each), `owner_user_id` (required); `control_id`, `control_test_id`, `close_attempt_id` (integers or null).
+- **Response schema:** 201 `FindingDetail` (the summary plus `description`, `recommendation`, `actions[]`, `evidence[]`, `closing_comment`).
+- **Validation:** the linked records exist in the company (404 otherwise; a control test of a different control is 422 `validation_error`); the owner is an active user who holds `findings.respond` in the company and is not the auditor raising it (422 `invalid_owner`: an auditor can never own a finding).
+- **Permissions:** `findings.raise` in the company (`AUDITOR`).
+- **Segregation of duties:** the raiser cannot own the finding; the closer will differ from the owner.
+- **Error handling:** 401; 404 `not_found`; 403 `forbidden`; 422 `invalid_owner`; 422 `validation_error`; 422 list body.
+- **Database effects:** Inserts one `audit_findings` row (`open`; a trigger refuses any other starting status; links must be of the finding's company).
+- **Audit effects:** `audit_finding.raised` (entity `audit_finding`; `{reference, severity, owner_user_id, control_id, control_test_id, ...}`).
+
+#### GET /api/v1/audit-findings/{finding_id}
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `findings.read`. One finding with its actions, evidence and closing comment. Each action and the finding carry `allowed_actions` (`add_action`, `respond`, `remediate`, `add_evidence`, `close`, `complete`): what the server would accept from the caller now.
+- **Request schema:** Path: `finding_id`.
+- **Response schema:** 200 `FindingDetail`.
+- **Validation:** the finding must be of a company the caller can access.
+- **Permissions:** `findings.read` in the finding's company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `audit_findings`, `audit_actions`, `audit_evidence`, `attachments`.
+- **Audit effects:** None.
+
+#### POST /api/v1/audit-findings/{finding_id}/actions
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `findings.respond`; only the **finding's owner** adds actions. A remediation action with a description, an owner and a due date.
+- **Request schema:** Path: `finding_id`. Body `ActionCreate`: `description` (max 2000), `owner_user_id`, `due_date` (all required).
+- **Response schema:** 201 `FindingDetail`.
+- **Validation:** the caller is the owner (403 `forbidden` otherwise); the action owner is an active user holding `findings.respond` in the company (422 `invalid_owner`); the finding is `open` or `responded` (409 `invalid_status`; a trigger refuses it on a remediated or closed finding).
+- **Permissions:** `findings.respond` in the company (`FD`, `FC`, `FM`).
+- **Segregation of duties:** an auditor cannot own an action.
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 422 `invalid_owner`; 422 `validation_error`; 422 list body.
+- **Database effects:** Inserts one `audit_actions` row (`open`).
+- **Audit effects:** `audit_action.added` (entity `audit_finding`; `{reference, action_id, owner_user_id, due_date}`).
+
+#### POST /api/v1/audit-actions/{action_id}/complete
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `findings.respond`; the **action's owner or the finding's owner**. Completes an action with a note and an optional evidence attachment.
+- **Request schema:** Path: `action_id`. Body `ActionComplete`: `note` (max 2000, required); `attachment_id`: integer or null (same company).
+- **Response schema:** 200 `FindingDetail`.
+- **Validation:** 409 `invalid_status` once the action is done or when the finding is remediated or closed; an attachment of another company is 404.
+- **Permissions:** `findings.respond` in the company.
+- **Segregation of duties:** none beyond ownership.
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 422 `validation_error`; 422 list body.
+- **Database effects:** Updates `audit_actions` (`status` `done`, `completed_by`, `completed_at`); a given attachment is also linked as `audit_evidence`.
+- **Audit effects:** `audit_action.completed` (entity `audit_action`; `{reference, finding_id, note, attachment_id}`).
+
+#### POST /api/v1/audit-findings/{finding_id}/evidence
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `findings.respond`; the finding's owner or one of its action owners. Attach an uploaded file to the finding or to one of its actions.
+- **Request schema:** Path: `finding_id`. Body `FindingEvidenceCreate`: `attachment_id` (required); `action_id`: integer or null.
+- **Response schema:** 201 `FindingDetail`.
+- **Validation:** the attachment belongs to the finding's company and the action to the finding (404 otherwise); not once the finding is closed (409).
+- **Permissions:** `findings.respond` in the company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 422 list body.
+- **Database effects:** Inserts one `audit_evidence` row (insert-only).
+- **Audit effects:** `audit_finding.evidence_added` (`{reference, evidence_id, attachment_id, action_id}`).
+
+#### POST /api/v1/audit-findings/{finding_id}/respond
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `findings.respond`; the finding's owner only. `open` to `responded`.
+- **Request schema:** Path: `finding_id`. No body.
+- **Response schema:** 200 `FindingDetail`.
+- **Validation:** at least one action (422 `actions_required`); status `open` (409 `invalid_status`).
+- **Permissions:** `findings.respond` in the company.
+- **Segregation of duties:** none beyond ownership.
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 422 `actions_required`; 422 list body.
+- **Database effects:** Updates `audit_findings.status` to `responded` (a trigger needs an action to exist).
+- **Audit effects:** `audit_finding.responded` (`{reference}`).
+
+#### POST /api/v1/audit-findings/{finding_id}/remediate
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `findings.respond`; the finding's owner only. Declares the finding remediated: `responded` to `remediated`.
+- **Request schema:** Path: `finding_id`. No body.
+- **Response schema:** 200 `FindingDetail`.
+- **Validation:** every action must be done (409 `actions_open`); status `responded` (409 `invalid_status`).
+- **Permissions:** `findings.respond` in the company.
+- **Segregation of duties:** the owner declares it; the Auditor verifies and closes it.
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 409 `actions_open`; 422 list body.
+- **Database effects:** Updates `audit_findings.status` to `remediated` (a trigger requires every action done).
+- **Audit effects:** `audit_finding.remediated` (`{reference, actions}`).
+
+#### POST /api/v1/audit-findings/{finding_id}/close
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `findings.close` (the Auditor). Verifies and closes a remediated finding with a closing comment and an optional evidence attachment (for example the close attempt that shows the fix): `remediated` to `closed`; a closed finding is frozen.
+- **Request schema:** Path: `finding_id`. Body `FindingClose`: `comment` (max 1000, required); `attachment_id`: integer or null.
+- **Response schema:** 200 `FindingDetail`.
+- **Validation:** status `remediated` (409 `invalid_status`, checked first); the closer is not the owner (403 `segregation_of_duties`).
+- **Permissions:** `findings.close` in the company (`AUDITOR`).
+- **Segregation of duties:** the closer differs from the owner: engine, API and a database CHECK (`ck_audit_findings_closer_not_owner`).
+- **Error handling:** 401; 404; 403 `forbidden`; 403 `segregation_of_duties`; 409 `invalid_status`; 422 list body.
+- **Database effects:** Updates `audit_findings` (`status` `closed`, `closed_by`, `closed_at`); a given attachment is linked as `audit_evidence`.
+- **Audit effects:** `audit_finding.closed` (`{reference, comment, attachment_id}`).
+
+### 28.9 Compliance calendar
+
+#### GET /api/v1/compliance-calendar
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `compliance.read`. The occurrences of a company's obligations (UK PAYE/RTI, CIS monthly return, VAT quarterly, Companies House confirmation statement and annual accounts, CT600, German UStVA, AE VAT, and the internal month-end close) from `date_from` to `date_to`, oldest first. **Deadlines are illustrative, not legal advice; only filing dates are listed.** The status is computed against the demo date.
+- **Request schema:** Query: `company_id` (required); `date_from`, `date_to`: dates, optional; `status`: `upcoming`, `due`, `overdue` or `completed`, optional.
+- **Response schema:** 200 `CompliancePage`: `items[]` `ComplianceItem` (obligation code and name, authority, frequency, due rule, owner role, `period_label`, `due_date`, `status`, `days_until_due`, completion fields, `read_live_from_period`, `period_status`, `illustrative`, `allowed_actions`), `total`, `demo_date`, `labels`.
+- **Validation:** the month-end close item is completed when its period is closed (read live) and cannot be completed by hand.
+- **Permissions:** `compliance.read` in the company (`GROUP_FD`, `FD`, `FC`, `FM`, `HR_PAYROLL`, `AUDITOR`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body (an unknown `status`).
+- **Database effects:** Read-only: `compliance_calendar`, `compliance_obligations`, `financial_periods`.
+- **Audit effects:** None.
+
+#### POST /api/v1/compliance-calendar/{item_id}/complete
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `compliance.complete`. Completes an item with a reference (for example a submission receipt number) and/or an evidence attachment of the same company.
+- **Request schema:** Path: `item_id`. Body `ComplianceComplete`: `reference`: string (min length 1; max length 100) or null; `attachment_id`: integer or null. At least one is required.
+- **Response schema:** 200 `ComplianceItem`.
+- **Validation:** a reference or an attachment (422 `validation_error`); an attachment of another company is 404; 409 `invalid_status` when already completed; 409 `completed_by_period_close` for the month-end close item.
+- **Permissions:** `compliance.complete` in the item's company (`FC`, `FM`, `HR_PAYROLL`).
+- **Segregation of duties:** none (completing a filing record is not an approval).
+- **Error handling:** 401; 404; 403 `forbidden`; 409 `invalid_status`; 409 `completed_by_period_close`; 422 `validation_error`; 422 list body.
+- **Database effects:** Updates `compliance_calendar` (`status` `completed`, `completed_by`, `completed_at`, `reference`, `attachment_id`); a completed row is frozen (trigger).
+- **Audit effects:** `compliance_item.completed` (entity `compliance_item`; `{obligation, period_label, due_date, reference, attachment_id}`).
+
+### 28.10 Access and the approval matrix
+
+All four routes are read-only: access and the matrix change by migration or seed, **not in the application** (no role editing).
+
+#### GET /api/v1/access/role-permissions
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `access.read` in at least one company. Every role with the permissions it holds and every permission with the roles that hold it, read live from the grants.
+- **Request schema:** none.
+- **Response schema:** 200 `RolePermissionMatrix`: `roles[]` (`code`, `name`, `permissions[]`), `permissions[]` (`code`, `module`, `roles[]`), `allowed_actions`.
+- **Validation:** none.
+- **Permissions:** `access.read` (`GROUP_FD`, `FD`, `FC`, `AUDITOR`, `SYS_ADMIN`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 403 `forbidden`.
+- **Database effects:** Read-only: `roles`, `permissions`, `role_permissions`.
+- **Audit effects:** None.
+
+#### GET /api/v1/access/users
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `access.read` in the company. For each active user with a role in force there today: the roles and every permission they give in that company (group-scope roles count in every company).
+- **Request schema:** Query: `company_id` (required).
+- **Response schema:** 200 `UserAccessPage`: `items[]` `UserAccess` (user, company, `roles[]`, `permissions[]`), `total`.
+- **Validation:** none beyond the schema.
+- **Permissions:** `access.read` in the company.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `users`, `user_roles`, `roles`, `role_permissions`.
+- **Audit effects:** None.
+
+#### GET /api/v1/access/sod-conflicts
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `access.read` in the company. Each user who effectively holds **both** permissions of a rule in `sod_rules` (17 seeded rules), with the risk and whether a per-document check mitigates it. Computed live; nothing is stored. A test requires **zero unmitigated conflicts** in the seed.
+- **Request schema:** Query: `company_id` (required).
+- **Response schema:** 200 `SodConflictPage`: `items[]` `SodConflictView` (user, rule code and name, the two permissions, `risk`, the roles that give each, `mitigation`, `mitigated`, `mitigation_text`, `status` `mitigated` or `unmitigated`), `total`, `unmitigated_count`.
+- **Validation:** none beyond the schema.
+- **Permissions:** `access.read` in the company.
+- **Segregation of duties:** this is the report on them.
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `sod_rules`, grants and assignments.
+- **Audit effects:** None.
+
+#### GET /api/v1/approval-matrix
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `access.read` in the company. For each document type the amount bands (functional currency, **inclusive**, a missing maximum is open-ended) and the roles that may approve in each. Enforced by `validate_approval()` in the approve action of every hooked document type (403 `approval_limit_exceeded`; no band covering the amount fails closed with `approval_matrix_missing`). **The thresholds are synthetic demonstration values.** Document types: `manual_journal`, `ap_invoice`, `ap_payment_approve`, `ap_payment_release`, `ar_invoice`, `ar_receipt`, `bank_adjustment`, `suspense_clearance`, `fx_revaluation`, `payroll_run`, `expense_claim_finance`, `period_close`, `period_reopen`.
+- **Request schema:** Query: `company_id` (required).
+- **Response schema:** 200 `ApprovalMatrixPage`: `items[]` `ApprovalBand` (`document_type`, `label`, `currency_code`, `min_amount_minor`, `max_amount_minor`, `min_amount`, `max_amount`, `approver_roles[]`, `note`), `total`, `labels` (the sentence that the thresholds are synthetic and change by migration or seed only).
+- **Validation:** none beyond the schema.
+- **Permissions:** `access.read` in the company.
+- **Segregation of duties:** none (the per-document preparer-is-not-approver rules still apply separately).
+- **Error handling:** 401; 404; 403 `forbidden`; 422 list body.
+- **Database effects:** Read-only: `approval_matrix`.
+- **Audit effects:** None.
+
+### 28.11 Backups
+
+#### GET /api/v1/backups
+
+- **Method:** GET. Success status: 200.
+- **Purpose:** Needs `backups.read`. The backup history, newest first. `recoverable` is true **only when the backup was restored into a temporary database and verified** (`verify_status` `verified`); `status_text` says so in words ("Recoverable - restored and verified at ...", "Not yet verified", "Verification failed").
+- **Request schema:** none.
+- **Response schema:** 200 `BackupPage`: `items[]` `BackupView` (`file_name`, `size_bytes`, `sha256`, `alembic_revision`, `table_counts`, `ledger_fingerprint`, creator, `created_at`, `verify_status`, verifier, `verified_at`, `verify_detail`, `recoverable`, `status_text`, `allowed_actions`), `total`, `allowed_actions` (`create` for a `backups.manage` holder), `labels`.
+- **Validation:** none.
+- **Permissions:** `backups.read` or `backups.manage` (`GROUP_FD`, `FD`, `FC`, `AUDITOR`, `SYS_ADMIN`).
+- **Segregation of duties:** none.
+- **Error handling:** 401; 403 `forbidden`.
+- **Database effects:** Read-only: `backup_history`.
+- **Audit effects:** None.
+
+#### POST /api/v1/backups
+
+- **Method:** POST. Success status: 201.
+- **Purpose:** Needs `backups.manage` (the System Administrator). Takes an SQLite **online backup** of the running database into the backup directory (`NSIMBE_BACKUP_DIR`, default `data/backups/`) and records its size, SHA-256, Alembic revision, per-table row counts and the ledger fingerprint as `not_verified` (**not recoverable yet**).
+- **Request schema:** none.
+- **Response schema:** 201 `BackupView`.
+- **Validation:** the directory must be usable and the database file-based (422 `backup_dir_unusable` when the directory cannot be used; 422 `backup_unsupported` for a non-file database).
+- **Permissions:** `backups.manage` (`SYS_ADMIN`).
+- **Segregation of duties:** the System Administrator holds no finance approval permission (eleven seeded `sod_rules` pair `backups.manage` with the finance approval permissions and `periods.close`, so the report would flag any user who held both).
+- **Error handling:** 401; 403 `forbidden`; 422 `backup_dir_unusable`; 422 `backup_unsupported`.
+- **Database effects:** Inserts one `backup_history` row and writes the backup file.
+- **Audit effects:** `backup.created` (entity `backup`; `{file_name, size_bytes, sha256, alembic_revision, ledger_fingerprint}`; no company).
+
+#### POST /api/v1/backups/{backup_id}/verify
+
+- **Method:** POST. Success status: 200.
+- **Purpose:** Needs `backups.manage`. Restores the file into a temporary database, runs `PRAGMA integrity_check` and compares the Alembic revision, row counts and ledger fingerprint with what was recorded: `verified` (recoverable) or `failed` (every difference listed in `verify_detail`). **A failed check is a result, returned with 200 and stored**; the temporary copy is always deleted.
+- **Request schema:** Path: `backup_id`. No body.
+- **Response schema:** 200 `BackupView`.
+- **Validation:** a backup is verified once (409 `already_verified`); the file must exist (a missing or corrupted file gives a `failed` result, not an error).
+- **Permissions:** `backups.manage`.
+- **Segregation of duties:** none.
+- **Error handling:** 401; 403 `forbidden`; 404 `not_found`; 409 `already_verified`; 422 `backup_dir_unusable` (the backup directory cannot be read or a temporary copy cannot be made); 422 list body.
+- **Database effects:** Updates the verify columns of one `backup_history` row (`verify_status`, `verified_by`, `verified_at`, `verify_detail`) once; identity columns are frozen (trigger).
+- **Audit effects:** `backup.verified` or `backup.verify_failed` (entity `backup`; `{file_name, result, detail}`).
+
+### 28.12 Changed Day 2 to Day 8 endpoints
+
+No path, method or schema changed. Two behaviours changed:
+
+1. **Eleven approve and release operations now call the approval matrix** (`validate_approval()`; plan D9). After the route's own status and preparer-is-not-approver checks, the approver's roles in the company are checked against the band covering the document's **functional** amount; a refusal is **403 `approval_limit_exceeded`** (or `approval_matrix_missing`) with the band, the required roles and the approver's roles in `detail`, and **nothing changes**:
+
+| Operation | Document type |
+|---|---|
+| `POST /journals/{journal_id}/approve` (source `manual` only; the opening-balance journal keeps its own permission) | `manual_journal` |
+| `POST /supplier-invoices/{invoice_id}/approve` | `ap_invoice` |
+| `POST /payment-batches/{batch_id}/approve` | `ap_payment_approve` |
+| `POST /payment-batches/{batch_id}/release` | `ap_payment_release` |
+| `POST /customer-invoices/{invoice_id}/approve` | `ar_invoice` |
+| `POST /customer-receipts/{receipt_id}/approve` | `ar_receipt` |
+| `POST /reconciliations/{reconciliation_id}/adjustments/{adjustment_id}/approve` | `bank_adjustment` |
+| `POST /suspense-items/{item_id}/clearance/approve` | `suspense_clearance` |
+| `POST /fx-revaluations/{revaluation_id}/approve` | `fx_revaluation` |
+| `POST /payroll-runs/{run_id}/approve` | `payroll_run` |
+| `POST /expense-claims/{claim_id}/finance-approve` | `expense_claim_finance` |
+
+   The seeded bands keep today's approver roles up to 1,000,000.00 (MIEG 1,150,000.00 EUR; MPME 4,600,000.00 AED) and allow only `FD` or `GROUP_FD` above. The largest approval in the frozen bar's journeys is below the first threshold, so every bar flow keeps its approver (`test_d9_bar_approvals.py`). `POST /period-close/attempts` and `POST /periods/{id}/reopen` use the same check (`period_close`, `period_reopen`).
+2. **A closed period rejects every journal-producing route.** After a period closes, a journal dated in it is refused: a manual journal draft, submit or post (Day 2 validation reason `period_closed`, 422), and the AP invoice and payment, AR invoice and receipt, bank adjustment, suspense clearance, FX revaluation, payroll run, expense claim and project retention and work-in-progress routes (409 `period_not_open`), nothing saved. A second close of a closed period is 409 `period_already_closed`. A direct `ledger_entries` insert is refused by the database trigger. The following period (still open) keeps accepting journals.
+
+## 29. Day 9 audit actions
+
+Every Day 9 create, upload, edit, submit, sign-off, return, close attempt, close, reopen, finding step, completion, backup and verify writes to `audit_logs` in the same transaction as the change, through the common `record_audit_event(session, actor_user_id, company_id, action, entity_type, entity_id, detail)`: `action` is `{entity}.{verb}`, `entity_id` the record id as text, `company_id` the record's company (none for a backup), `detail_json` a JSON object. Reads (the close page, lists, trails, the matrix, downloads) and refused actions are **not** audited; the CSV export is. A refused action rolls back with its audit row. Day 9 posts no journal, so no `journal.*` row is written by it. From revision 0009 the audit table is insert-only (`DATABASE_DESIGN.md` 15.5): it is not tamper-proof.
+
+| `entity_type` | `action` written | Written by | Typical `detail_json` keys |
+|---|---|---|---|
+| `financial_period` | `period_close.attempted` | `POST /period-close/attempts` | `period`, `attempt_id`, `attempt_number`, `result`, `failing_controls`, `controls` |
+| `financial_period` | `period.closed` | `POST /period-close/attempts` (passed) | `period`, `attempt_id`, `attempt_number`, `signoff_id` |
+| `financial_period` | `period.reopened` | `POST /periods/{id}/reopen` | `period`, `reason`, `signoff_id` |
+| `control_test` | `control_test.recorded` | `POST /period-close/attempts` (one per control) | `control`, `result`, `attempt_id`, `period` |
+| `control_test` | `control_test.created`, `control_test.updated`, `control_test.evidence_added`, `control_test.submitted`, `control_test.signed_off`, `control_test.returned` | the manual test routes | `control`, `period_id`, `result`; `changed`; `evidence_id`, `attachment_id`, `snapshot`; `was`; `decision`, `tested_by`, `comment` |
+| `attachment` | `attachment.uploaded` | `POST /attachments` (and an access-review snapshot) | `filename`, `content_type`, `size_bytes`, `sha256` |
+| `audit_finding` | `audit_finding.raised`, `audit_action.added`, `audit_finding.responded`, `audit_finding.evidence_added`, `audit_finding.remediated`, `audit_finding.closed` | the finding routes (`audit_action.added` is written against the finding) | `reference`, `severity`, `owner_user_id`, links; `action_id`, `owner_user_id`, `due_date`; `evidence_id`, `attachment_id`, `action_id`; `actions`; `comment`, `attachment_id` |
+| `audit_action` | `audit_action.completed` | `POST /audit-actions/{id}/complete` | `reference`, `finding_id`, `note`, `attachment_id` |
+| `compliance_item` | `compliance_item.completed` | `POST /compliance-calendar/{id}/complete` | `obligation`, `period_label`, `due_date`, `reference`, `attachment_id` |
+| `backup` | `backup.created`, `backup.verified`, `backup.verify_failed` | `POST /backups`, `POST /backups/{id}/verify` | `file_name`, `size_bytes`, `sha256`, `alembic_revision`, `ledger_fingerprint`; `result`, `detail` |
+| `audit_log` | `audit_log.exported` | `GET /audit-logs/export` | `rows`, `total_matching`, `company_id`, `user_id`, `action`, the filters |
+
+The close story for a period is read with `GET /audit-trail?entity_type=financial_period&entity_id=<period id>` (attempts, close, reopen) together with the trails of the records that were fixed on the way (the revaluation, the suspense clearance), each in the order the actions happened, with the actor. The eleven approval decisions the approval matrix now guards keep their own audit actions (Days 2 to 8): a refusal writes nothing.
+
+## 30. Day 9 limits and plan versus implementation
+
+Where the code differs from `docs/architecture/day-09-plan.md`, the code is described above. The differences and limits:
+
+- **`docs/api/openapi.json` and the code agree.** The committed file is checked against `create_app().openapi()` by `backend/tests/test_docs_openapi.py` and has 319 operations (281 + 38); `DAY9_ROUTES` lists the 38. Every Day 9 operation in this document was compared with the file for method, path, success status, parameters and request and response schema names on 2026-12-02, and the schema field rows in 28.3 were generated from the file's components (56 new schema names; no existing schema changed).
+- **The plan's endpoint table is built as listed, plus two routes.** `PUT /control-tests/{test_id}` (edit your draft or returned test) and `POST /audit-findings/{finding_id}/remediate` (the owner's step between responded and closed; the plan's table listed respond and close only) exist. 38 routes in all.
+- **Per-company permissions are checked inside the services**, not by a route-level declaration; the permission acceptance test holds a declared route-to-permission table (`backend/tests/d9_routes.py`) and asserts that it covers every non-GET route in `openapi.json`, then probes every role without the permission (403, or 404 under company isolation, with no row changed) and, for every approve-type route, the preparer (403 `segregation_of_duties`).
+- **The auditor's evidence.** `controls.test` is granted to the Auditor so that the Auditor can record the **user access review** test; the service refuses the Auditor any other control (403 `forbidden`), and refuses the finance roles the access review.
+- **Findings need an owner who can respond.** The owner and every action owner must hold `findings.respond` in the company (422 `invalid_owner`), which an auditor never does.
+- **Schema quirks.** `AttachmentUpload.filename`, `content_type` and `EvidenceCreate.description` declare a minimum length of 0 in OpenAPI; the engines refuse blanks (422 `attachment_rejected`, 422 `validation_error`).
+- **Company-less audit rows.** The viewer adds rows that belong to no company (logins, backups) for the `AUDITOR` and `SYS_ADMIN` roles; `SYS_ADMIN` does not hold `audit.read` in the seed, so in practice only the Auditor sees them.
+- **Failed verification is a 200.** `POST /backups/{id}/verify` answers 200 with `verify_status` `failed` and the differences in `verify_detail`; only an unknown id (404) or a second verification (409 `already_verified`) are errors.
+- **Not built (stated, plan D13):** year-end close and the retained-earnings transfer; `period_close_tasks`, `approval_requests` and `document_register` tables; **role editing** (access is a read-only view and a live SoD report; the quarterly user access review is a manual control whose evidence is the access report snapshot); multi-approver chains; an editable approval matrix (changes by migration or seed); a tamper-evident hash chain on the audit log; **restore through the API** (an offline script only: no route restores the live database); scheduled or off-machine backups; statutory compliance deadlines (the calendar is illustrative and lists filing dates only); multipart uploads (JSON base64, at most 2 MB, PDF, PNG, JPEG, CSV, TXT); group consolidation (a Day 8 gap).
+- **Demonstration scale.** The demo data is small and synthetic; the close, the controls, the findings and the calendar were exercised on it, not on a production volume.
+- **Bar scope.** Scenario H's close (the nine controls, close attempt 1 blocked by CC6 and CC8, attempt 2 passed, period closed, the journals E-J1 and H-J5 and the closing statements) is asserted by the Day 9 tests from the bar YAML at run time against these routes in an isolated close-world database; this document states no bar figure.

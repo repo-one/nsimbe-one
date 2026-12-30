@@ -9,7 +9,7 @@ import ap_world
 import gl_world
 import project_world as pw_
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError
 
 from app.engines.errors import DocumentError
@@ -17,8 +17,10 @@ from app.engines.projects import budgets, forecasts, margin, take_on, variations
 from app.models import (
     AuditLog,
     FinancialPeriod,
+    Project,
     ProjectForecast,
     ProjectForecastLine,
+    ProjectTakeOn,
     WorkInProgress,
 )
 
@@ -191,6 +193,10 @@ def test_take_on_validation(pw):
     }
     with refused("take_on_period_not_closed", 422):
         take_on.prepare_take_on(pw.session, pw.u(PREPARER), base | {"take_on_date": "2026-10-15"})
+    with refused("take_on_period_not_closed", 422):  # go-live is the first open date
+        take_on.prepare_take_on(pw.session, pw.u(PREPARER), base | {"take_on_date": "2026-10-01"})
+    with refused("take_on_period_not_closed", 422):  # before go-live but in no closed period
+        take_on.prepare_take_on(pw.session, pw.u(PREPARER), base | {"take_on_date": "2001-01-01"})
     with refused("contingency_not_allowed"):
         take_on.prepare_take_on(pw.session, pw.u(PREPARER), base | {"costs": {"contingency": 5}})
     with refused("empty_take_on"):
@@ -203,6 +209,29 @@ def test_take_on_validation(pw):
     take_on.reject_take_on(pw.session, pw.u(APPROVER), live.id, "Wrong cut-off date")
     again = take_on.prepare_take_on(pw.session, pw.u(PREPARER), base)
     assert again.id != live.id
+
+
+def test_take_on_in_a_period_closed_after_go_live_is_refused(pw):
+    """B6-P1-3: once Day 9 closes October 2026 an October take-on must still be refused."""
+    period = pw.session.scalars(
+        select(FinancialPeriod).where(
+            FinancialPeriod.name == "Oct 2026",
+            FinancialPeriod.company_id == pw.session.get(Project, pw.project_id()).company_id,
+        )
+    ).one()
+    period.status = "closed"
+    pw.session.flush()
+    data = {
+        "project_id": pw.project_id(),
+        "take_on_date": "2026-10-15",
+        "reference": "T-OCT",
+        "costs": {"materials": 100},
+    }
+    with refused("take_on_period_not_closed", 422):
+        take_on.prepare_take_on(pw.session, pw.u(PREPARER), data)
+    assert pw.session.scalar(select(func.count()).select_from(ProjectTakeOn)) == 0
+    # the pre-go-live date still works
+    take_on.prepare_take_on(pw.session, pw.u(PREPARER), data | {"take_on_date": "2026-09-30"})
 
 
 def test_approved_take_on_is_immutable(pw):

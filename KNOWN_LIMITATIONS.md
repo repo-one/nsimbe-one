@@ -1,21 +1,21 @@
 # Known limitations
 
-Updated: Day 7 (2026-11-28). Each entry says what is missing, why, and when it is expected.
+Updated: Day 9 (2026-12-02). Each entry says what is missing, why, and when it is expected.
 
 ## Simulated / synthetic
 - All company, user and organisation data is synthetic. Registration numbers carry a `SYN-` prefix; email addresses use the reserved `.example` domain. No real person or company is represented.
 
 ## Incomplete features
-- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3), Banking and Reconciliation (Day 4), FX and Treasury (Day 5), Project Finance (Day 6), Payroll and Expenses (Day 7), Reporting and FP&A (Day 8). The other destination (Audit and Controls) is shown disabled as "Not built yet".
+- Built: Finance Home, Administration (read-only), General Ledger (Day 2), Accounts Payable, Procurement, Accounts Receivable and an Approvals page (Day 3), Banking and Reconciliation (Day 4), FX and Treasury (Day 5), Project Finance (Day 6), Payroll and Expenses (Day 7), Reporting and FP&A (Day 8), Audit and Controls with period close (Day 9). Every navigation destination is built.
 - No create/edit screens for users, roles, departments or periods on Day 1 (records come from the seed).
 - `subsidiaries` table not built; group facts are `system_settings` rows until consolidation work needs a table.
 - Exchange rates: exact date only, no inverse or cross-rate derivation; a missing pair/date is refused (`rate_not_found`). EURGBP has only the 8 bar rates (CONVENTIONS §4); other pairs have synthetic demo rates for 30 Sep – 30 Nov 2026; further rates are entered by hand (insert-only, no edit or delete). No live market data. Manual journals stay functional-currency only (`foreign_currency_not_supported`); sub-ledger documents may be in a foreign currency and apply the §6 rounding-residue rule.
-- General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are the 12 reference projects for the journal project dimension; Day 6 added project master data, budgets, costs, commitments, forecasts and contracts (see Project finance (Day 6)). From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is a Day 9 control), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
+- General ledger (Day 2): the chart of accounts is the 33 bar accounts, group-wide and read-only in the app (no account maintenance screens). Projects are the 12 reference projects for the journal project dimension; Day 6 added project master data, budgets, costs, commitments, forecasts and contracts (see Project finance (Day 6)). From Day 3 a counterparty code must exist in supplier, customer or contractor master data of the journal's company. Manual journals may still post to the control accounts 1100/2100 (a sub-ledger-only lock is not built; from Day 9 the close controls CC4 and CC5 reconcile each sub-ledger to its control account and block the close on a difference), which can put the sub-ledger out of step with the control account; the data-quality report detects it.
 - Trial balance and ledger are cumulative from the first ledger entry; income and expense are not yet rolled into retained earnings at year end (Day 9). No cached balances or reporting snapshots (Day 8). No pagination on journal, ledger or account lists.
 - Drafts cannot be deleted; a rejected journal is final (start a new one). No "copy journal" action.
 - AP and AR post through the ledger engine from Day 3, bank adjustments and suspense clearances from Day 4, payroll runs, expense claims and expense reimbursements from Day 7.
 - Day 2 database hardening B2-P1-1..5 closed on Day 3 (P0). Remaining raw-SQL gaps: a ledger entry is tied to its line by account, side and functional amount but not by currency, transaction amount or dimensions; the database does not itself check that a journal balances before `posted`; documents and payment batches have no status-transition triggers (the engines own the transitions) (backlog B3-P0-1/2, B3-P1-1).
-- Financial periods: the financial year runs 1 October to 30 September (bar CONVENTIONS s.2). FY2025/26 is seeded `closed` (the 30 Sep 2026 year-end close is taken as done, not performed by the app) and Oct-Nov 2026 `open`; the period-close workflow arrives on Day 9.
+- Financial periods: the financial year runs 1 October to 30 September (bar CONVENTIONS s.2). FY2025/26 is seeded `closed` (the 30 Sep 2026 year-end close is taken as done, not performed by the app) and Oct-Nov 2026 `open`; Day 9 adds the controlled period close (see Audit, controls and period close (Day 9)).
 - `GET /health` on an existing but unmigrated database file returns 500 rather than a structured response (backlog B-P3-7).
 - The 768-1023 px tablet layout is a narrowed desktop layout (no overflow, but crowded); text at 200% on 390 px overflows two filter rows (backlog B-P4-2, B-P4-6).
 - The group view does not show the group reporting currency (GBP); no API field carries it yet (B-P4-1).
@@ -214,6 +214,53 @@ Updated: Day 7 (2026-11-28). Each entry says what is missing, why, and when it i
 - Day 4's suspense clearance stamps `bank_ref` (BT-1004) on both H-J5 lines; scenario H's YAML lists no dimension
   there. Statements are unaffected (B8-L-1).
 - Further non-blocking items: `docs/stage-reports/day-08-backlog.md`.
+
+## Audit, controls and period close (Day 9)
+- **Not built (D13).** Year-end close and the P&L → retained-earnings transfer (FY2025/26 stays seeded `closed`;
+  Day 8 derives retained earnings b/f by date); period-close task lists; a generic approval-request table (each
+  document keeps its own approval state); a document register; **role editing** (roles and grants come from the seed;
+  the Access screen shows the role × permission matrix, effective access, the SoD conflict report and an access review,
+  read-only); multi-approver chains; a tamper-evident hash chain on `audit_logs` (insert-only triggers only); group
+  consolidation (Day 8 gap); **restore through the API** (live restore is `scripts/restore_db.py` only).
+- **Close scope.** The close evaluates the nine bar controls CC1-CC9 live from the ledger and sub-ledgers. It does not
+  block on documents still pending with an October date; after the close they cannot post (`period_not_open`) and must
+  be re-dated (B9-P2-5). Periods close in order and future periods cannot close. Reopen is by FD or Group FD with a
+  reason, never by the person who last closed the period. The closed-period ledger trigger waives `opening_balance`
+  journals (the take-on path), so that waiver is broad at database level. WIP valuations may still be recorded for a
+  closed October because they post no journal. Day 6's take-on rule (no take-on dated on or after go-live) is enforced
+  in the engine only; a raw-SQL insert is not refused (B9-P0-3).
+- **Approval matrix.** One band set per company and document type, inclusive bands, the upper band open-ended; an amount
+  no band covers fails closed (`approval_matrix_missing`). Expense-claim finance approval has no upper band (FD and Group
+  FD do not hold that permission), so a claim above the threshold cannot be approved (B9-P4-3). AP credit notes,
+  reimbursements, FX conversions and intercompany are not matrix document types; the Day 3 approvals queue and
+  `allowed_actions` do not consult the matrix (the approve call does) (B9-P4-4). Bands, SoD rules, the control register
+  and compliance obligations are seed configuration with no edit screens.
+- **Segregation of duties.** SoD rules carry a mitigation reference; "mitigated" means the named system check exists
+  (e.g. approver ≠ preparer), not a compensating manual review. The journal-prepare + period-close pairing held by the
+  Finance Controller is reported as mitigated by the close controls (B9-P4-2).
+- **Audit log.** Day 9 actions write `audit_logs` through `record_audit_event()`; earlier modules keep their own audit
+  helpers, so coverage of Days 1-8 actions is what those days built. Entity-less rows (sign-ins, backups, all-company exports)
+  are shown only to an auditor or system administrator who also holds `audit.read`; in the seed that is the AUDITOR
+  alone (SYS_ADMIN has no `audit.read`). The data-quality checks "audit log empty after the seed" and "Day 9
+  workflow tables empty" fail on any database in use (they are seed-time checks; B9-P6-1).
+- **Findings.** Only the finding's owner adds actions and responds; the owner or an action owner adds evidence; the
+  auditor closes (never the owner). A finding whose owner is deactivated cannot be responded to (no reassignment
+  screen). A close attempt can be linked when the finding is raised, not when it is closed (B9-P7-2).
+- **Evidence.** Uploads are base64 JSON (no multipart dependency), at most 2 MB, PDF/PNG/JPEG/CSV/TXT checked by
+  extension and leading bytes, stored once by content hash under `data/evidence/` (git-ignored). Filenames are display
+  only; Windows reserved names are not rejected (B9-P3-1). No virus scanning, no retention policy, no deletion.
+- **Compliance calendar.** Obligations and deadlines are **illustrative, not legal or tax advice**; the calendar does
+  not compute statutory deadlines, file returns or connect to HMRC, Revenue or the FTA. A completed item is final.
+- **Backups.** SQLite online backup to `data/backups/` (`NSIMBE_BACKUP_DIR`), verified by restoring into a temporary
+  database and comparing integrity, migration head, row counts, the ledger fingerprint, SHA-256 and size; a backup is
+  "recoverable" only after that verification passes, and a failed verification is final (take a new backup). No
+  scheduling, retention, encryption or off-site copy. Backup history and table row counts are system-wide, so a Finance
+  Controller of one company can see them (B9-P7-3).
+- **Shared demo/e2e state.** In the shared e2e database Day 9's close journey (spec 29) imports the EUR statement,
+  approves and posts E-J1, creates and posts H-J5 and closes MCUK October; every later spec sees October closed
+  (`d9-after-*` projects). The engine and API bar proof runs in an isolated close world
+  (`scripts/build_close_world_db.py`), also the source for Video 9. The seed-only demo database has October open.
+- Further non-blocking items: `docs/stage-reports/day-09-backlog.md`.
 
 ## External integration limitations
 - None built. No external network calls are made by the application.

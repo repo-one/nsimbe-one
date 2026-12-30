@@ -37,6 +37,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.errors import DocumentError
 from app.engines.fx_rates import rate_for
 from app.engines.ledger.money import convert_half_up, format_rate
@@ -867,6 +868,24 @@ def submit(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     return journal
 
 
+def _require_matrix_approval(session: Session, journal: JournalHeader, user_id: int) -> None:
+    """Day 9 approval matrix for manual journals (the opening-balance journal keeps its own
+    permission and is not a matrix document type). Refusals keep this engine's error type."""
+    if journal.source != "manual":
+        return
+    try:
+        require_approval(
+            session,
+            document_type="manual_journal",
+            company_id=journal.company_id,
+            amount_minor=journal.total_debit_minor,
+            approver_user_id=user_id,
+            preparer_user_id=journal.prepared_by_user_id,
+        )
+    except DocumentError as error:
+        raise JournalError(error.code, error.message, error.http_status, error.extra) from error
+
+
 def approve(session: Session, user_id: int, journal_id: int) -> JournalHeader:
     """pending_approval -> approved. Approver must differ from preparer (403). Re-validates."""
     journal = _load_journal(session, journal_id)
@@ -876,6 +895,7 @@ def approve(session: Session, user_id: int, journal_id: int) -> JournalHeader:
         raise _fail(
             "segregation_of_duties", "The approver must be a different user from the preparer.", 403
         )
+    _require_matrix_approval(session, journal, user_id)  # Day 9 approval matrix
     company = session.get(Company, journal.company_id)
     result = _run_validation(
         session,

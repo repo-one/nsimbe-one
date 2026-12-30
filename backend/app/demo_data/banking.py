@@ -11,13 +11,12 @@ The seed stores no bank statements, bank transactions, reconciliation sessions o
 ledger stays empty (the Day 2 trial balance and scenario H depend on it).
 """
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.demo_data import SEED_TIMESTAMP
 from app.engines.banking import accounts
 from app.models import (
-    AuditLog,
     BankAccount,
     Company,
     ReconciliationRule,
@@ -89,7 +88,6 @@ def insert_bank_accounts(session: Session) -> None:
     runs give identical rows."""
     company_ids = dict(session.execute(select(Company.code, Company.id)).all())
     actor_id = session.scalar(select(User.id).where(User.username == SEED_ACTOR))
-    first_audit_id = (session.scalar(select(func.max(AuditLog.id))) or 0) + 1
     for company, code, currency, purpose, gl_code, masked in BANK_ACCOUNTS:
         bank_account = accounts.create_bank_account(
             session,
@@ -105,11 +103,10 @@ def insert_bank_accounts(session: Session) -> None:
                 "gl_account_code": gl_code,
                 "rules": BAR_RULES,
             },
+            audit=False,  # the seed is a baseline, not user actions; audit_logs is insert-only
         )
-        accounts.create_mapping(session, actor_id, bank_account.id, STANDARD_MAPPING)
+        accounts.create_mapping(session, actor_id, bank_account.id, STANDARD_MAPPING, audit=False)
     session.flush()
-    # The engine audits the actions of a user; the seed is a baseline, not user actions.
-    session.execute(AuditLog.__table__.delete().where(AuditLog.id >= first_audit_id))
     for model, columns in (
         (BankAccount, ("created_at", "updated_at")),
         (ReconciliationRule, ("updated_at",)),

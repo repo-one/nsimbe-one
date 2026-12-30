@@ -82,7 +82,7 @@ describe('entity selector', () => {
 })
 
 describe('navigation', () => {
-  it('lists all 14 destinations; Finance Home, General Ledger, Accounts Payable, Accounts Receivable, Banking and Reconciliation, FX and Treasury, Project Finance, Payroll, Expenses, Procurement, Reporting, FP&A and Administration are links', async () => {
+  it('lists all 14 destinations; Finance Home, General Ledger, Accounts Payable, Accounts Receivable, Banking and Reconciliation, FX and Treasury, Project Finance, Payroll, Expenses, Procurement, Reporting, FP&A, Audit and Controls and Administration are links', async () => {
     mockApi(shellRoutes())
     renderApp('/?entity=MCUK')
 
@@ -96,18 +96,10 @@ describe('navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Expenses' })).toHaveAttribute('href', '/expenses/claims?entity=MCUK')
     expect(within(nav).getByRole('link', { name: 'Reporting' })).toHaveAttribute('href', '/reports?entity=MCUK')
     expect(within(nav).getByRole('link', { name: 'FP&A' })).toHaveAttribute('href', '/fpa/budgets?entity=MCUK')
-    const disabled = [
-      'Audit and Controls',
-    ]
-    for (const label of disabled) {
-      expect(within(nav).queryByRole('link', { name: label })).not.toBeInTheDocument()
-      const item = within(nav).getByText(label)
-      expect(item).toHaveAttribute('aria-disabled', 'true')
-      expect(item).toHaveTextContent('Not built yet')
-      expect(item).not.toHaveAttribute('tabindex')
-    }
-    expect(within(nav).getAllByText('Not built yet')).toHaveLength(1)
-    expect(within(nav).getAllByRole('link')).toHaveLength(13)
+    // Day 9: Audit and Controls is live. It opens on the first section the caller may use (the default session holds none of the Day 9 permissions).
+    expect(within(nav).getByRole('link', { name: 'Audit and Controls' })).toHaveAttribute('href', '/audit/close?entity=MCUK')
+    expect(within(nav).queryByText('Not built yet')).not.toBeInTheDocument()
+    expect(within(nav).getAllByRole('link')).toHaveLength(14)
     expect(within(nav).getByRole('link', { name: 'FX and Treasury' })).toHaveAttribute('href', '/treasury/cash?entity=MCUK')
   })
 
@@ -136,7 +128,7 @@ describe('mobile navigation drawer', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     const close = within(dialog).getByRole('button', { name: 'Close menu' })
     expect(close).toHaveFocus()
-    expect(within(dialog).getAllByText('Not built yet')).toHaveLength(1)
+    expect(within(dialog).queryByText('Not built yet')).not.toBeInTheDocument()
 
     // Shift+Tab from the first control wraps to the last (Sign out); Tab wraps back.
     await user.tab({ shift: true })

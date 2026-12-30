@@ -8,6 +8,7 @@ const SECTIONS = [
   { path: '/admin/roles', label: 'Roles', permission: 'roles.read' },
   { path: '/admin/organisation', label: 'Organisation', permission: null },
   { path: '/admin/calendar', label: 'Calendar and currencies', permission: null },
+  { path: '/admin/backups', label: 'Backups', permission: 'backups.read' },
 ] as const
 
 export function AdminLayout() {

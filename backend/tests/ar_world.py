@@ -12,6 +12,7 @@ from decimal import Decimal
 import gl_world
 import pytest
 import yaml
+from approval_world import grant_roles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -88,8 +89,12 @@ def aw(world):
         session.add(user)
         session.flush()
         users[username] = user.id
+    grant_roles(session)  # Day 9 P4: approver roles for the new users
     permission = Permission(code="timesheets.approve", module="contractors", description="test")
-    role = Role(code="PROJECT_MANAGER", name="Project manager", description="test")
+    # The world template already holds the Day 1 roles (approval_world).
+    role = session.scalars(select(Role).where(Role.code == "PROJECT_MANAGER")).first()
+    if role is None:
+        role = Role(code="PROJECT_MANAGER", name="Project manager", description="test")
     session.add_all([permission, role])
     session.flush()
     session.add(RolePermission(role_id=role.id, permission_id=permission.id))

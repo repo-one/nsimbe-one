@@ -21,10 +21,19 @@ export default async function globalSetup(_config: FullConfig) {
   }
   const run = (args: string[]) => execFileSync(python, args, { cwd: backend, env, encoding: 'utf8' })
 
-  run(['-m', 'alembic', 'upgrade', 'head'])
-  const seedOutput = run(['-m', 'app.demo_data.seed', '--reset'])
-  const done = /Seed complete: demo date (\d{4}-\d{2}-\d{2}), seed version (\S+)\.\s*$/m.exec(seedOutput)
-  if (!done) throw new Error(`The seed did not report completion:\n${seedOutput}`)
+  // Day 9 (development only, opt-in): NSIMBE_E2E_PREPARED_DB=1 means the run folder already holds a prepared e2e.sqlite3 (a copy of an earlier
+  // gate run's shared database, upgraded to head with the Day 9 seed additions), so neither the migration nor the seed runs. A normal run never sets it.
+  const prepared = process.env.NSIMBE_E2E_PREPARED_DB === '1'
+  let demoDate = process.env.NSIMBE_E2E_PREPARED_DEMO_DATE ?? '2026-11-16'
+  let seedVersion = 'prepared-copy'
+  if (!prepared) {
+    run(['-m', 'alembic', 'upgrade', 'head'])
+    const seedOutput = run(['-m', 'app.demo_data.seed', '--reset'])
+    const seeded = /Seed complete: demo date (\d{4}-\d{2}-\d{2}), seed version (\S+)\.\s*$/m.exec(seedOutput)
+    if (!seeded) throw new Error(`The seed did not report completion:\n${seedOutput}`)
+    demoDate = seeded[1] ?? demoDate
+    seedVersion = seeded[2] ?? seedVersion
+  }
 
   // The bar journeys read their expected figures and identifiers from the frozen bar at run time. PyYAML (backend\.venv)
   // converts each YAML to JSON in the run folder (Day 2: bar.json; Day 3: bar-A.json, bar-B.json, bar-C.json; Day 4: bar-D.json, bar-G.json, bar-H.json; Day 5: bar-E.json, bar-K.json). The
@@ -87,15 +96,15 @@ export default async function globalSetup(_config: FullConfig) {
         status: 'running (replaced by the reporter at the end of the run)',
         edge_version: edgeVersion,
         playwright_version: playwrightVersion,
-        seed_demo_date: done[1],
-        seed_version: done[2],
+        seed_demo_date: demoDate,
+        seed_version: seedVersion,
         database: 'temporary SQLite file outside the repository (removed after the run)',
       },
       null,
       2,
     )}\n`,
   )
-  writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ demoDate: done[1], seedVersion: done[2] }))
+  writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ demoDate, seedVersion }))
 
   return async () => {
     // Merge the per-test axe results into one summary, then remove the temporary database.

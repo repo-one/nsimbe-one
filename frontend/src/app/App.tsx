@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { AnnouncerProvider } from '../components/AnnouncerProvider'
 import { PageHeader } from '../components/PageHeader'
 import { AdminLayout } from '../features/admin/AdminLayout'
+import { BackupsPage } from '../features/admin/backups/BackupsPage'
 import { ApLayout } from '../features/ap/ApLayout'
 import { CreditNoteDetailPage, CreditNoteEditPage, CreditNoteNewPage, CreditNotesPage } from '../features/ap/CreditNotesPages'
 import { InvoiceEditPage, InvoiceNewPage } from '../features/ap/InvoiceFormPage'
@@ -73,6 +74,7 @@ import { LiquidityPage } from '../features/treasury/LiquidityPage'
 import { RatesPage } from '../features/treasury/RatesPage'
 import { RevaluationDetailPage, RevaluationNewPage, RevaluationsPage } from '../features/treasury/RevaluationPages'
 import { fpaRoutes } from '../features/fpa/fpaRoutes'
+import { auditRoutes } from '../features/audit/auditRoutes'
 import { ProjectProfitabilityPage } from '../features/reporting/ProjectProfitabilityPage'
 import { ManagementAccountPackPage, ManagementAccountsListPage } from '../features/reporting/ManagementAccountsPages'
 import { ReportingIndex, ReportingLayout } from '../features/reporting/ReportingLayout'
@@ -280,12 +282,14 @@ export function App() {
               <Route path="management-accounts/:id" element={<ManagementAccountPackPage />} />
             </Route>
             {fpaRoutes}
+            {auditRoutes}
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminIndex />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="roles" element={<RolesPage />} />
               <Route path="organisation" element={<OrganisationPage />} />
               <Route path="calendar" element={<CalendarPage />} />
+              <Route path="backups" element={<BackupsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Route>

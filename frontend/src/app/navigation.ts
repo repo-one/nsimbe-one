@@ -1,3 +1,5 @@
+import { auditLandingPath } from '../features/audit/auditCommon'
+
 /** The 14 destinations of MASTER_BUILD_PROMPT PART 7.4, in task groups. */
 export interface Destination {
   id: string
@@ -54,7 +56,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     destinations: [
       { id: 'reporting', label: 'Reporting', live: true, path: () => '/reports', prefix: '/reports' },
       { id: 'fpa', label: 'FP&A', live: true, path: () => '/fpa/budgets', prefix: '/fpa' },
-      { id: 'audit', label: 'Audit and Controls', live: false },
+      { id: 'audit', label: 'Audit and Controls', live: true, path: (permissions) => auditLandingPath(permissions), prefix: '/audit' },
     ],
   },
   { id: 'system', label: 'System', destinations: [{ id: 'admin', label: 'Administration', live: true, path: (permissions) => adminLandingPath(permissions), prefix: '/admin' }] },

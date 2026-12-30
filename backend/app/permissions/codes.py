@@ -89,6 +89,25 @@ FORECASTS_READ = "forecasts.read"
 FORECASTS_MANAGE = "forecasts.manage"
 FORECASTS_APPROVE = "forecasts.approve"
 
+# Day 9: audit, controls, period close, findings, compliance, access and backups (day-09-plan.md,
+# "Permissions added on Day 9"). Constants only: the role grants are seed data.
+AUDIT_READ = "audit.read"
+AUDIT_EXPORT = "audit.export"
+CONTROLS_READ = "controls.read"
+CONTROLS_TEST = "controls.test"
+CONTROLS_SIGNOFF = "controls.signoff"
+PERIODS_CLOSE = "periods.close"
+PERIODS_REOPEN = "periods.reopen"
+FINDINGS_READ = "findings.read"
+FINDINGS_RAISE = "findings.raise"
+FINDINGS_CLOSE = "findings.close"
+FINDINGS_RESPOND = "findings.respond"
+COMPLIANCE_READ = "compliance.read"
+COMPLIANCE_COMPLETE = "compliance.complete"
+ACCESS_READ = "access.read"
+BACKUPS_READ = "backups.read"
+BACKUPS_MANAGE = "backups.manage"
+
 # A balance sheet reconciliation can be read by the people who prepare or review one as well as
 # by bank readers.
 BSR_READ = (BANK_READ, GL_ACCOUNT_RECS_PREPARE, GL_ACCOUNT_RECS_REVIEW)

@@ -26,6 +26,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.ap._common import (
     MAX_AMOUNT_MINOR,
     as_date,
@@ -532,6 +533,14 @@ def finance_approve(
     claim = load(session, ExpenseReport, claim_id, "Expense claim")
     require_status(claim, "expense claim", "manager_approved")
     _finance_stage(claim, user_id)
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="expense_claim_finance",
+        company_id=claim.company_id,
+        amount_minor=claim.total_minor,
+        approver_user_id=user_id,
+        preparer_user_id=claim.claimant_user_id,
+    )
     company = get_company(session, claim.company_id)
     employee = session.get(Employee, claim.employee_id)
     lines = list(

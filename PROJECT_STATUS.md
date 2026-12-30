@@ -1,11 +1,11 @@
 # Project status
 
-> This is part 8 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
+> This is part 9 of 10. This page is the build record, kept as each stage wrote it: "current", "open" and "next" mean at that time.
 
 Updated: 2026-11-19 by the Day 5 stage lead (Day 1-4 history kept as written).
 
 ## Current day
-Day 8: Reports and planning. Its section is at the end of this page.
+Day 9: Controls and month-end close. Its section is at the end of this page.
 
 ## Completed days
 - Day 1 — Foundation and company infrastructure (gate passed 2026-11-16).
@@ -186,3 +186,21 @@ print-to-PDF (no openpyxl); Video 8 from the isolated H DB; rule 2b = one integr
 Progress: every piece STOPPED under rule 2, no escalation — P1, P2 (3 rounds), P3, P4, P5 (W2 run: Pytest 4090, Vitest 43 files / 886); P6 (5 rounds), P6b (3 rounds), P7 (2 rounds), P8 (5 rounds) (W4 and gate runs). P6 r5 / P6b r3 were opened by gate Playwright run 1 (pack pages scrolled sideways at tablet-768).
 Gate run (through the suite lock): full Pytest **4090 passed**, 0 failed (`d8snap-gate`, 2026-11-29); full Vitest **45 files / 1004 passed** (`d8snap-gate2`, 2026-12-01); full Playwright, four viewports with axe, **1462 passed, 0 failed, 66 skipped** (desktop-1920 376/0/6, laptop-1440 360/0/22, tablet-768 360/0/22, mobile-390 366/0/16; 1251 axe scans, 0 serious/critical; run 4 of 4, earlier runs logged: one defect, one void after a reboot, one login timeout). Bar items H (H0-H7) and F (F1) match at engine, API and browser level. Evidence: `docs/test-evidence/day-08/`.
 Open for Day 9: shared e2e DB holds SC-J1 and H-J1..H-J4 posted, E-J1 Proposed, no H-J5, October open; H-J5 via Day 4's suspense clearance carries `bank_ref` BT-1004 (B8-L-1); an issued October pack, approved Budget v1 and forecast, a draft forecast from the scenario and a November pack in review. Open for the product owner: Video 8 not recorded; consolidation a named gap; non-blocking items in `day-08-backlog.md`.
+
+## Day 9 — Audit, controls and period close (Day 9 stage lead; only this section is Day 9's)
+Status: **PASSED** (gate 2026-12-02; Phase B started 2026-12-01 on GO from the coordinator: Day 8 passed at 79b624c).
+Stage report: `docs/stage-reports/day-09.md`. Plan and contract: `docs/architecture/day-09-plan.md` (BINDING). Round log: `docs/stage-reports/day-09-rounds.md`.
+Backlog: `docs/stage-reports/day-09-backlog.md`.
+Scope: roles, permissions, approval matrix, segregation of duties, audit logs, evidence, control tests, sign-offs,
+period close, compliance calendar, audit findings, backup and restore. Bar item: scenario H close (CC1-CC9; attempt 1
+blocked by CC6 and CC8; E-J1 approved and posted; H-J5 created, approved and posted; attempt 2 passes; P01 Closed;
+October journals rejected; statements still match H).
+Decisions (the product owner's defaults via the coordinator, 2026-12-01): the close runs as the last Playwright step in the shared e2e DB
+(after all four viewports); evidence uploads as base64 JSON (no new dependency); reopen by FD/Group FD with a reason,
+not the closer; synthetic approval limits (above £1,000,000 only FD/Group FD); no year-end close; backups verified by
+restore into a temporary DB, live restore CLI-only; no role editing (SoD report and access review instead); Video 9
+from an isolated close DB. Phase B finding D14: Day 4's `subledger_balance` ignores posted revaluation adjustments
+(CC4/CC5 would fail after E-J1); fixed in P0 as a recorded cross-day change.
+Progress: every piece STOPPED under rule 2, no escalation — P0 (1 round), P1 (2), P2 (2), P3 (1), P4 (3), P5 (1), P6 (1), P7 (2), P10 (1) (W4 run d9snap-w4: Pytest 5484, Vitest 1126); P8 (2), P8b (2), P9 (1) (W5 run d9snap-w5). One downgrade (P2 r2, reason in the round log); no bar figure involved.
+Gate run (through the suite lock, 2026-12-02): full Pytest **5484 passed**, 0 failed, and full Vitest **54 files / 1127 passed** (snapshot `d9snap-w5`, core hash a7f10927ded7db1a); full Playwright, four viewports with axe then `d9-close` and `d9-after-*`, **1645 passed, 0 failed, 84 skipped** (axe 1429 scans, 0 blocking). Bar H close C0-C9 matches at engine, API and browser level. Evidence `docs/test-evidence/day-09/`.
+Open for Day 10: shared e2e DB has MCUK October (FY2026/27 P01) **Closed** after spec 29; a new post-close spec must join the `d9-after-*` chain and edit `playwright.config.ts` (B9-P9-4); a browser journal dated in a closed period leaves a `rejected` record (B9-P9-3); Video 9 script written, not recorded (from `scripts/build_close_world_db.py`).

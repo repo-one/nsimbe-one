@@ -28,6 +28,7 @@ from pathlib import Path
 import ap_world
 import gl_world
 import pytest
+from approval_world import grant_roles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -110,6 +111,7 @@ def ensure_user(session: Session, username: str, company_id: int) -> User:
     )
     session.add(user)
     session.flush()
+    grant_roles(session, (username,))  # Day 9 P4: approver roles for the new users
     return user
 
 

@@ -30,9 +30,9 @@ describe('navigation', () => {
   it('Accounts Payable, Accounts Receivable, Payroll and Procurement are live destinations', () => {
     const all = DESTINATION_GROUPS.flatMap((group) => group.destinations)
     const live = all.filter((destination) => destination.live).map((destination) => destination.id)
-    expect(live).toEqual(['home', 'gl', 'ap', 'ar', 'bank', 'fx', 'projects', 'payroll', 'expenses', 'procurement', 'reporting', 'fpa', 'admin'])
+    expect(live).toEqual(['home', 'gl', 'ap', 'ar', 'bank', 'fx', 'projects', 'payroll', 'expenses', 'procurement', 'reporting', 'fpa', 'audit', 'admin'])
     expect(all.find((destination) => destination.id === 'ar')?.live).toBe(true)
-    expect(all.filter((destination) => !destination.live)).toHaveLength(1)
+    expect(all.filter((destination) => !destination.live)).toHaveLength(0)
     expect(all.every((destination) => !destination.live || destination.path !== undefined)).toBe(true)
   })
 

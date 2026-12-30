@@ -253,5 +253,48 @@ Engines: `backend/app/engines/fx/`, `engines/treasury/`, `engines/settlement.py`
 - **Ledger fingerprint** (exports and issued packs) = count, highest id and sum of debits of the company's ledger
   entries up to the report date; a pack whose fingerprint has changed says so when opened.
 
+## Rules in force from Day 9 (audit, controls and period close)
+- **Period close is a controlled event.** A period moves `open` → `closed` only through a close attempt that evaluates
+  the company's close controls live from the ledger and sub-ledgers at that moment. For MCUK these are scenario H's
+  CC1-CC9 (every posted journal balances; GBP bank reconciliation 1010 signed off with difference 0; EUR ledger balance
+  on 1020 = the imported statement balance; AP sub-ledger = 2100; AR sub-ledger = 1100; the month's FX revaluation
+  posted; the month's payroll journal posted; suspense 2900 = 0; trial balance balances). Any failing control blocks
+  the close and the attempt records which controls failed and their measured values; a passing attempt closes the
+  period and records a close sign-off. The close posts no journal. Sub-ledger balances include posted FX revaluation
+  adjustments to 1100, 2100 and 1110 up to the as-at date (D14).
+- **Order.** Periods close in date order; a future period (start after the demo date) cannot close.
+- **A closed period accepts no new ledger entries** (database trigger on `ledger_entries`, plus every engine and route
+  that approves or posts a document dated in it: `period_not_open`). The only database waiver is the
+  `opening_balance` take-on journal. Documents still pending with a closed-period date must be re-dated.
+- **Reopen** needs `periods.reopen` (FD or Group FD in the seed), a reason (3-500 characters), and a user other than
+  the one who last closed the period (engine, API 403 `segregation_of_duties`, database trigger). Reopening is audited;
+  it does not delete earlier attempts or sign-offs.
+- **Approval matrix.** Each approve or release of a matrix document type (manual journal, AP invoice, AP payment
+  approve and release, AR invoice, AR receipt, bank adjustment, suspense clearance, FX revaluation, payroll run,
+  expense claim finance approval, period close and reopen) checks the company's band for the document's functional
+  amount in minor units: inclusive bands, the approver must hold a role the band names, and an amount no band covers
+  is refused (`approval_matrix_missing`); a role outside the band gets 403 `approval_limit_exceeded`. In the seed,
+  amounts above £1,000,000 (and the entity-currency equivalents) need FD or Group FD. The approver always differs from
+  the preparer (`segregation_of_duties`).
+- **Segregation of duties** (data: `sod_rules`): a control test's signer differs from its tester; a finding's closer
+  differs from its owner; the closer of a period differs from its reopener; payment approve and release are by
+  different users. The SoD report lists every user holding both sides of a rule per company and whether the rule is
+  mitigated by a named system check; the seed has no unmitigated conflict.
+- **Controls and tests.** Automated controls store each evaluation's measured values as evidence (never a balance
+  another screen reads). A manual control test records sample, steps, result (`effective` / `deficient`) and evidence;
+  it is signed off (or returned with a reason) by a different user holding `controls.signoff`. A deficient signed-off
+  test can raise an audit finding.
+- **Audit findings** move open → responded → remediated → closed: raised by the AUDITOR; the owner responds with
+  actions (owner, due date); actions are completed with a note and may carry evidence; only the AUDITOR closes, never
+  the owner. Overdue actions are flagged against the demo date.
+- **Audit log.** Every Day 9 action writes an insert-only `audit_logs` row (actor, company, action, entity, detail).
+  The viewer filters by company, user, action, entity and date; export is CSV with formula-injection guarding.
+- **Evidence** is stored once by SHA-256 of its content, at most 2 MB, PDF/PNG/JPEG/CSV/TXT checked by extension and
+  leading bytes; attachments are insert-only and opened only by users who may see their company.
+- **Backups** are "recoverable" only after a restore into a temporary database has been verified (integrity check,
+  migration head, row counts, ledger fingerprint, SHA-256 and size all equal). Live restore is a CLI operation.
+- **Compliance calendar** deadlines are illustrative, not legal or tax advice; completing an occurrence needs a
+  reference or evidence and is final.
+
 ## Added by later stages
-close (Day 9).
+- Year-end close and the transfer of profit to retained earnings are not built (see KNOWN_LIMITATIONS).

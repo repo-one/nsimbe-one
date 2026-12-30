@@ -12,6 +12,7 @@ from api_factories import (
     DAY6_ROUTES,
     DAY7_ROUTES,
     DAY8_ROUTES,
+    DAY9_ROUTES,
 )
 
 from app.main import create_app
@@ -78,7 +79,8 @@ def test_spec_has_no_endpoint_outside_the_plan_contract():
     day6 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY6_ROUTES}
     day7 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY7_ROUTES}
     day8 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY8_ROUTES}
+    day9 = {(method, re.sub(r"\{[^}]*\}", "{}", API_PREFIX + path)) for method, path in DAY9_ROUTES}
     extra = sorted(
-        _spec_operations(spec) - _plan_contract() - day3 - day4 - day5 - day6 - day7 - day8
+        _spec_operations(spec) - _plan_contract() - day3 - day4 - day5 - day6 - day7 - day8 - day9
     )
     assert not extra, f"endpoints in the spec but not in the plan table: {extra}"

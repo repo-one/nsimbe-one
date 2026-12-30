@@ -31,6 +31,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.ar.balances import calculate_outstanding_balance
 from app.engines.ar.common import (
     as_date,
@@ -437,6 +438,14 @@ def approve_receipt(session: Session, user_id: int, receipt_id: int) -> Customer
         raise invalid_status("receipt", receipt.status, "pending approval")
     if user_id == receipt.recorded_by_user_id:
         raise segregation("The approver must be a different user from the person who recorded it.")
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="ar_receipt",
+        company_id=receipt.company_id,
+        amount_minor=receipt.functional_amount_minor,
+        approver_user_id=user_id,
+        preparer_user_id=receipt.recorded_by_user_id,
+    )
     require_open_period(session, receipt.company_id, receipt.receipt_date)
     result = _recompute(session, receipt)
     stored = {

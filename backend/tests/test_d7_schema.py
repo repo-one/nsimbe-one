@@ -729,7 +729,8 @@ def test_the_2240_rule_also_guards_updates_and_ledger_entries(world, draft_journ
         "INSERT INTO ledger_entries (company_id, journal_id, journal_line_id, account_id, "
         "period_id, gl_date, debit_minor, credit_minor, currency_code, transaction_currency_code, "
         "transaction_amount_minor, counterparty_type, counterparty_code, posted_at) "
-        "VALUES (:c, :j, 1, :a, 1, '2026-11-10', 100, 0, 'GBP', 'GBP', 100, :t, 'X', :n)"
+        "VALUES (:c, :j, 1, :a, (SELECT period_id FROM journal_headers WHERE id = :j), "
+        "'2026-11-10', 100, 0, 'GBP', 'GBP', 100, :t, 'X', :n)"
     )
     for code, kind in (("2240", "supplier"), ("6000", "employee")):
         with pytest.raises(Exception) as raised:

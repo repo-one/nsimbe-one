@@ -28,3 +28,7 @@ data/db/
 Thumbs.db
 .vscode/
 .idea/
+
+# Day 9 backup and evidence files
+data/backups/
+data/evidence/
