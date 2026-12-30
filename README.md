@@ -13,6 +13,10 @@ one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on y
 
 Everything in Part 8, plus audit and controls: a month that will not close until its checks pass, approval limits, an audit log, audit findings, a compliance calendar, and backups that are checked by restoring them.
 
+**[The Balance Sheet Challenge](BALANCE-SHEET-CHALLENGE.md)**
+
+Two drafts show the same cash balance but different profits. Which would you sign off? Try this fictional accounting exercise right here on GitHub. No installation required.
+
 **Day 9 in 30 seconds**
 
 https://github.com/user-attachments/assets/27ea1693-8f8c-4f01-a540-3e117850c044
