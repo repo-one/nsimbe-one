@@ -9,13 +9,27 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 9 of 10: Controls and month-end close
+## Finance challenges
 
-Everything in Part 8, plus audit and controls: a month that will not close until its checks pass, approval limits, an audit log, audit findings, a compliance calendar, and backups that are checked by restoring them.
+Try these fictional accounting exercises on GitHub. Open the evidence, make your decision and reveal the answer. There’s no prize or payment for taking part.
+
+**[The Double Payment Challenge](DOUBLE-PAYMENT-CHALLENGE.md)**
+
+Kestrel appears twice in the bank file. Would you call the supplier for a refund?
+
+**[The Project Margin Challenge](PROJECT-MARGIN-CHALLENGE.md)**
+
+Only 72% of the cost budget is on the books. How much profit do you expect on the whole job?
 
 **[The Balance Sheet Challenge](BALANCE-SHEET-CHALLENGE.md)**
 
-Two drafts show the same cash balance but different profits. Which would you sign off? Try this fictional accounting exercise right here on GitHub. No installation required.
+Two drafts show the same cash balance but different profits. Which would you sign off?
+
+For hints and feedback on the Double Payment and Project Margin challenges, open [the interactive edition](FINANCE-CHALLENGES.html), select **Download raw file** and open the saved HTML file in your browser. It works offline.
+
+## Part 9 of 10: Controls and month-end close
+
+Everything in Part 8, plus audit and controls: a month that will not close until its checks pass, approval limits, an audit log, audit findings, a compliance calendar, and backups that are checked by restoring them.
 
 **Day 9 in 30 seconds**
 
