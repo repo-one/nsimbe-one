@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:;base-uri 'none';form-action 'none'">
+<title>Finance challenges · Nsimbe One</title>
+<style>
+:root{--ink:#161d38;--soft:#505971;--line:#e1e5ee;--purple:#513ad7;--teal:#096c59;--paper:#f7f8fc}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,dl,dd{margin:0}
+h1,h2,h3,.brand{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;line-height:1.13;letter-spacing:-.04em}
+button,a{color:inherit;font:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{padding:0;background:none;border:none;text-align:left}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #7962fe;outline-offset:4px}
+svg{display:block;flex:none}
+.wrap{max-width:1060px;width:90%;margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+header .wrap,.brand,.edition,.row,.action,.back,.tag{display:flex;align-items:center;gap:10px}
+header .wrap,.row{justify-content:space-between}
+header .wrap{height:72px}
+.brand{font-weight:720;font-size:21px}
+.brand span{border-left:1px solid var(--line);padding:2px 0 2px 19px;margin-left:9px;color:var(--soft);font-size:15px;letter-spacing:-.01em;font-weight:500}
+.edition{font-size:13px;gap:6px;color:var(--soft)}
+.intro{padding:clamp(26px,5.2vh,62px) 0 28px}
+h1{font-size:clamp(35px,4.5vw,54px);font-weight:740;letter-spacing:-.053em}
+.intro p{color:var(--soft);font-size:17px;margin-top:10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.cover,.panel{background:white;border-radius:21px;border:1px solid #dfe4ed;box-shadow:0 4px 8px #21284304,0 14px 30px #21284305;overflow:hidden}
+.cover{display:flex;flex-direction:column;transition:box-shadow .18s,transform .18s}
+.cover:hover{transform:translateY(-3px);box-shadow:0 9px 26px #1d275212}
+.art{position:relative;display:flex;justify-content:center;overflow:hidden;height:clamp(158px,24vh,222px);background-color:#e5e4ff;background-image:radial-gradient(#8882ef44 .9px,transparent 1px);background-size:14px 14px}
+.art.warm{background-color:#ffebcf;background-image:radial-gradient(#b8793040 .9px,transparent 1px)}
+.art>svg{height:100%;max-width:100%}
+.copy{padding:25px 27px 27px;flex:1;display:flex;flex-direction:column;align-items:flex-start}
+.tag{font-size:11.5px;letter-spacing:.095em;color:var(--purple);font-weight:720;text-transform:uppercase;gap:7px}
+.warm+.copy .tag,.project .tag{color:#95500a}
+.tag.complete{color:var(--teal)!important}
+h2{font-size:clamp(23px,2.5vw,29px);margin:10px 0;letter-spacing:-.042em}
+.copy p,.bodytext,.hint,details p{color:var(--soft)}
+.copy p{margin:0 0 24px;max-width:44ch}
+.action{background:var(--ink);border-radius:10px;color:white;justify-content:center;font-size:15px;font-weight:620;gap:15px;min-height:46px;padding:12px 19px;transition:background .15s}
+.copy .action{margin-top:auto}
+.cover:hover .action,.action:hover{background:var(--purple)}
+.note{font-size:13px;color:#606a81;padding:25px 0 32px;text-align:center}
+.back{font-size:14px;font-weight:620;color:var(--soft)}
+.back:hover,.source:hover{color:var(--purple)}
+.back svg{transform:rotate(180deg)}
+.round{max-width:805px;margin:0 auto;padding-top:24px}
+.round .row{margin-bottom:20px}
+.round h1{font-size:clamp(28px,4vw,40px);margin:8px 0 17px}
+.panel{padding:clamp(19px,3vw,34px)}
+.bodytext{margin-bottom:16px}
+table,dl{width:100%;font-size:15px;font-variant-numeric:tabular-nums;border-spacing:0}
+table{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td,dl div{padding:10px 14px;text-align:left}
+th{font-size:13px;font-weight:600;color:var(--soft);background:#f3f5fa}
+td,dl div+div{border-top:1px solid var(--line)}
+td:last-child,th:last-child{text-align:right;font-weight:620}
+dl{background:#f6f7fb;border-radius:12px}
+dd{font-weight:640;white-space:nowrap}
+dl div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h3{font-size:20px;letter-spacing:-.025em;line-height:1.28;margin:20px 0 15px}
+.evidence{margin:18px 0}
+.hint{font-size:14px;margin:0 0 13px}
+.option{display:flex;gap:12px;align-items:center;width:100%;padding:10px 13px;border:1px solid #dce0ec;border-radius:11px;font-size:15px;font-weight:530;line-height:1.4}
+.option+.option{margin-top:8px}
+.letter{background:#eef0f8;font-size:14px;line-height:28px;border-radius:7px;font-weight:680;text-align:center;min-width:28px}
+.option:hover,.option.selected{background:#f4f2ff;border-color:#8974ff}
+.option.selected .letter{background:var(--purple);color:white}
+.option.correct{border-color:#72c6ae;background:#f1fcf8}
+.option.correct .letter{background:var(--teal);color:white}
+.result{background:#e8f9f2;border-radius:13px;padding:18px 20px;margin-top:18px;color:#124b3f;font-size:15px}
+.result.again{background:#fff4e3;color:#704111}
+.result strong{display:block;font-size:17px;margin-bottom:5px}
+.result p+p{margin-top:9px}
+.result:focus,.evidence:focus,h1:focus{outline:none}
+.result summary{margin-top:12px;cursor:pointer;font-weight:630}
+.result details p{margin-top:9px;color:inherit}
+.result .action{margin-top:14px}
+.source{display:inline-block;color:var(--soft);font-size:14px;text-decoration:underline;text-underline-offset:3px;margin-top:15px}
+.footrow{font-size:13px;font-weight:550;color:var(--soft)}
+@media(max-width:920px){
+ .copy{padding:21px}.pair{gap:16px}.art{height:170px}
+}
+@media(max-width:730px){
+ header .wrap{height:62px}.intro{padding:25px 0 21px}.intro p{font-size:15px;margin-top:7px}
+ .pair{grid-template-columns:1fr}.brand span{display:none}.brand{font-size:19px}
+ .cover{position:relative;flex-direction:row;border-radius:17px}
+ .art{height:auto;width:30%;align-self:stretch;align-items:center}
+ .art>svg{width:135%;max-width:250px;height:auto}
+ .copy{padding:19px;min-width:0}.copy .action{font-size:14px;padding:0;min-height:24px;gap:8px;background:none;color:var(--purple)}
+ .copy p{font-size:15px;line-height:1.42;margin:0 0 14px}
+ .tag{font-size:10.5px}h2{margin:6px 0 8px;font-size:23px}
+ .note{padding:19px 0 26px}.round{padding-top:18px}.round .row{margin-bottom:15px}
+ table,dl{font-size:14px}th,td,dl div{padding:10px}
+}
+@media(max-width:500px){
+ .cover .art{width:24%}.art>svg{width:139%}
+ .copy{padding:16px}.copy p{font-size:14px}h2{font-size:21px}.edition{font-size:12px}
+ .bodytext,.option,.result{font-size:14px}.panel{padding:16px;border-radius:16px}
+ th,td,dl div{padding:8px 7px}table,th{font-size:12px}dl{font-size:13px}
+ h3{font-size:18px}.result{padding:15px}.option{padding:9px;gap:9px}
+ .note{font-size:12px}.round .row{gap:5px}.footrow{font-size:12px}
+}
+@media(max-width:365px){.cover .art{display:none}.panel{padding:12px}th,td{padding:7px 4px}table,th{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="arrow" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<header><div class="wrap">
+ <a href="#home" class="brand" aria-label="Nsimbe One finance challenges">
+ <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#5741de"/><path d="M8 23V9l16 14V9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+ Nsimbe One<span>Finance challenges</span></a>
+ <div class="edition">Interactive edition</div>
+</div></header>
+<main class="wrap">
+<section id="home">
+ <div class="intro"><h1 tabindex="-1">What would you do?</h1>
+ <p>Join Marrenby Construction’s finance team for two decisions. Pick a case to begin.</p></div>
+ <div class="pair">
+  <a href="#bank" class="cover">
+   <div class="art" aria-hidden="true">
+    <svg viewBox="0 0 360 218" fill="none" stroke="#232452" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+     <ellipse cx="183" cy="190" rx="116" ry="9" fill="#cbc7f8" stroke="none"/>
+     <path d="M66 108H32m18 12h-9m240-52h28m-20 11h32M76 173H48m-6 0h-4" stroke="#a29ade" stroke-width="2"/>
+     <g transform="rotate(-12 141 108)">
+      <path fill="#a49aea" d="M97 35h102v144l-9-6-10 6-10-6-10 6-10-6-10 6-10-6-10 6-11-6-12 6Z"/>
+      <path fill="#f9f9ff" d="M91 29h102v144l-9-6-10 6-10-6-10 6-10-6-10 6-10-6-10 6-11-6-12 6Z"/>
+      <path fill="#7760e8" d="M105 47h36v10h-36z"/><path d="M105 69h71m-71 14h53m-53 14h53m-53 14h53m-53 14h53" stroke="#807ea6" stroke-width="3"/>
+      <path d="M105 142h21m-21 6h28" stroke-width="3"/>
+     </g>
+     <g transform="rotate(7 198 105)">
+      <path fill="#a49aea" d="M150 30h109v150l-11-6-11 6-11-6-11 6-11-6-11 6-11-6-11 6-11-6-10 6Z"/>
+      <path fill="#fff" d="M145 25h109v150l-11-6-11 6-11-6-11 6-11-6-11 6-11-6-11 6-11-6-10 6Z"/>
+      <path fill="#9884ff" d="M159 42h36v10h-36z"/><path d="M217 47h22M159 66h80"/>
+      <path stroke="#8887a6" stroke-width="3" d="M159 82h46m21 0h13m-80 49h52m-52 13h32"/>
+      <path stroke="#6951dc" stroke-width="4" d="M159 98h60m-60 15h60"/>
+     </g>
+     <path d="m247 138 40 37" stroke-width="19"/><path d="m247 138 40 37" stroke="#6750df" stroke-width="13"/><path d="m261 147 26 24" stroke="#bfb3ff" stroke-width="3"/>
+     <circle cx="223" cy="114" r="42" fill="#8a76f4"/><circle cx="223" cy="114" r="34" fill="#f2f3ff"/>
+     <path d="M197 103h48m-48 20h48" stroke="#5741ce" stroke-width="6"/>
+     <path d="M209 93q10-7 21-4" stroke="white" stroke-width="5"/>
+     <path d="M65 48v20m-10-10h20m204-28v13m-6-6h12m15 84v15m-7-8h14" stroke="#6b53db" stroke-width="3"/>
+    </svg>
+   </div>
+   <div class="copy"><span class="tag" id="tag-bank">Bank reconciliation</span>
+    <h2>The Double Payment Challenge</h2>
+    <p>Kestrel appears twice in the bank file. Would you call the supplier for a refund?</p>
+    <span class="action">Inspect the bank file <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></span>
+   </div>
+  </a>
+  <a href="#project" class="cover">
+   <div class="art warm" aria-hidden="true">
+    <svg viewBox="0 0 360 218" fill="none" stroke="#292344" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+     <circle cx="222" cy="105" r="76" fill="#ffcf80" stroke="none"/>
+     <path fill="#fffbf2" stroke="#dfa15b" stroke-width="1.7" d="M80 84h-40a8 8 0 0 1 10-9 13 13 0 0 1 25-1 7 7 0 0 1 5 10ZM310 93h-38a7 7 0 0 1 7-8 12 12 0 0 1 23 0 7 7 0 0 1 8 8Z"/>
+     <path fill="#ffdca6" stroke="#e6a558" stroke-width="1.6" d="M51 183v-57h25v-17h36v74m153 0v-77h24v14h19v63"/>
+     <path d="M259 140v-17m8 17v-17m-185 31v-32m7 32v-32" stroke="#e6a558"/>
+     <path fill="#ffb044" d="M118 184V46l11-25h4l9 25v138Z"/>
+     <path d="m119 45 22 23-22 22 22 22-22 22 22 22-22 22m22-133L119 68l22 22-22 22 22 22-22 22 22 22M67 46l63-25 96 25"/>
+     <path d="M65 46h201v14H65z" fill="#ffb54c"/>
+     <path d="m66 59 13-13 14 13 14-13 14 13 14-13 14 13 14-13 14 13 14-13 14 13 14-13 14 13 14-13 14 13" stroke-width="1.7"/>
+     <path d="M66 60h28v17H66z" fill="#55486d"/><path fill="#fff9ec" d="M142 61h19l6 13v7h-25z"/>
+     <path d="M214 61v23l6 7 6-7V61m-6 30v5l-30 16m30-16 29 16"/>
+     <path fill="#fffdf6" d="M181 110h77v9h-77z"/>
+     <path d="M164 184v-51h110v51" fill="#fffaf0"/>
+     <path d="M242 133h32v51h-32z" fill="#fbab48"/>
+     <path d="M180 134v49m18-49v49m21-49v49m39-49v49m-81-57v6m52-6v6m34-6v6"/>
+     <path d="M158 132h122v7H158zm0 25h122v7H158z" fill="#fff"/>
+     <path fill="#f6a351" d="M80 184v-43h77v43"/><path fill="#fff8e9" d="M80 184v-43h53v43"/>
+     <path d="M74 137h86v7H74zm12 25h39m-26-17v38m15-38v38m31-38v38"/>
+     <path d="M39 184h281m-158 9h97m-184 0h71m133 0h14"/>
+     <path d="M38 108h20m234-42h18m6 0h6" stroke="#cc873d" stroke-width="2"/>
+    </svg>
+   </div>
+   <div class="copy"><span class="tag" id="tag-project">Project forecasting</span>
+    <h2>The Project Margin Challenge</h2>
+    <p>Only 72% of the cost budget is on the books. How much profit do you expect on the whole job?</p>
+    <span class="action">Review the forecast <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></span>
+   </div>
+  </a>
+ </div>
+</section>
+<section class="round" id="play" hidden></section>
+<footer class="note">Fictional accounting exercises. There’s no prize or payment for taking part.</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const arrow = '<svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>';
+const figures = rows => '<dl>'+rows.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>';
+const published = 'https://github.com/repo-one/nsimbe-one/blob/0fa23e7f111e923f9acbc5794f3b8966f9b054d2/docs/financial-rules/bar/scenario-';
+const cases = {
+ bank:{
+  title:'The Double Payment Challenge', section:'Bank reconciliation', source:'D.md#L13-L62',
+  brief:'Marrenby’s cash book shows one payment to Kestrel Scaffolding on 6 October 2026. The bank file shows two. Here’s what the team imported.',
+  report:`<table aria-label="Payments to Kestrel on 6 October"><thead><tr><th>Record</th><th>Reference</th><th>Money out</th></tr></thead>
+    <tbody><tr><td>Cash book · L2</td><td>PAY-UK-3301</td><td>£18,450</td></tr>
+    <tr><td>Bank file · S02</td><td>PAY-UK-3301</td><td>£18,450</td></tr>
+    <tr><td>Bank file · S03</td><td>PAY-UK-3301</td><td>£18,450</td></tr></tbody></table>`,
+  prompt:'What would prove whether the money left the bank twice?',
+  open:'Inspect the bank evidence',
+  evidence:'Marrenby supplied the payment reference. The bank assigned its own transaction ID.',
+  numbers:[['Bank transaction ID on S02','BT-1002'],['Bank transaction ID on S03','BT-1002'],['Closing balance using all 11 rows','£1,592,947.13'],['Bank’s closing balance','£1,611,397.13']],
+  steps:[
+   {question:'Which action would you take?',options:['Ask Kestrel to return a second payment.','Flag S03 as a duplicate import and match S02 to the cash book.','Record another payment in the cash book.'],
+    answer:1, hints:['Check the bank’s own transaction IDs. How many distinct payments do they show?','','The cash book already includes a payment. Compare the two closing balances before recording another one.'],
+    verdict:'One payment appeared twice in the file.',
+    why:'Both rows carry bank ID BT-1002. Exclude S03 and the import agrees with the bank to the penny. The cash book already records the payment. There’s no refund to request.',
+    maths:'£1,592,947.13 + £18,450.00 = £1,611,397.13. The difference from the statement is £0.00.'},
+   {brief:'On 14 October both records show a payment to Northgate Plant Hire. Look closely at the references.',
+    numbers:[['Bank file · £7,320','PAY-UK-3320'],['Cash book · £7,320','PAY-UK-3302']],
+    question:'Would you let the system match these automatically?',options:['Yes, the date, supplier and amount agree.','No, check the reference and record the reason for any match.'],
+    answer:1,hints:['Compare the last two digits. Would an automatic match explain the difference?',''],
+    verdict:'A reviewer needs to check the reference.',
+    why:'The last two digits have swapped places. Nsimbe One flagged the mismatch. The reviewer confirmed the transposition and recorded the reason for the match.'}
+  ]
+ },
+ project:{
+  title:'The Project Margin Challenge', section:'Project forecasting',source:'F.md#L11-L35',
+  brief:'It’s 31 October 2026. You’re reviewing the Birmingham Transport Hub for Marrenby Construction. The agreed contract value is unchanged.',
+  report:figures([['Contract price','£11,500,000'],['Original cost budget','£10,000,000'],['Costs recorded so far','£7,200,000']]),
+  prompt:'The books show £2.8 million of unused budget. How much is still free to spend?',
+  open:'Open the order book and forecast',
+  evidence:'The site team expects three more costs. None is in the £7.2 million already recorded. Each covers different work.',
+  numbers:[['Approved subcontract orders','£2,350,000'],['Approved materials orders','£750,000'],['Work still to order','£450,000']],
+  steps:[
+   {question:'Which forecast would you take to the board for the whole job?',options:['A £750,000 loss.','A £1,200,000 profit.','A £750,000 profit.'],
+    answer:2,hints:['The cost budget tells you how far the job has overrun. Which figure tells you what the customer will pay?','That covers all the approved orders. What about the work the site team hasn’t ordered yet?',''],
+    verdict:'Over budget, with half the original profit.',
+    why:'The open orders alone use up the £2.8 million and take the job £300,000 over budget. Including the remaining work brings the final cost to £10.75 million. That still leaves £750,000 profit on the £11.5 million contract.',
+    maths:'£7.2m + £2.35m + £0.75m + £0.45m = £10.75m. Profit falls from £1.5m to £750,000. Divide each by the contract price and the margin falls from 13.04% to 6.52%.'},
+   {brief:'Suppose the site team orders all the remaining work tomorrow for the exact amount in the forecast. Nothing else changes.',
+    numbers:[['Current forecast profit','£750,000'],['Work still to order today','£450,000'],['New order tomorrow','£450,000']],
+    question:'What happens to the forecast profit tomorrow?',options:['It stays at £750,000.','It falls to £300,000.','It rises to £1,200,000.'],
+    answer:0,hints:['','Was the work already included in the forecast? Check whether you’ve counted it twice.','The work still has a cost after the order is placed. Which category will it move into?'],
+    verdict:'The forecast stays at £750,000.',
+    why:'Open orders rise from £3.1 million to £3.55 million. Work still to order falls to zero. The same work moves between two lines, so the total cost stays at £10.75 million.'}
+  ]
+ }
+};
+const finished = new Set();
+const play = el('play');
+let current,caseId;
+function focusOn(node){
+ node.focus({preventScroll:true});
+ node.scrollIntoView({block:'nearest'});
+}
+function render(step=0){
+ const question = current.steps[step];
+ play.className = 'round '+caseId;
+ play.innerHTML = `<div class="row"><a class="back" href="#home">${arrow} Both challenges</a><span class="footrow">Decision ${step+1} of 2</span></div>
+  <article class="panel"><span class="tag">${step?'One more call':current.section}</span>
+  <h1 tabindex="-1">${current.title}</h1>
+  <p class="bodytext">${step?question.brief:current.brief}</p>
+  ${step?figures(question.numbers):current.report}
+  ${step?'':`<div id="lead"><h3>${current.prompt}</h3><button class="action" id="open">${current.open} ${arrow}</button></div>`}
+  <div class="evidence" tabindex="-1" id="evidence" ${step?'':'hidden'}>
+   ${step?'':`<p class="hint">${current.evidence}</p>${figures(current.numbers)}`}
+   <h3 id="question">${question.question}</h3>
+   <div id="choices" role="group" aria-labelledby="question">
+    ${question.options.map((option,i)=>`<button class="option"><span class="letter">${'ABC'[i]}</span>${option}</button>`).join('')}
+   </div>
+   <div id="result" tabindex="-1" role="status" hidden></div>
+  </div></article>`;
+ window.scrollTo(0,0);
+ play.querySelector('h1').focus({preventScroll:true});
+ if(!step) el('open').onclick=()=>{
+  el('lead').hidden=true;
+  el('evidence').hidden=false;
+  focusOn(el('evidence'));
+ };
+ const choices = [...el('choices').children];
+ const result = el('result');
+ choices.forEach((button,i)=>button.onclick=()=>{
+  const correct = i===question.answer;
+  for(const item of choices) item.className='option';
+  button.classList.add(correct?'correct':'selected');
+  result.hidden=false;
+  result.className=correct?'result':'result again';
+  if(!correct){
+   result.innerHTML='<strong>Take another look</strong><p>'+question.hints[i]+'</p>';
+   result.scrollIntoView({block:'nearest'});
+   return;
+  }
+  for(const item of choices) item.disabled=true;
+  const other=caseId==='bank'?'project':'bank';
+  if(step){
+   finished.add(caseId);
+   el('tag-'+caseId).classList.add('complete');
+   el('tag-'+caseId).textContent='✓ Completed';
+  }
+  result.innerHTML = `<strong>${question.verdict}</strong><p>${question.why}</p>
+   ${question.maths?'<details><summary>Check the numbers</summary><p>'+question.maths+'</p></details>':''}
+   ${step?`<a class="source" target="_blank" rel="noopener noreferrer" href="${published+current.source}">View the original case on GitHub ↗</a>
+   <a class="action" href="#${finished.has(other)?'home':other}">${finished.has(other)?'Back to both challenges':'Try '+cases[other].title} ${arrow}</a>`:
+   `<button class="action" id="follow">One more call ${arrow}</button>`}`;
+  if(!step) el('follow').onclick=()=>render(1);
+  focusOn(result);
+ });
+}
+function route(){
+ caseId=location.hash.slice(1);
+ const inside=Object.hasOwn(cases,caseId);
+ el('home').hidden=inside;
+ play.hidden=!inside;
+ if(inside){
+  current=cases[caseId];
+  render();
+ }else{
+  play.replaceChildren();
+  window.scrollTo(0,0);
+  if(location.hash) el('home').querySelector('h1').focus({preventScroll:true});
+ }
+}
+window.addEventListener('hashchange',route);
+route();
+</script>
+</html>
