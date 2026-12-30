@@ -393,13 +393,15 @@ def test_there_are_eleven_ledger_triggers_with_the_documented_names(world):
             )
         )
     }
-    # 11 from migrations 0002-0003 + the four Day 7 2240-rule triggers of migration 0007
-    assert len(names) == 11 + 4
+    # 11 from migrations 0002-0003 + the four Day 7 2240-rule triggers of migration 0007 + the Day 9
+    # closed-period trigger of migration 0009
+    assert len(names) == 11 + 4 + 1
     assert {
         "trg_journal_headers_insert_draft_only",
         "trg_journal_headers_workflow_columns_only",
         "trg_journal_headers_status_transitions",
         "trg_ledger_entries_match_line",
+        "trg_ledger_entries_period_open",
     } <= names
 
 

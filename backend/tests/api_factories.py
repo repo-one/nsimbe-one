@@ -16,6 +16,7 @@ from app.core.security import hash_password
 from app.database.session import SessionLocal, create_db_engine, get_db
 from app.demo_data import access, companies, currencies, gl_access, gl_reference
 from app.demo_data import periods as period_data
+from app.demo_data.access_controls import seed_approval_matrix
 from app.demo_data.seed import ALEMBIC_INI
 from app.main import create_app
 from app.models import (
@@ -406,6 +407,7 @@ def gl_template(tmp_path_factory) -> Path:
                         valid_from=start,
                     )
                 )
+        seed_approval_matrix(db)  # Day 9 P4: the approve hooks fail closed
         db.commit()
     engine.dispose()
     return path
@@ -717,6 +719,48 @@ DAY8_ROUTES = {
     ("GET", "/forecast-scenarios/{scenario_id}"),
     ("PUT", "/forecast-scenarios/{scenario_id}/assumptions"),
     ("POST", "/forecast-scenarios/{scenario_id}/create-version"),
+}
+
+
+DAY9_ROUTES = {
+    ("GET", "/period-close"),
+    ("POST", "/period-close/attempts"),
+    ("GET", "/period-close/attempts/{attempt_id}"),
+    ("POST", "/periods/{period_id}/reopen"),
+    ("GET", "/controls"),
+    ("GET", "/controls/{control_id}"),
+    ("GET", "/control-tests"),
+    ("POST", "/control-tests"),
+    ("GET", "/control-tests/{test_id}"),
+    ("PUT", "/control-tests/{test_id}"),
+    ("POST", "/control-tests/{test_id}/evidence"),
+    ("POST", "/control-tests/{test_id}/submit"),
+    ("POST", "/control-tests/{test_id}/signoff"),
+    ("POST", "/control-tests/{test_id}/return"),
+    ("POST", "/attachments"),
+    ("GET", "/attachments/{attachment_id}"),
+    ("GET", "/attachments/{attachment_id}/download"),
+    ("GET", "/audit-logs"),
+    ("GET", "/audit-logs/export"),
+    ("GET", "/audit-trail"),
+    ("GET", "/audit-findings"),
+    ("POST", "/audit-findings"),
+    ("GET", "/audit-findings/{finding_id}"),
+    ("POST", "/audit-findings/{finding_id}/actions"),
+    ("POST", "/audit-actions/{action_id}/complete"),
+    ("POST", "/audit-findings/{finding_id}/evidence"),
+    ("POST", "/audit-findings/{finding_id}/respond"),
+    ("POST", "/audit-findings/{finding_id}/remediate"),
+    ("POST", "/audit-findings/{finding_id}/close"),
+    ("GET", "/compliance-calendar"),
+    ("POST", "/compliance-calendar/{item_id}/complete"),
+    ("GET", "/access/role-permissions"),
+    ("GET", "/access/users"),
+    ("GET", "/access/sod-conflicts"),
+    ("GET", "/approval-matrix"),
+    ("GET", "/backups"),
+    ("POST", "/backups"),
+    ("POST", "/backups/{backup_id}/verify"),
 }
 
 
@@ -1361,3 +1405,101 @@ def d6_future_env(d4_ledger_template, tmp_path):
         env.set_period_status("MCUK", name, "open")
     yield env
     close_env(env)
+
+
+# --- Day 9 API driver --------------------------------------------------------------------
+# The seeded world (Day 9 seed: control register, approval matrix, SoD rules, compliance
+# calendar) driven as one demo user per role. Evidence and backup directories are temporary.
+
+D9_ROLE_USERS = {
+    "AP_OFFICER": "sophie.hartley",
+    "AR_OFFICER": "emma.whitfield",
+    "AUDITOR": "samuel.fenwick",
+    "EMPLOYEE": "callum.reid",
+    "FC": "richard.ashworth",
+    "FD": "alison.crowther",
+    "FM": "james.holloway",
+    "GROUP_FD": "nicholas.ashdown",
+    "HR_PAYROLL": "lauren.nicholls",
+    "PROJECT_ACCOUNTANT": "hannah.doyle",
+    "PROJECT_MANAGER": "michael.brennan",
+    "SYS_ADMIN": "daniel.pryor",
+    "TREASURY_ANALYST": "harriet.lowe",
+}
+D9_LOOKUP_USER = "nicholas.ashdown"  # group scope: reads ids in every company
+D9_OTHER_COMPANY_FC = "stefan.kruger"  # Finance Controller of MIEG only
+D9_TEXT_FILE = {"filename": "evidence.txt", "content_type": "text/plain", "text": "evidence\n"}
+
+
+def d9_file_body(
+    company_id: int,
+    *,
+    filename: str = "evidence.txt",
+    content_type: str = "text/plain",
+    content: bytes = b"sample evidence\n",
+) -> dict:
+    import base64
+
+    return {
+        "company_id": company_id,
+        "filename": filename,
+        "content_type": content_type,
+        "content_base64": base64.b64encode(content).decode("ascii"),
+    }
+
+
+@pytest.fixture
+def d9_dirs(tmp_path, monkeypatch):
+    """Temporary evidence and backup directories (the app reads both from the environment)."""
+    from app.core.config import get_settings
+
+    evidence, backups = tmp_path / "evidence", tmp_path / "backups"
+    monkeypatch.setenv("NSIMBE_EVIDENCE_DIR", str(evidence))
+    monkeypatch.setenv("NSIMBE_BACKUP_DIR", str(backups))
+    get_settings.cache_clear()
+    yield {"evidence": evidence, "backups": backups}
+    get_settings.cache_clear()
+
+
+class D9Api(D3Api):
+    """The Day 3 driver plus Day 9 lookups and builders."""
+
+    def period_id(self, name: str = "Oct 2026", company: int | None = None) -> int:
+        company = company or self.mcuk
+        periods = self.get(D9_LOOKUP_USER, "/financial-periods", company_id=company)
+        return next(p["id"] for p in periods if p["name"] == name)
+
+    def control(self, code: str, company: int | None = None) -> dict:
+        items = self.get(D9_LOOKUP_USER, "/controls", company_id=company or self.mcuk)["items"]
+        return next(c for c in items if c["code"] == code)
+
+    def upload(self, user: str, company: int | None = None, **kwargs) -> dict:
+        return self.post(user, "/attachments", d9_file_body(company or self.mcuk, **kwargs), 201)
+
+    def manual_test(
+        self, user: str, code: str = "KC2", *, period: str = "Oct 2026", **extra
+    ) -> dict:
+        body = {
+            "control_id": self.control(code)["id"],
+            "period_id": self.period_id(period),
+            "sample_description": "Five items picked at random",
+            "steps": "Compared each item with its support",
+            "result": "effective",
+            **extra,
+        }
+        return self.post(user, "/control-tests", body, 201)
+
+    def submitted_test(self, user: str = "richard.ashworth", code: str = "KC2", **extra) -> dict:
+        test = self.manual_test(user, code, **extra)
+        self.post(
+            user,
+            f"/control-tests/{test['id']}/evidence",
+            {"description": "Working paper"},
+            201,
+        )
+        return self.post(user, f"/control-tests/{test['id']}/submit")
+
+
+@pytest.fixture
+def d9(d3_env, d9_dirs) -> D9Api:
+    return D9Api(d3_env)

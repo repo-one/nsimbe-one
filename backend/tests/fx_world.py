@@ -29,6 +29,7 @@ import bank_world
 import gl_world
 import pytest
 from ap_world import scenario
+from approval_world import grant_roles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -105,6 +106,7 @@ def fx_template(bank_template, tmp_path_factory) -> Path:
                         password_hash="x",
                     )
                 )
+        grant_roles(session)  # Day 9 P4: approver roles for the new users
         gl_1020 = session.scalars(
             select(ChartOfAccount.id).where(ChartOfAccount.code == "1020")
         ).one()

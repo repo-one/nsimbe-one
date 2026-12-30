@@ -83,6 +83,11 @@
     @apply font-mono text-[0.8125rem] whitespace-nowrap;
     font-variant-numeric: tabular-nums;
   }
+  /* a code that may break anywhere, for narrow cards and cells (wins over .code by order) */
+  .code-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .panel {
     @apply rounded-md border border-line bg-panel;
   }

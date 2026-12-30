@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.engines.go_live import FIRST_OPEN_DATE
 from app.models import Company, FinancialPeriod
 
 FISCAL_YEARS = (2025, 2026, 2027)
@@ -27,7 +28,6 @@ MONTH_ABBREVIATIONS = (
 # FY2025/26 (ended 30 September 2026) is closed history, matching the frozen bar. Day 9 brings
 # the close workflow; Day 1 does not pretend to have closed any FY2026/27 period, so months from
 # October 2026 up to the demo month are open.
-FIRST_OPEN_DATE = date(2026, 10, 1)
 
 MIN_DEMO_DATE = FIRST_OPEN_DATE
 MAX_DEMO_DATE = date(2028, 9, 30)  # last day of FY2027/28 (start month taken from the company)

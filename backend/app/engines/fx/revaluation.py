@@ -36,6 +36,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.errors import DocumentError
 from app.engines.fx.positions import ItemAnomaly, MonetaryItem, scan_monetary_items
 from app.engines.fx_rates import rate_for
@@ -502,6 +503,14 @@ def approve_fx_revaluation(session: Session, user_id: int, revaluation_id: int) 
             "The approver must be a different user from the preparer.",
             403,
         )
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="fx_revaluation",
+        company_id=revaluation.company_id,
+        amount_minor=session.get(JournalHeader, revaluation.journal_id).total_debit_minor,
+        approver_user_id=user_id,
+        preparer_user_id=revaluation.prepared_by_user_id,
+    )
     period = _period(session, revaluation.company_id, revaluation.period_id)
     _require_open(period)
     company = session.get(Company, revaluation.company_id)

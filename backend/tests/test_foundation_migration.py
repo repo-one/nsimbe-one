@@ -109,6 +109,23 @@ DAY8_TABLES = {
     "management_account_comments",
     "report_runs",
 }
+DAY9_TABLES = {
+    "attachments",
+    "control_register",
+    "period_close_attempts",
+    "control_tests",
+    "control_signoffs",
+    "control_evidence",
+    "period_close_signoffs",
+    "approval_matrix",
+    "sod_rules",
+    "compliance_obligations",
+    "compliance_calendar",
+    "audit_findings",
+    "audit_actions",
+    "audit_evidence",
+    "backup_history",
+}
 DAY6_TABLES = {
     "project_budgets",
     "project_budget_lines",
@@ -131,7 +148,7 @@ def _tables(database_url: str) -> set[str]:
         engine.dispose()
 
 
-def test_upgrade_creates_exactly_the_day1_to_day8_tables(database_url, alembic_config):
+def test_upgrade_creates_exactly_the_day1_to_day9_tables(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
     assert _tables(database_url) == (
         DAY1_TABLES
@@ -142,6 +159,7 @@ def test_upgrade_creates_exactly_the_day1_to_day8_tables(database_url, alembic_c
         | DAY6_TABLES
         | DAY7_TABLES
         | DAY8_TABLES
+        | DAY9_TABLES
         | {"alembic_version"}
     )
 
@@ -149,7 +167,7 @@ def test_upgrade_creates_exactly_the_day1_to_day8_tables(database_url, alembic_c
 def test_upgrade_records_the_head_revision(engine):
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0008_day8_reporting_fpa"
+    assert version == "0009_day9_audit_controls_close"
 
 
 def test_downgrade_to_base_removes_all_tables(database_url, alembic_config):

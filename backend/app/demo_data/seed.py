@@ -1,7 +1,8 @@
 """Seed orchestration and command line for the demonstration data (Day 1 base, Day 2 GL setup,
 Day 3 master data, Day 4 bank accounts, Day 5 FX permissions and synthetic demo rates, Day 6
 project permissions and project master data, Day 7 workforce, payroll rules and expense
-categories, Day 8 reporting permissions and statement definitions).
+categories, Day 8 reporting permissions and statement definitions, Day 9 audit and control
+data).
 
 Day 2 adds the chart of accounts, projects and GL permissions; it creates no journals.
 Day 3 (seed version day03.1) adds master data only: the Day 3 permissions, the eight EURGBP bar
@@ -36,6 +37,13 @@ reporting.py). Still no transactions and no Day 8 workflow records: no budgets, 
 scenarios, management accounts packs or report runs (the demo budget fixture is loaded by the
 journeys through the budget import, never seeded).
 
+Day 9 (seed version day09.1) adds the 16 Day 9 permissions (54 grants), the control register of
+the three companies (9 close controls CC1..CC9 and 5 manual key controls each), the approval
+matrix bands and the segregation-of-duties rules (synthetic thresholds), and the compliance
+obligations with their FY2026/27 occurrences (illustrative deadlines, not legal advice). No Day 9
+workflow records: no close attempts, control tests, sign-offs, evidence, findings, actions or
+backups, and no audit_logs rows (the app writes them when people act).
+
 Run from backend/:  .venv\\Scripts\\python -m app.demo_data.seed [--reset] [--demo-date YYYY-MM-DD]
 
 The whole seed is one transaction: any failure, or a failing data-quality check, rolls
@@ -62,9 +70,12 @@ from app.demo_data import (
     SEED_TIMESTAMP,
     SEED_VERSION,
     access,
+    access_controls,
     banking,
     companies,
+    compliance,
     contractors,
+    controls,
     currencies,
     customers,
     day3_access,
@@ -73,6 +84,7 @@ from app.demo_data import (
     day6_access,
     day7_access,
     day8_access,
+    day9_access,
     employees,
     exchange_rates,
     expenses,
@@ -214,6 +226,7 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     day6_access.insert_day6_access(session)
     day7_access.insert_day7_access(session)
     day8_access.insert_day8_access(session)
+    day9_access.insert_day9_access(session)
     gl_reference.insert_chart_of_accounts(session)
     gl_reference.insert_projects(session)
     reporting.seed_report_definitions(session)
@@ -232,6 +245,11 @@ def insert_all(session: Session, demo_date: date, password: str) -> None:
     payroll.insert_pay_elements(session)
     expenses.insert_expense_categories(session)
     insert_settings(session, demo_date)
+    # Day 9 (day09.1): control register (needs the bank accounts), approval matrix and SoD rules,
+    # compliance obligations and FY2026/27 occurrences. Workflow tables stay empty; no audit rows.
+    controls.seed_control_register(session)
+    access_controls.seed_access_controls(session)
+    compliance.seed_compliance(session)
 
 
 def run_seed(

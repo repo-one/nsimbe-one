@@ -29,6 +29,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.ar.common import (
     as_date,
     as_int,
@@ -466,6 +467,14 @@ def approve_customer_invoice(session: Session, user_id: int, invoice_id: int) ->
         raise invalid_status("customer invoice", invoice.status, "pending approval")
     if user_id == invoice.prepared_by_user_id:
         raise segregation("The approver must be a different user from the preparer.")
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="ar_invoice",
+        company_id=invoice.company_id,
+        amount_minor=invoice.functional_gross_minor,
+        approver_user_id=user_id,
+        preparer_user_id=invoice.prepared_by_user_id,
+    )
     require_open_period(session, invoice.company_id, invoice.invoice_date)
     journal = post_subledger_journal(
         session,

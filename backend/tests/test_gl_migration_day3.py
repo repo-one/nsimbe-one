@@ -10,8 +10,9 @@ from datetime import date
 
 import pytest
 from alembic import command
+from approval_world import install_approval_controls
 from gl_world import DEMO_DATE, USERNAMES
-from sqlalchemy import bindparam, select, text
+from sqlalchemy import bindparam, delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,15 @@ from app.demo_data import companies, currencies, gl_reference
 from app.demo_data import periods as period_data
 from app.engines.ledger import service
 from app.engines.ledger.subledger import SubledgerLine, post_subledger_journal
-from app.models import Company, Contractor, Department, FinancialPeriod, Supplier, User
+from app.models import (
+    ApprovalMatrix,
+    Company,
+    Contractor,
+    Department,
+    FinancialPeriod,
+    Supplier,
+    User,
+)
 
 DAY3_HEAD = "0003_day3_ap_ar_contractors"
 LEDGER_TABLES = ("journal_headers", "journal_lines", "ledger_entries")
@@ -350,7 +359,11 @@ def _post_day3_data(database_url, *, contractor_manual):
             )
             journal = service.create_draft(session, 1, data)
             service.submit(session, 1, journal.id)
+            # Day 9: the approve hook fails closed without a band and an approver role. Install
+            # them, approve, then drop the bands again (a downgrade refuses Day 9 rows).
+            install_approval_controls(session)
             service.approve(session, 2, journal.id)
+            session.execute(delete(ApprovalMatrix))
             service.post(session, 3, journal.id)
         else:
             post_subledger_journal(

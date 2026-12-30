@@ -1,4 +1,4 @@
-# Data dictionary (migrations 0001_day1_foundation, 0002_day2_general_ledger, 0003_day3_ap_ar_contractors, 0004_day4_banking_reconciliation, 0005_day5_fx_treasury, 0006_day6_project_finance, 0007_day7_workforce_finance and 0008_day8_reporting_fpa)
+# Data dictionary (migrations 0001_day1_foundation to 0009_day9_audit_controls_close)
 
 Source: `backend/migrations/versions/0001_day1_foundation.py` (13 tables), `backend/migrations/versions/0002_day2_general_ledger.py` (6 tables and 7 triggers) and `backend/migrations/versions/0003_day3_ap_ar_contractors.py` (rebuilds `journal_headers`, `journal_lines` and `ledger_entries`; creates 21 tables, 4 ledger-hardening triggers and 74 document-integrity triggers; recreates the 7 Day 2 triggers). Purpose text follows `docs/architecture/day-01-plan.md`, `day-02-plan.md` and `day-03-plan.md`; where the code differs from a plan, the code is described. Types are as declared in the migration. Nullability and defaults are as in the migrated SQLite schema. `backend/migrations/versions/0004_day4_banking_reconciliation.py` rebuilds `journal_headers` (new sources and a partial unique index), adds `bank_ref` to `journal_lines` and `ledger_entries`, recreates the 11 ledger triggers (only `trg_ledger_entries_match_line` changed), and creates 12 banking tables with 18 triggers. Purpose text follows `docs/architecture/day-04-plan.md` as well; where the code differs from a plan, the code is described. `backend/migrations/versions/0005_day5_fx_treasury.py` rebuilds `journal_headers` (three new sources), `exchange_rates` (a `created_by_user_id` column, a source CHECK, two insert-only triggers), `payment_batches` and `customer_receipts` (the `bank_account_code IN ('1010')` CHECK dropped, `bank_account_id` added and backfilled, bank-account triggers added), and creates six FX and treasury tables (`fx_revaluations`, `fx_revaluation_lines`, `contracts`, `contract_milestones`, `fx_transactions`, `intercompany_transactions`) with 29 triggers in all. Purpose text follows `docs/architecture/day-05-plan.md` as well. `backend/migrations/versions/0006_day6_project_finance.py` rebuilds no table: it adds columns to `projects` (5), `contracts` (5), `contract_milestones` (1) and `customer_invoices` (1) with `ALTER TABLE ... ADD COLUMN` (each new column NULL or defaulted, so every Day 5 row reads as Day 5) and creates ten project-finance tables (`project_budgets`, `project_budget_lines`, `project_take_ons`, `project_costs`, `project_revenue`, `project_variations`, `project_forecasts`, `project_forecast_lines`, `work_in_progress`, `project_retention`) with 50 triggers in all. Purpose text follows `docs/architecture/day-06-plan.md` as well. `backend/migrations/versions/0007_day7_workforce_finance.py` rebuilds `journal_headers` (three new sources: `payroll`, `expense_claim`, `expense_reimbursement`), `journal_lines` and `ledger_entries` (the counterparty type `employee`), recreating every existing trigger and index verbatim, adds `purchase_orders.requisition_id` with `ALTER TABLE ... ADD COLUMN`, and creates 17 workforce-finance tables (`employees`, `employee_salaries`, `employee_loans`, `employee_pay_elements`, `employee_cost_allocations`, `payroll_rule_sets`, `payroll_runs`, `payroll_employees`, `payroll_components`, `payroll_cost_allocations`, `expense_categories`, `expense_reports`, `expense_lines`, `expense_approvals`, `expense_reimbursement_batches`, `purchase_requisitions`, `purchase_requisition_lines`) with 86 triggers in all (4 on the ledger tables, 2 on `purchase_orders`). Purpose text follows `docs/architecture/day-07-plan.md` as well. `backend/migrations/versions/0008_day8_reporting_fpa.py` rebuilds no table and changes no existing table, journal source or counterparty type: it creates 12 reporting and FP&A tables (`report_definitions`, `report_lines`, `report_line_accounts`, `budgets`, `budget_lines`, `forecast_versions`, `forecast_lines`, `forecast_scenarios`, `forecast_assumptions`, `management_accounts`, `management_account_comments`, `report_runs`) with 20 named indexes (two of them partial unique) and 47 triggers in all. Purpose text follows `docs/architecture/day-08-plan.md` as well. All rates and all amounts in the database are synthetic.
 
@@ -9,6 +9,8 @@ Conventions used below:
 - `NULL` in the Default column means no default is declared.
 
 Tables are listed in dependency order: the 13 Day 1 tables, then the 6 Day 2 tables (the three ledger tables as they are after revision 0004), then the 21 Day 3 tables, then the 12 Day 4 banking tables, then the 6 Day 5 FX and treasury tables, then the 10 Day 6 project-finance tables, then the 17 Day 7 workforce-finance tables, then the 12 Day 8 reporting and FP&A tables, then the triggers (Day 2, Day 3 ledger hardening, Day 3 document integrity, Day 4 banking and reconciliation, Day 5 FX and treasury, Day 6 project finance, Day 7 workforce finance, Day 8 reporting and FP&A), then `alembic_version`. 98 tables in all: 97 application tables and `alembic_version`; 315 triggers. The Day 6 columns added to the four existing tables are listed at the end of each of those tables (`projects`, `contracts`, `contract_milestones`, `customer_invoices`); the Day 7 column `purchase_orders.requisition_id` is the last column of `purchase_orders`, and the Day 7 changes to `journal_headers`, `journal_lines` and `ledger_entries` are CHECK-list changes only (no new column). Day 8 changes no existing table.
+
+Day 9 (revision 0009): the 15 Day 9 tables follow the Day 8 tables (after "Not built on Day 8"), and the 59 Day 9 triggers are listed after the Day 8 triggers.
 
 The Type, Null and Default columns of every table in this file were checked against `PRAGMA table_info` of a temporary SQLite database migrated to head, and the keys, constraints, indexes and triggers against the table DDL and `sqlite_master` (see `DATABASE_DESIGN.md` section 8 for how). Day 2 migration revision: `0002_day2_general_ledger` (down revision `0001_day1_foundation`).
 
@@ -3694,6 +3696,529 @@ The Day 8 plan (D4) deliberately does **not** create `financial_kpis` or `report
 
 ---
 
+## Day 9 tables: audit, controls and period close (revision 0009_day9_audit_controls_close)
+
+Fifteen tables created by `0009_day9_audit_controls_close` (`backend/migrations/versions/0009_day9_audit_controls_close.py`; models in `backend/app/models/{controls,close,assurance,backup}.py`), with 59 triggers (two of them on existing tables: `ledger_entries` and `audit_logs`). Down revision `0008_day8_reporting_fpa`. The migration's table text is frozen DDL, not compiled from the models. **No Day 9 table stores a balance**: a control result stores only the measured values of one evaluation. Seed `day09.1` fills `control_register` (42 rows), `approval_matrix` (69), `sod_rules` (17), `compliance_obligations` (11) and `compliance_calendar` (83, all open); every other Day 9 table is empty at seed time. `audit_logs` (Day 1) gains no column; from this revision its rows are insert-only (triggers, see the Day 9 trigger list).
+
+---
+
+## attachments
+
+Evidence files (Day 9, plan D11): metadata and the SHA-256 of an uploaded file. The bytes are stored content-addressed on disk under `NSIMBE_EVIDENCE_DIR` (default `data/evidence/`, gitignored), never in the database and never executed; upload is base64 JSON of at most 2 MB (PDF, PNG, JPEG, CSV or TXT, checked by declared type, extension and magic bytes). **Insert-only** (triggers). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company the file belongs to; a record can attach only files of its own company (triggers on the linking tables). |
+| filename | VARCHAR(255) | NO | NULL | CHECK ck_attachments_filename_not_blank | Safe basename of the uploaded name (directory parts dropped, unsafe characters replaced by `_`); not blank (CHECK). |
+| content_type | VARCHAR(100) | NO | NULL | CHECK ck_attachments_content_type_not_blank | Declared media type: `application/pdf`, `image/png`, `image/jpeg`, `text/csv` or `text/plain` (checked by the engine against the extension and the magic bytes); not blank (CHECK). |
+| size_bytes | INTEGER | NO | NULL | CHECK ck_attachments_size_range | Size of the stored bytes, 1 to 2,097,152 (CHECK). |
+| sha256 | VARCHAR(64) | NO | NULL | CHECK ck_attachments_sha256_hex | SHA-256 of the bytes, 64 lower-case hexadecimal characters (CHECK). Shown with the file; re-checked on download (409 `attachment_integrity_failed` if the stored bytes changed). |
+| storage_key | VARCHAR(200) | NO | NULL | CHECK ck_attachments_storage_key_not_blank | Key of the stored file under the evidence directory, content-addressed (`<first two hex>/<sha256>`); not blank (CHECK). |
+| uploaded_by | INTEGER | NO | NULL | FK to users.id; indexed | User who uploaded the file. |
+| uploaded_at | DATETIME | NO | NULL |  | Upload time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_attachments` (id)
+- FK `fk_attachments_company_id_companies`: company_id references `companies (id)`
+- FK `fk_attachments_uploaded_by_users`: uploaded_by references `users (id)`
+- CHECK `ck_attachments_filename_not_blank`: `length(trim(filename)) > 0`
+- CHECK `ck_attachments_content_type_not_blank`: `length(trim(content_type)) > 0`
+- CHECK `ck_attachments_storage_key_not_blank`: `length(trim(storage_key)) > 0`
+- CHECK `ck_attachments_size_range`: `size_bytes BETWEEN 1 AND 2097152`
+- CHECK `ck_attachments_sha256_hex`: `length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'`
+- INDEX `ix_attachments_company_id_sha256` (company_id, sha256)
+- INDEX `ix_attachments_uploaded_by` (uploaded_by)
+- Triggers: `trg_attachments_no_update`, `trg_attachments_no_delete` (see the Day 9 trigger list below)
+
+---
+
+## control_register
+
+The control register (Day 9, AC2): per company, the **automated close controls** (`category` `close`, CC1 to CC9, an evaluator and parameters; together they are exactly the close gate) and the **manual key controls** (`category` `key`, KC1 to KC5; tested and signed off by people, they never gate a close). Seeded (42 rows, 14 per company); MCUK's CC1 to CC9 `name` and `pass_condition` text equal the bar's `inputs.close_controls` (compared by the tests at run time). The register is data: no application route edits it. Controls are evaluated against the live ledger when asked; nothing here stores a balance or a pass flag.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; UNIQUE with code; indexed | Company whose control this is. |
+| code | VARCHAR(20) | NO | NULL | UNIQUE with company_id; CHECK ck_control_register_code_not_blank | Control code, unique per company (`CC1` to `CC9` close controls, `KC1` to `KC5` key controls); not blank (CHECK). |
+| name | VARCHAR(200) | NO | NULL | CHECK ck_control_register_name_not_blank | What the control checks, as shown on the screen (for MCUK's CC1 to CC9 the bar's `control` text); not blank (CHECK). |
+| pass_condition | TEXT | NO | NULL | CHECK ck_control_register_pass_condition_not_blank | The condition for the control to pass, as shown on the screen (for MCUK's CC1 to CC9 the bar's `pass_condition` text); not blank (CHECK). |
+| description | TEXT | YES | NULL |  | Optional longer description. |
+| control_type | VARCHAR(10) | NO | NULL | CHECK ck_control_register_control_type_values, ck_control_register_automated_iff_evaluator | `automated` (evaluated by the system) or `manual` (tested by a person) (CHECK). |
+| category | VARCHAR(10) | NO | NULL | CHECK ck_control_register_category_values | `close` (gates the period close) or `key` (tested and signed off, never gates a close) (CHECK). |
+| evaluator | VARCHAR(40) | YES | NULL | CHECK ck_control_register_automated_iff_evaluator, ck_control_register_evaluator_not_blank | Name of the evaluator function for an automated control (for example `journals_balance`, `bank_reconciliation_signed_off`, `suspense_cleared`); NULL exactly when the control is manual (CHECK `automated_iff_evaluator`). |
+| parameters | TEXT | NO | '{}' | CHECK ck_control_register_parameters_json | JSON object of evaluator parameters (CHECK: a JSON object), for example the bank account code or the control account the evaluator reads; `{}` when none. |
+| owner_role_code | VARCHAR(30) | NO | NULL | CHECK ck_control_register_owner_role_code_not_blank | Code of the role that owns the control (text, not a foreign key); not blank (CHECK). |
+| due_working_day | INTEGER | YES | NULL | CHECK ck_control_register_due_working_day_range | Working day of the month after period end by which the control is due, 1 to 31 (CHECK); NULL when none. |
+| frequency | VARCHAR(20) | NO | NULL | CHECK ck_control_register_frequency_not_blank | How often the control is performed, free text (`monthly`, `quarterly`); not blank (CHECK). |
+| risk | VARCHAR(500) | NO | NULL | CHECK ck_control_register_risk_not_blank | The risk the control addresses; not blank (CHECK). |
+| sort_order | INTEGER | NO | NULL |  | Order of the control in the register; the close evaluates and lists close controls in this order. |
+| is_active | BOOLEAN | NO | 1 |  | Active flag; only active close controls gate a close. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_control_register` (id)
+- FK `fk_control_register_company_id_companies`: company_id references `companies (id)`
+- CHECK `ck_control_register_control_type_values`: `control_type IN ('automated', 'manual')`
+- CHECK `ck_control_register_category_values`: `category IN ('close', 'key')`
+- CHECK `ck_control_register_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_control_register_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_control_register_pass_condition_not_blank`: `length(trim(pass_condition)) > 0`
+- CHECK `ck_control_register_owner_role_code_not_blank`: `length(trim(owner_role_code)) > 0`
+- CHECK `ck_control_register_frequency_not_blank`: `length(trim(frequency)) > 0`
+- CHECK `ck_control_register_risk_not_blank`: `length(trim(risk)) > 0`
+- CHECK `ck_control_register_automated_iff_evaluator`: `(control_type = 'automated') = (evaluator IS NOT NULL)`
+- CHECK `ck_control_register_evaluator_not_blank`: `evaluator IS NULL OR length(trim(evaluator)) > 0`
+- CHECK `ck_control_register_parameters_json`: `CASE WHEN json_valid(parameters) THEN json_type(parameters) = 'object' ELSE 0 END`
+- CHECK `ck_control_register_due_working_day_range`: `due_working_day IS NULL OR due_working_day BETWEEN 1 AND 31`
+- UNIQUE `uq_control_register_company_id_code` (company_id, code)
+- INDEX `ix_control_register_company_id_category_sort_order` (company_id, category, sort_order)
+- No triggers.
+
+---
+
+## period_close_attempts
+
+One row per attempt to close a period (Day 9, AC1): the result, the failing controls (a JSON array of control codes in register order) who attempted and when. **Insert-only**; attempt numbers run 1, 2, 3 without gaps per period. A `blocked` attempt leaves the period open; a `passed` attempt is followed, in the same transaction, by the period becoming `closed` and a `period_close_signoffs` row. The nine per-control results of an attempt are `control_tests` rows (`kind` `automated`). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the attempt; the period belongs to it (trigger). |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; UNIQUE with attempt_number | The period the attempt tried to close. |
+| attempt_number | INTEGER | NO | NULL | UNIQUE with period_id; CHECK ck_period_close_attempts_attempt_number_positive | 1, 2, 3 ... per period, without gaps (trigger); at least 1 (CHECK); unique per period. |
+| result | VARCHAR(10) | NO | NULL | CHECK ck_period_close_attempts_result_values, ck_period_close_attempts_result_matches_failing | `blocked` (the period stays open) or `passed` (the period is closed); `passed` exactly when no control failed (CHECK `result_matches_failing`). |
+| failing_controls | TEXT | NO | NULL | CHECK ck_period_close_attempts_failing_controls_json, ck_period_close_attempts_result_matches_failing | JSON array of the codes of the failing controls in register order (CHECK: a JSON array); `[]` when the attempt passed. |
+| attempted_by | INTEGER | NO | NULL | FK to users.id | User who attempted the close (`periods.close`). |
+| attempted_at | DATETIME | NO | NULL |  | Time of the attempt, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_period_close_attempts` (id)
+- FK `fk_period_close_attempts_company_id_companies`: company_id references `companies (id)`
+- FK `fk_period_close_attempts_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_period_close_attempts_attempted_by_users`: attempted_by references `users (id)`
+- CHECK `ck_period_close_attempts_result_values`: `result IN ('blocked', 'passed')`
+- CHECK `ck_period_close_attempts_attempt_number_positive`: `attempt_number >= 1`
+- CHECK `ck_period_close_attempts_failing_controls_json`: `CASE WHEN json_valid(failing_controls) THEN json_type(failing_controls) = 'array' ELSE 0 END`
+- CHECK `ck_period_close_attempts_result_matches_failing`: `CASE WHEN json_valid(failing_controls) THEN CASE WHEN json_type(failing_controls) = 'array' THEN (result = 'passed') = (json_array_length(failing_controls) = 0) ELSE 0 END ELSE 0 END`
+- UNIQUE `uq_period_close_attempts_period_id_attempt_number` (period_id, attempt_number)
+- INDEX `ix_period_close_attempts_company_id_period_id` (company_id, period_id)
+- Triggers: `trg_period_close_attempts_no_update`, `trg_period_close_attempts_no_delete`, `trg_period_close_attempts_references`, `trg_period_close_attempts_number_next` (see the Day 9 trigger list below)
+
+---
+
+## control_tests
+
+Stored control results (Day 9, AC2). **Automated** rows (`kind` `automated`, `status` `recorded`, `result` `pass` or `fail`) are the per-control results of one close attempt: they hold the **measured values of that evaluation as JSON evidence**, not a balance another screen reads, and are insert-only. **Manual** rows (`kind` `manual`) are tests recorded by people: the tester records sample, steps and result (`effective` or `deficient`) as a draft, adds evidence, submits; a different user with `controls.signoff` signs off or returns it (`draft` -> `submitted` -> `signed_off` or `returned`, `returned` -> `submitted`). A signed-off deficient test offers "Raise finding". Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| control_id | INTEGER | NO | NULL | FK to control_register.id; indexed | The control tested. |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; indexed | The period tested; of the control's company (trigger). |
+| close_attempt_id | INTEGER | YES | NULL | FK to period_close_attempts.id; indexed; CHECK ck_control_tests_manual_has_no_attempt | The close attempt this automated result belongs to; NULL for a manual test (CHECK `manual_has_no_attempt`); of the control's company and period (trigger). |
+| kind | VARCHAR(10) | NO | NULL | CHECK ck_control_tests_kind_values, ck_control_tests_kind_matches_result, ck_control_tests_kind_matches_status, ck_control_tests_automated_has_measured, ck_control_tests_manual_has_no_attempt | `automated` or `manual`; must match the control's type (trigger) and the result and status values (CHECKs). |
+| result | VARCHAR(10) | NO | NULL | CHECK ck_control_tests_result_values, ck_control_tests_kind_matches_result | `pass` or `fail` for an automated row; `effective` or `deficient` for a manual row (CHECK `kind_matches_result`). |
+| measured | TEXT | YES | NULL | CHECK ck_control_tests_measured_json, ck_control_tests_automated_has_measured | JSON evidence: the values measured by that evaluation (for example the ledger balance, the statement balance and the difference, in minor units). Required for an automated row (CHECK); NULL for a manual row. Evidence of one evaluation, never a balance another screen reads. |
+| sample_description | TEXT | YES | NULL | CHECK ck_control_tests_submitted_has_sample_and_steps | Manual test: what was sampled; required before submission (CHECK). |
+| steps | TEXT | YES | NULL | CHECK ck_control_tests_submitted_has_sample_and_steps | Manual test: the steps performed; required before submission (CHECK). |
+| status | VARCHAR(10) | NO | NULL | indexed; CHECK ck_control_tests_status_values, ck_control_tests_kind_matches_status, ck_control_tests_submitted_has_time, ck_control_tests_submitted_has_sample_and_steps | `recorded` (automated), or `draft`, `submitted`, `signed_off`, `returned` (manual) (CHECK `kind_matches_status`); manual rows move only along legal steps (triggers). |
+| tested_by | INTEGER | NO | NULL | FK to users.id | The user who attempted the close (automated) or recorded the test (manual); the signer must differ (trigger). |
+| tested_at | DATETIME | NO | NULL |  | Time of the evaluation or of recording the test, UTC. |
+| submitted_at | DATETIME | YES | NULL | CHECK ck_control_tests_submitted_has_time | Time of submission, UTC; required from `submitted` on (CHECK). |
+
+Constraints and indexes:
+
+- PK `pk_control_tests` (id)
+- FK `fk_control_tests_control_id_control_register`: control_id references `control_register (id)`
+- FK `fk_control_tests_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_control_tests_close_attempt_id_period_close_attempts`: close_attempt_id references `period_close_attempts (id)`
+- FK `fk_control_tests_tested_by_users`: tested_by references `users (id)`
+- CHECK `ck_control_tests_kind_values`: `kind IN ('automated', 'manual')`
+- CHECK `ck_control_tests_result_values`: `result IN ('pass', 'fail', 'effective', 'deficient')`
+- CHECK `ck_control_tests_status_values`: `status IN ('recorded', 'draft', 'submitted', 'signed_off', 'returned')`
+- CHECK `ck_control_tests_kind_matches_result`: `(kind = 'automated' AND result IN ('pass', 'fail')) OR (kind = 'manual' AND result IN ('effective', 'deficient'))`
+- CHECK `ck_control_tests_kind_matches_status`: `(kind = 'automated' AND status = 'recorded') OR (kind = 'manual' AND status IN ('draft', 'submitted', 'signed_off', 'returned'))`
+- CHECK `ck_control_tests_measured_json`: `measured IS NULL OR json_valid(measured)`
+- CHECK `ck_control_tests_automated_has_measured`: `kind <> 'automated' OR measured IS NOT NULL`
+- CHECK `ck_control_tests_manual_has_no_attempt`: `kind = 'automated' OR close_attempt_id IS NULL`
+- CHECK `ck_control_tests_submitted_has_time`: `status NOT IN ('submitted', 'signed_off') OR submitted_at IS NOT NULL`
+- CHECK `ck_control_tests_submitted_has_sample_and_steps`: `status NOT IN ('submitted', 'signed_off') OR (sample_description IS NOT NULL AND length(trim(sample_description)) > 0 AND steps IS NOT NULL AND length(trim(steps)) > 0)`
+- INDEX `ix_control_tests_control_id_period_id` (control_id, period_id)
+- INDEX `ix_control_tests_period_id` (period_id)
+- INDEX `ix_control_tests_close_attempt_id` (close_attempt_id)
+- INDEX `ix_control_tests_status` (status)
+- Triggers: `trg_control_tests_references`, `trg_control_tests_manual_insert_draft`, `trg_control_tests_automated_no_update`, `trg_control_tests_automated_no_delete`, `trg_control_tests_identity_fixed`, `trg_control_tests_signed_off_frozen`, `trg_control_tests_status_steps`, `trg_control_tests_submitted_content_frozen`, `trg_control_tests_signed_off_needs_signoff`, `trg_control_tests_returned_needs_signoff`, `trg_control_tests_manual_delete_draft_only` (see the Day 9 trigger list below)
+
+---
+
+## control_signoffs
+
+The sign-off or return of a submitted manual control test (Day 9). **Insert-only.** The signer differs from the tester (trigger `trg_control_signoffs_signer_not_tester`); a returned decision carries a comment (CHECK). The test row moves to `signed_off` or `returned` only after a row of that decision exists (triggers on `control_tests`). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| control_test_id | INTEGER | NO | NULL | FK to control_tests.id; indexed | The manual test signed off or returned; it must be a submitted manual test (trigger). |
+| decision | VARCHAR(10) | NO | NULL | CHECK ck_control_signoffs_decision_values, ck_control_signoffs_returned_has_comment | `accepted` or `returned` (CHECK). |
+| comment | TEXT | YES | NULL | CHECK ck_control_signoffs_returned_has_comment | Optional comment for an acceptance; required and not blank for a return (CHECK). |
+| signed_by | INTEGER | NO | NULL | FK to users.id | The signer (`controls.signoff`), who must differ from the tester (trigger). |
+| signed_at | DATETIME | NO | NULL |  | Time of the decision, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_control_signoffs` (id)
+- FK `fk_control_signoffs_control_test_id_control_tests`: control_test_id references `control_tests (id)`
+- FK `fk_control_signoffs_signed_by_users`: signed_by references `users (id)`
+- CHECK `ck_control_signoffs_decision_values`: `decision IN ('accepted', 'returned')`
+- CHECK `ck_control_signoffs_returned_has_comment`: `decision <> 'returned' OR (comment IS NOT NULL AND length(trim(comment)) > 0)`
+- INDEX `ix_control_signoffs_control_test_id` (control_test_id)
+- Triggers: `trg_control_signoffs_no_update`, `trg_control_signoffs_no_delete`, `trg_control_signoffs_test_submitted`, `trg_control_signoffs_signer_not_tester` (see the Day 9 trigger list below)
+
+---
+
+## control_evidence
+
+Evidence attached to a manual control test: a note, optionally with an uploaded attachment of the control's company (or, for the user access review, a system snapshot stored as an attachment). Added only while the test is a draft or returned; never updated. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| control_test_id | INTEGER | NO | NULL | FK to control_tests.id; indexed | The manual test the evidence supports; added only while it is a draft or returned (trigger). |
+| attachment_id | INTEGER | YES | NULL | FK to attachments.id; indexed | Optional attached file, of the control's company (trigger); NULL for a note. |
+| description | TEXT | NO | NULL | CHECK ck_control_evidence_description_not_blank | What the evidence shows; not blank (CHECK). |
+| added_by | INTEGER | NO | NULL | FK to users.id | User who added it. |
+| added_at | DATETIME | NO | NULL |  | Time added, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_control_evidence` (id)
+- FK `fk_control_evidence_control_test_id_control_tests`: control_test_id references `control_tests (id)`
+- FK `fk_control_evidence_attachment_id_attachments`: attachment_id references `attachments (id)`
+- FK `fk_control_evidence_added_by_users`: added_by references `users (id)`
+- CHECK `ck_control_evidence_description_not_blank`: `length(trim(description)) > 0`
+- INDEX `ix_control_evidence_control_test_id` (control_test_id)
+- INDEX `ix_control_evidence_attachment_id` (attachment_id)
+- Triggers: `trg_control_evidence_test_open`, `trg_control_evidence_attachment_company`, `trg_control_evidence_no_update`, `trg_control_evidence_delete_open_only` (see the Day 9 trigger list below)
+
+---
+
+## period_close_signoffs
+
+Who closed or reopened a period and when (Day 9, plan D6 and D8). **Insert-only.** A `closed` row names the passed attempt (CHECK) and is written in the transaction that closes the period; a `reopened` row carries a reason (CHECK) and the reopener differs from the user who last closed the period (trigger). Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id | Company of the period. |
+| period_id | INTEGER | NO | NULL | FK to financial_periods.id; indexed | The period closed or reopened; of the company (trigger). |
+| action | VARCHAR(10) | NO | NULL | CHECK ck_period_close_signoffs_action_values, ck_period_close_signoffs_closed_has_attempt, ck_period_close_signoffs_reopened_has_reason | `closed` or `reopened` (CHECK). |
+| close_attempt_id | INTEGER | YES | NULL | FK to period_close_attempts.id; indexed; CHECK ck_period_close_signoffs_closed_has_attempt | The passed attempt that closed the period; required for `closed` (CHECK); of the company and period and `passed` (trigger); NULL for a reopening. |
+| reason | TEXT | YES | NULL | CHECK ck_period_close_signoffs_reopened_has_reason | Reason for a reopening; required and not blank for `reopened` (CHECK). |
+| by_user_id | INTEGER | NO | NULL | FK to users.id | Who closed or reopened; a reopener differs from the user who last closed the period (trigger). |
+| at | DATETIME | NO | NULL |  | Time of the action, UTC (the period's `closed_at` for a closing). |
+
+Constraints and indexes:
+
+- PK `pk_period_close_signoffs` (id)
+- FK `fk_period_close_signoffs_company_id_companies`: company_id references `companies (id)`
+- FK `fk_period_close_signoffs_period_id_financial_periods`: period_id references `financial_periods (id)`
+- FK `fk_period_close_signoffs_close_attempt_id_period_close_attempts`: close_attempt_id references `period_close_attempts (id)`
+- FK `fk_period_close_signoffs_by_user_id_users`: by_user_id references `users (id)`
+- CHECK `ck_period_close_signoffs_action_values`: `action IN ('closed', 'reopened')`
+- CHECK `ck_period_close_signoffs_closed_has_attempt`: `action <> 'closed' OR close_attempt_id IS NOT NULL`
+- CHECK `ck_period_close_signoffs_reopened_has_reason`: `action <> 'reopened' OR (reason IS NOT NULL AND length(trim(reason)) > 0)`
+- INDEX `ix_period_close_signoffs_period_id_at` (period_id, at)
+- INDEX `ix_period_close_signoffs_close_attempt_id` (close_attempt_id)
+- Triggers: `trg_period_close_signoffs_no_update`, `trg_period_close_signoffs_no_delete`, `trg_period_close_signoffs_references`, `trg_period_close_signoffs_reopener_not_closer` (see the Day 9 trigger list below)
+
+---
+
+## approval_matrix
+
+The approval matrix (Day 9, plan D9, AC7): per company and document type, an amount band in the company's **functional currency, integer minor units, both ends inclusive**, and the roles that may approve in it (a JSON array of role codes). Enforced by `validate_approval()` in every hooked approve action (403 `approval_limit_exceeded`; no covering band fails closed with `approval_matrix_missing`). The bands are **synthetic demonstration thresholds** (seeded, 69 rows) and the matrix is read-only in the application: it changes by migration or seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; UNIQUE with document_type, min_amount_minor | Company the band applies to. |
+| document_type | VARCHAR(40) | NO | NULL | UNIQUE with company_id, min_amount_minor; CHECK ck_approval_matrix_document_type_not_blank | Document type key (`manual_journal`, `ap_invoice`, `ap_payment_approve`, `ap_payment_release`, `ar_invoice`, `ar_receipt`, `bank_adjustment`, `suspense_clearance`, `fx_revaluation`, `payroll_run`, `expense_claim_finance`, `period_close`, `period_reopen`); text, not blank (CHECK). |
+| min_amount_minor | INTEGER | NO | NULL | UNIQUE with company_id, document_type; CHECK ck_approval_matrix_min_amount_non_negative, ck_approval_matrix_max_not_below_min | Lower end of the band, inclusive, in minor units of the company's functional currency; not negative (CHECK); unique with the type per company. |
+| max_amount_minor | INTEGER | YES | NULL | CHECK ck_approval_matrix_max_not_below_min | Upper end, inclusive, in minor units; NULL = open-ended; not below the minimum (CHECK). Bands of one company and type must not overlap (triggers). |
+| approver_roles | TEXT | NO | NULL | CHECK ck_approval_matrix_approver_roles_json | JSON array of the role codes that may approve in this band (CHECK: a non-empty JSON array). |
+| note | VARCHAR(500) | NO | NULL |  | Label, for example that the threshold is synthetic. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_approval_matrix` (id)
+- FK `fk_approval_matrix_company_id_companies`: company_id references `companies (id)`
+- CHECK `ck_approval_matrix_document_type_not_blank`: `length(trim(document_type)) > 0`
+- CHECK `ck_approval_matrix_min_amount_non_negative`: `min_amount_minor >= 0`
+- CHECK `ck_approval_matrix_max_not_below_min`: `max_amount_minor IS NULL OR max_amount_minor >= min_amount_minor`
+- CHECK `ck_approval_matrix_approver_roles_json`: `CASE WHEN json_valid(approver_roles) THEN json_type(approver_roles) = 'array' AND json_array_length(approver_roles) > 0 ELSE 0 END`
+- UNIQUE `uq_approval_matrix_company_id_document_type_min_amount_minor` (company_id, document_type, min_amount_minor)
+- Triggers: `trg_approval_matrix_band_overlap_insert`, `trg_approval_matrix_band_overlap_update` (see the Day 9 trigger list below)
+
+---
+
+## sod_rules
+
+Segregation-of-duties rules (Day 9, plan D10, AC8): conflicting permission pairs with the risk and, where a per-document check mitigates the conflict, the name of that check. The live conflict report lists every user who effectively holds both permissions of a rule in a company. Seeded (17 rules); not in PART 5.2. Read-only in the application.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| code | VARCHAR(40) | NO | NULL | UNIQUE uq_sod_rules_code; CHECK ck_sod_rules_code_not_blank | Rule code, unique; not blank (CHECK). |
+| name | VARCHAR(200) | NO | NULL | CHECK ck_sod_rules_name_not_blank | Rule name; not blank (CHECK). |
+| permission_a | VARCHAR(80) | NO | NULL | UNIQUE with permission_b; CHECK ck_sod_rules_permissions_differ, ck_sod_rules_permissions_not_blank | First permission of the conflicting pair; differs from the second (CHECK); the pair is unique. |
+| permission_b | VARCHAR(80) | NO | NULL | UNIQUE with permission_a; CHECK ck_sod_rules_permissions_differ, ck_sod_rules_permissions_not_blank | Second permission of the pair. |
+| risk | VARCHAR(500) | NO | NULL | CHECK ck_sod_rules_risk_not_blank | Why holding both is a risk; not blank (CHECK). |
+| mitigation_document_check | VARCHAR(300) | YES | NULL | CHECK ck_sod_rules_mitigation_not_blank | Name of the per-document check that mitigates the conflict (for example the journal approver is not the preparer); NULL = no document-level mitigation (the report then says `unmitigated`). |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_sod_rules` (id)
+- CHECK `ck_sod_rules_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_sod_rules_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_sod_rules_permissions_differ`: `permission_a <> permission_b`
+- CHECK `ck_sod_rules_permissions_not_blank`: `length(trim(permission_a)) > 0 AND length(trim(permission_b)) > 0`
+- CHECK `ck_sod_rules_risk_not_blank`: `length(trim(risk)) > 0`
+- CHECK `ck_sod_rules_mitigation_not_blank`: `mitigation_document_check IS NULL OR length(trim(mitigation_document_check)) > 0`
+- UNIQUE `uq_sod_rules_code` (code)
+- UNIQUE `uq_sod_rules_permission_a_permission_b` (permission_a, permission_b)
+- No triggers.
+
+---
+
+## compliance_obligations
+
+Filing and deadline obligations per entity (Day 9, plan AC6): UK PAYE/RTI, CIS monthly return, VAT quarterly, Companies House confirmation statement and annual accounts, CT600, German UStVA, UAE VAT, plus the internal month-end close for each company. **Illustrative deadlines, not legal advice**: each `note` says so; only filing dates are listed, no VAT, CIS, PAYE or corporation tax figure. Seeded (11 rows).
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; UNIQUE with code | Entity the obligation belongs to. |
+| code | VARCHAR(40) | NO | NULL | UNIQUE with company_id; CHECK ck_compliance_obligations_code_not_blank | Obligation code, unique per company (`PAYE_RTI`, `CIS_RETURN`, `VAT_RETURN`, `CH_CONFIRMATION`, `CH_ACCOUNTS`, `CT600`, `USTVA`, `UAE_VAT`, `MONTH_END_CLOSE`); not blank (CHECK). |
+| name | VARCHAR(200) | NO | NULL | CHECK ck_compliance_obligations_name_not_blank | Obligation name; not blank (CHECK). |
+| authority | VARCHAR(100) | NO | NULL | CHECK ck_compliance_obligations_authority_not_blank | The authority, or `Internal`; not blank (CHECK). |
+| frequency | VARCHAR(20) | NO | NULL | CHECK ck_compliance_obligations_frequency_not_blank | `monthly`, `quarterly` or `annual`; not blank (CHECK). |
+| due_rule | VARCHAR(300) | NO | NULL | CHECK ck_compliance_obligations_due_rule_not_blank | The deadline rule in words (illustrative); not blank (CHECK). |
+| owner_role_code | VARCHAR(30) | NO | NULL | CHECK ck_compliance_obligations_owner_role_code_not_blank | Role code that completes the item (text, not a foreign key); not blank (CHECK). |
+| note | VARCHAR(500) | NO | NULL |  | Label: illustrative deadline, not legal advice, filing date only. |
+| created_at | DATETIME | NO | NULL |  | Creation time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_compliance_obligations` (id)
+- FK `fk_compliance_obligations_company_id_companies`: company_id references `companies (id)`
+- CHECK `ck_compliance_obligations_code_not_blank`: `length(trim(code)) > 0`
+- CHECK `ck_compliance_obligations_name_not_blank`: `length(trim(name)) > 0`
+- CHECK `ck_compliance_obligations_authority_not_blank`: `length(trim(authority)) > 0`
+- CHECK `ck_compliance_obligations_frequency_not_blank`: `length(trim(frequency)) > 0`
+- CHECK `ck_compliance_obligations_due_rule_not_blank`: `length(trim(due_rule)) > 0`
+- CHECK `ck_compliance_obligations_owner_role_code_not_blank`: `length(trim(owner_role_code)) > 0`
+- UNIQUE `uq_compliance_obligations_company_id_code` (company_id, code)
+- No triggers.
+
+---
+
+## compliance_calendar
+
+Occurrences of the obligations for FY2026/27 (Day 9, AC6; 83 seeded rows, all `open`). A due, upcoming or overdue status is **computed on read against the demo date**, not stored. An owner role completes an item with a reference or evidence; a completed row is frozen. The month-end close item (`MONTH_END_CLOSE`) is **completed by closing the period** and is read live from the period status: it cannot be completed by hand.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| obligation_id | INTEGER | NO | NULL | FK to compliance_obligations.id; UNIQUE with period_label | The obligation; of the row's company (trigger). |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Entity of the occurrence. |
+| period_label | VARCHAR(30) | NO | NULL | UNIQUE with obligation_id; CHECK ck_compliance_calendar_period_label_not_blank | The occurrence label (for example a month `2026-10`, a quarter end `QE-2026-12` or a year end `YE-2026-09`); unique per obligation; not blank (CHECK). |
+| due_date | DATE | NO | NULL |  | Illustrative due date. The status shown (upcoming, due, overdue) is computed against the demo date, not stored. |
+| status | VARCHAR(10) | NO | 'open' | CHECK ck_compliance_calendar_status_values, ck_compliance_calendar_completed_has_who, ck_compliance_calendar_completed_has_reference_or_evidence, ck_compliance_calendar_open_has_no_completion | `open` (default) or `completed` (CHECK). A completed row is frozen (trigger). |
+| completed_by | INTEGER | YES | NULL | FK to users.id; CHECK ck_compliance_calendar_completed_has_who, ck_compliance_calendar_open_has_no_completion | User who completed it; required when completed, NULL while open (CHECKs). |
+| completed_at | DATETIME | YES | NULL | CHECK ck_compliance_calendar_completed_has_who, ck_compliance_calendar_open_has_no_completion | Completion time, UTC. |
+| reference | VARCHAR(200) | YES | NULL | CHECK ck_compliance_calendar_completed_has_reference_or_evidence | Reference, for example a submission receipt number; a completed row needs a reference or an attachment (CHECK). |
+| attachment_id | INTEGER | YES | NULL | FK to attachments.id; indexed; CHECK ck_compliance_calendar_completed_has_reference_or_evidence | Optional evidence file, of the row's company (trigger). |
+
+Constraints and indexes:
+
+- PK `pk_compliance_calendar` (id)
+- FK `fk_compliance_calendar_obligation_id_compliance_obligations`: obligation_id references `compliance_obligations (id)`
+- FK `fk_compliance_calendar_company_id_companies`: company_id references `companies (id)`
+- FK `fk_compliance_calendar_completed_by_users`: completed_by references `users (id)`
+- FK `fk_compliance_calendar_attachment_id_attachments`: attachment_id references `attachments (id)`
+- CHECK `ck_compliance_calendar_status_values`: `status IN ('open', 'completed')`
+- CHECK `ck_compliance_calendar_period_label_not_blank`: `length(trim(period_label)) > 0`
+- CHECK `ck_compliance_calendar_completed_has_who`: `status <> 'completed' OR (completed_by IS NOT NULL AND completed_at IS NOT NULL)`
+- CHECK `ck_compliance_calendar_completed_has_reference_or_evidence`: `status <> 'completed' OR attachment_id IS NOT NULL OR (reference IS NOT NULL AND length(trim(reference)) > 0)`
+- CHECK `ck_compliance_calendar_open_has_no_completion`: `status <> 'open' OR (completed_by IS NULL AND completed_at IS NULL)`
+- UNIQUE `uq_compliance_calendar_obligation_id_period_label` (obligation_id, period_label)
+- INDEX `ix_compliance_calendar_company_id_due_date` (company_id, due_date)
+- INDEX `ix_compliance_calendar_attachment_id` (attachment_id)
+- Triggers: `trg_compliance_calendar_references_insert`, `trg_compliance_calendar_references_update`, `trg_compliance_calendar_completed_frozen`, `trg_compliance_calendar_delete_not_completed` (see the Day 9 trigger list below)
+
+---
+
+## audit_findings
+
+Audit findings (Day 9, AC5), raised by the Auditor with title, severity, description, recommendation and optional links to a control, a control test or a close attempt. The owner (an active user holding `findings.respond`, never an auditor) responds with actions; the Auditor verifies and closes. Status `open` -> `responded` -> `remediated` -> `closed` (triggers). The closer differs from the owner (CHECK). Reference `AF-<entity>-<year>-<nnn>`. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| company_id | INTEGER | NO | NULL | FK to companies.id; indexed | Company of the finding; fixed once inserted (trigger). |
+| reference | VARCHAR(30) | NO | NULL | UNIQUE uq_audit_findings_reference; CHECK ck_audit_findings_reference_not_blank | `AF-<entity>-<year>-<nnn>`, unique; fixed (trigger); not blank (CHECK). |
+| title | VARCHAR(200) | NO | NULL | CHECK ck_audit_findings_title_not_blank | Short title; not blank (CHECK). |
+| severity | VARCHAR(10) | NO | NULL | CHECK ck_audit_findings_severity_values | `low`, `medium` or `high` (CHECK). |
+| description | TEXT | NO | NULL | CHECK ck_audit_findings_description_not_blank | What was found; not blank (CHECK). |
+| recommendation | TEXT | NO | NULL | CHECK ck_audit_findings_recommendation_not_blank | What the auditor recommends; not blank (CHECK). |
+| control_id | INTEGER | YES | NULL | FK to control_register.id; indexed | Optional control the finding is about; of the company (trigger). |
+| control_test_id | INTEGER | YES | NULL | FK to control_tests.id; indexed | Optional control test the finding is about; of the company (trigger). |
+| close_attempt_id | INTEGER | YES | NULL | FK to period_close_attempts.id; indexed | Optional close attempt the finding is about; of the company (trigger). |
+| owner_user_id | INTEGER | NO | NULL | FK to users.id; indexed; CHECK ck_audit_findings_closer_not_owner | The owner who responds and remediates; an active user holding `findings.respond` in the company (engine, 422 `invalid_owner`). |
+| status | VARCHAR(10) | NO | 'open' | CHECK ck_audit_findings_status_values, ck_audit_findings_closed_has_closer | `open` (default), `responded`, `remediated` or `closed` (CHECK); inserted open and moves only along legal steps (triggers). |
+| raised_by | INTEGER | NO | NULL | FK to users.id | The auditor who raised it (`findings.raise`); fixed (trigger). |
+| raised_at | DATETIME | NO | NULL |  | Time raised, UTC. |
+| closed_by | INTEGER | YES | NULL | FK to users.id; CHECK ck_audit_findings_closer_not_owner, ck_audit_findings_closed_has_closer, ck_audit_findings_closer_and_time_together | The auditor who verified and closed it (`findings.close`), who must differ from the owner (CHECK `closer_not_owner`); required exactly when closed (CHECK). |
+| closed_at | DATETIME | YES | NULL | CHECK ck_audit_findings_closed_has_closer, ck_audit_findings_closer_and_time_together | Time closed, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_audit_findings` (id)
+- FK `fk_audit_findings_company_id_companies`: company_id references `companies (id)`
+- FK `fk_audit_findings_control_id_control_register`: control_id references `control_register (id)`
+- FK `fk_audit_findings_control_test_id_control_tests`: control_test_id references `control_tests (id)`
+- FK `fk_audit_findings_close_attempt_id_period_close_attempts`: close_attempt_id references `period_close_attempts (id)`
+- FK `fk_audit_findings_owner_user_id_users`: owner_user_id references `users (id)`
+- FK `fk_audit_findings_raised_by_users`: raised_by references `users (id)`
+- FK `fk_audit_findings_closed_by_users`: closed_by references `users (id)`
+- CHECK `ck_audit_findings_severity_values`: `severity IN ('low', 'medium', 'high')`
+- CHECK `ck_audit_findings_status_values`: `status IN ('open', 'responded', 'remediated', 'closed')`
+- CHECK `ck_audit_findings_reference_not_blank`: `length(trim(reference)) > 0`
+- CHECK `ck_audit_findings_title_not_blank`: `length(trim(title)) > 0`
+- CHECK `ck_audit_findings_description_not_blank`: `length(trim(description)) > 0`
+- CHECK `ck_audit_findings_recommendation_not_blank`: `length(trim(recommendation)) > 0`
+- CHECK `ck_audit_findings_closer_not_owner`: `closed_by <> owner_user_id`
+- CHECK `ck_audit_findings_closed_has_closer`: `(status = 'closed') = (closed_by IS NOT NULL AND closed_at IS NOT NULL)`
+- CHECK `ck_audit_findings_closer_and_time_together`: `(closed_by IS NULL) = (closed_at IS NULL)`
+- UNIQUE `uq_audit_findings_reference` (reference)
+- INDEX `ix_audit_findings_company_id_status` (company_id, status)
+- INDEX `ix_audit_findings_owner_user_id` (owner_user_id)
+- INDEX `ix_audit_findings_control_id` (control_id)
+- INDEX `ix_audit_findings_control_test_id` (control_test_id)
+- INDEX `ix_audit_findings_close_attempt_id` (close_attempt_id)
+- Triggers: `trg_audit_findings_links_insert`, `trg_audit_findings_links_update`, `trg_audit_findings_insert_open`, `trg_audit_findings_status_steps`, `trg_audit_findings_closed_frozen`, `trg_audit_findings_identity_fixed`, `trg_audit_findings_responded_needs_action`, `trg_audit_findings_remediated_needs_done_actions`, `trg_audit_findings_delete_open_only` (see the Day 9 trigger list below)
+
+---
+
+## audit_actions
+
+A remediation action on a finding (Day 9, AC5): description, owner, due date; `open` or `done`. Overdue is computed on read against the demo date. Added only while the finding is open or responded; a done action is frozen. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| finding_id | INTEGER | NO | NULL | FK to audit_findings.id; indexed | The finding; fixed once inserted (trigger). |
+| description | TEXT | NO | NULL | CHECK ck_audit_actions_description_not_blank | The action to take; not blank (CHECK). |
+| owner_user_id | INTEGER | NO | NULL | FK to users.id; indexed | Who owns the action (an active user holding `findings.respond` in the company, engine). |
+| due_date | DATE | NO | NULL |  | Due date; an open action due before the demo date is shown overdue (computed on read). |
+| status | VARCHAR(10) | NO | 'open' | CHECK ck_audit_actions_status_values, ck_audit_actions_done_has_who | `open` (default) or `done` (CHECK); inserted open (trigger); a done action is frozen (trigger). |
+| completed_by | INTEGER | YES | NULL | FK to users.id; CHECK ck_audit_actions_done_has_who, ck_audit_actions_completer_and_time_together | User who completed it; required exactly when done (CHECK). |
+| completed_at | DATETIME | YES | NULL | CHECK ck_audit_actions_done_has_who, ck_audit_actions_completer_and_time_together | Completion time, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_audit_actions` (id)
+- FK `fk_audit_actions_finding_id_audit_findings`: finding_id references `audit_findings (id)`
+- FK `fk_audit_actions_owner_user_id_users`: owner_user_id references `users (id)`
+- FK `fk_audit_actions_completed_by_users`: completed_by references `users (id)`
+- CHECK `ck_audit_actions_status_values`: `status IN ('open', 'done')`
+- CHECK `ck_audit_actions_description_not_blank`: `length(trim(description)) > 0`
+- CHECK `ck_audit_actions_done_has_who`: `(status = 'done') = (completed_by IS NOT NULL AND completed_at IS NOT NULL)`
+- CHECK `ck_audit_actions_completer_and_time_together`: `(completed_by IS NULL) = (completed_at IS NULL)`
+- INDEX `ix_audit_actions_finding_id_status` (finding_id, status)
+- INDEX `ix_audit_actions_owner_user_id` (owner_user_id)
+- Triggers: `trg_audit_actions_insert_open`, `trg_audit_actions_finding_open`, `trg_audit_actions_done_frozen`, `trg_audit_actions_finding_fixed`, `trg_audit_actions_delete_open_only` (see the Day 9 trigger list below)
+
+---
+
+## audit_evidence
+
+Evidence attached to a finding or to one of its actions (an attachment of the finding's company). **Insert-only**; not on a closed finding. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| finding_id | INTEGER | NO | NULL | FK to audit_findings.id; indexed | The finding; not a closed one (trigger). |
+| action_id | INTEGER | YES | NULL | FK to audit_actions.id; indexed | Optional action the evidence belongs to; of the same finding (trigger). |
+| attachment_id | INTEGER | NO | NULL | FK to attachments.id; indexed | The attached file, of the finding's company (trigger). |
+| added_by | INTEGER | NO | NULL | FK to users.id | User who attached it. |
+| added_at | DATETIME | NO | NULL |  | Time attached, UTC. |
+
+Constraints and indexes:
+
+- PK `pk_audit_evidence` (id)
+- FK `fk_audit_evidence_finding_id_audit_findings`: finding_id references `audit_findings (id)`
+- FK `fk_audit_evidence_action_id_audit_actions`: action_id references `audit_actions (id)`
+- FK `fk_audit_evidence_attachment_id_attachments`: attachment_id references `attachments (id)`
+- FK `fk_audit_evidence_added_by_users`: added_by references `users (id)`
+- INDEX `ix_audit_evidence_finding_id` (finding_id)
+- INDEX `ix_audit_evidence_action_id` (action_id)
+- INDEX `ix_audit_evidence_attachment_id` (attachment_id)
+- Triggers: `trg_audit_evidence_finding_open`, `trg_audit_evidence_references`, `trg_audit_evidence_no_update`, `trg_audit_evidence_no_delete` (see the Day 9 trigger list below)
+
+---
+
+## backup_history
+
+One row per backup file (Day 9, plan D12, AC9). The identity columns (file, size, SHA-256, Alembic revision, per-table row counts, ledger fingerprint, creator, time) are frozen; the verify columns change **once**, from `not_verified` to `verified` or `failed`. **A backup is called recoverable only after a verified restore** (PART 8.3): `verified` means the file was restored into a temporary database, passed `PRAGMA integrity_check` and matched the recorded revision, row counts and ledger fingerprint. Restoring over the live database is a CLI script only. Empty in the seed.
+
+| Column | Type | Null | Default | Key / constraint | Description |
+|---|---|---|---|---|---|
+| id | INTEGER | NO | NULL | PK | Surrogate primary key. |
+| file_name | VARCHAR(255) | NO | NULL | UNIQUE uq_backup_history_file_name; CHECK ck_backup_history_file_name_not_blank | Backup file name in the backup directory, unique; not blank (CHECK); frozen (trigger). |
+| size_bytes | INTEGER | NO | NULL | CHECK ck_backup_history_size_positive | File size in bytes, greater than 0 (CHECK); frozen. |
+| sha256 | VARCHAR(64) | NO | NULL | CHECK ck_backup_history_sha256_hex | SHA-256 of the file, 64 lower-case hexadecimal characters (CHECK); frozen. |
+| alembic_revision | VARCHAR(100) | NO | NULL | CHECK ck_backup_history_alembic_revision_not_blank | The Alembic revision read from the backup file; not blank (CHECK); frozen. Verify compares it with the restored copy. |
+| table_counts | TEXT | NO | NULL | CHECK ck_backup_history_table_counts_json | JSON object of row counts per table at backup time (CHECK: a JSON object); frozen. Verify compares them with the restored copy. |
+| ledger_fingerprint | VARCHAR(200) | NO | NULL |  | `count:max_id:sum_debit` of the ledger entries (Day 8's definition); frozen. Verify compares it with the restored copy. |
+| created_by | INTEGER | NO | NULL | FK to users.id | User who created the backup (`backups.manage`, the System Administrator); frozen. |
+| created_at | DATETIME | NO | NULL | indexed | Creation time, UTC; frozen. |
+| verify_status | VARCHAR(12) | NO | 'not_verified' | CHECK ck_backup_history_verify_status_values, ck_backup_history_verified_has_who | `not_verified` (default: not yet recoverable), `verified` (restored into a temporary database and compared: recoverable) or `failed` (CHECK). Changes once, only from `not_verified` (trigger). |
+| verified_by | INTEGER | YES | NULL | FK to users.id; CHECK ck_backup_history_verified_has_who, ck_backup_history_verifier_and_time_together | User who ran the verify; required unless `not_verified` (CHECK). |
+| verified_at | DATETIME | YES | NULL | CHECK ck_backup_history_verified_has_who, ck_backup_history_verifier_and_time_together | Time of the verify, UTC. |
+| verify_detail | TEXT | YES | NULL |  | Result text; for `failed` every difference found (integrity check, revision, row counts, fingerprint). |
+
+Constraints and indexes:
+
+- PK `pk_backup_history` (id)
+- FK `fk_backup_history_created_by_users`: created_by references `users (id)`
+- FK `fk_backup_history_verified_by_users`: verified_by references `users (id)`
+- CHECK `ck_backup_history_verify_status_values`: `verify_status IN ('not_verified', 'verified', 'failed')`
+- CHECK `ck_backup_history_file_name_not_blank`: `length(trim(file_name)) > 0`
+- CHECK `ck_backup_history_size_positive`: `size_bytes > 0`
+- CHECK `ck_backup_history_sha256_hex`: `length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'`
+- CHECK `ck_backup_history_alembic_revision_not_blank`: `length(trim(alembic_revision)) > 0`
+- CHECK `ck_backup_history_table_counts_json`: `CASE WHEN json_valid(table_counts) THEN json_type(table_counts) = 'object' ELSE 0 END`
+- CHECK `ck_backup_history_verified_has_who`: `(verify_status = 'not_verified') = (verified_by IS NULL AND verified_at IS NULL)`
+- CHECK `ck_backup_history_verifier_and_time_together`: `(verified_by IS NULL) = (verified_at IS NULL)`
+- UNIQUE `uq_backup_history_file_name` (file_name)
+- INDEX `ix_backup_history_created_at` (created_at)
+- Triggers: `trg_backup_history_identity_frozen`, `trg_backup_history_verify_once`, `trg_backup_history_no_delete` (see the Day 9 trigger list below)
+
+---
+
+### Not built on Day 9 (stated)
+
+Three tables named in the Day 9 plan are **deliberately not created** (plan D13): `period_close_tasks` (the close checklist is the control list evaluated live: each close control carries its owner role and due working day), `approval_requests` (each document keeps its own approval state and Day 3's approvals queue lists them) and `document_register`. Year-end close and the profit-and-loss transfer to retained earnings, role editing, multi-approver chains, a tamper-evident hash chain on `audit_logs`, group consolidation and restore through the API are not built either. No stored balance or pass flag exists anywhere in the Day 9 tables.
+
+---
+
 ## Day 2 triggers
 
 Seven SQLite triggers, created by raw SQL in `0002_day2_general_ledger` and dropped by its `downgrade`. Revision 0003 drops and recreates them, unchanged, when it rebuilds the three ledger tables (SQLite cannot alter a CHECK in place). They are the database's own immutability rules and apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`, so the statement fails with an integrity error.
@@ -4088,9 +4613,77 @@ Forty-seven SQLite triggers created by `0008_day8_reporting_fpa` by raw SQL, dro
 
 ---
 
+## Day 9 triggers: audit, controls and close
+
+Fifty-nine SQLite triggers created by `0009_day9_audit_controls_close` by raw SQL, dropped by its `downgrade` (which first refuses if any Day 9 activity row exists; seed-owned configuration is dropped). They apply to every writer, including the seed and raw SQL. Each is `BEFORE` the event and ends in `RAISE(ABORT, ...)`. Counts by purpose: closed-period ledger insert 1, insert-only tables 15, `backup_history` freezing 3, status steps and lifecycle 26, segregation of duties 2, same company and period references 10, approval band overlap 2 (see `DATABASE_DESIGN.md` 15.5). Two of them are on existing tables: `trg_ledger_entries_period_open` on `ledger_entries` and the pair on `audit_logs`. Period status transitions are deliberately **not** a trigger (plan D7): the engine and API enforce and audit them.
+
+| Trigger | Table and event | Fires when | Message | What it prevents |
+|---|---|---|---|---|
+| `trg_approval_matrix_band_overlap_insert` | `approval_matrix`, INSERT | the new band overlaps another band of the same company and document type | `approval bands of one company and document type must not overlap` | Two bands covering the same amount. |
+| `trg_approval_matrix_band_overlap_update` | `approval_matrix`, UPDATE | as on insert, when a band is updated | `approval bands of one company and document type must not overlap` | Moving a band onto another band. |
+| `trg_attachments_no_delete` | `attachments`, DELETE | always | `attachments are insert-only: a row cannot be deleted` | Deleting an attachment row. |
+| `trg_attachments_no_update` | `attachments`, UPDATE | always | `attachments are insert-only: a row cannot be changed` | Changing an attachment row (and so its hash). |
+| `trg_audit_actions_delete_open_only` | `audit_actions`, DELETE | the old status is `done` | `a done audit action cannot be deleted` | Deleting a completed action. |
+| `trg_audit_actions_done_frozen` | `audit_actions`, UPDATE | the old status is `done` | `a done audit action cannot be changed` | Changing a completed action. |
+| `trg_audit_actions_finding_fixed` | `audit_actions`, UPDATE | the finding changes | `an audit action cannot move to another finding` | Moving an action to another finding. |
+| `trg_audit_actions_finding_open` | `audit_actions`, INSERT | the finding is remediated or closed | `actions cannot be added to a remediated or closed finding` | Adding an action after remediation. |
+| `trg_audit_actions_insert_open` | `audit_actions`, INSERT | the new row's status is not `open` | `an audit action can only be inserted as open` | Creating an action that is already done. |
+| `trg_audit_evidence_finding_open` | `audit_evidence`, INSERT | the finding is closed | `evidence cannot be added to a closed finding` | Attaching evidence to a closed finding. |
+| `trg_audit_evidence_no_delete` | `audit_evidence`, DELETE | always | `audit evidence are insert-only: a row cannot be deleted` | Deleting an evidence row. |
+| `trg_audit_evidence_no_update` | `audit_evidence`, UPDATE | always | `audit evidence are insert-only: a row cannot be changed` | Changing an evidence row. |
+| `trg_audit_evidence_references` | `audit_evidence`, INSERT | the action is not an action of the finding, or the attachment is not of the finding's company | `the evidence action must belong to the finding and the attachment to its company` | Evidence for another finding's action or from another company's file. |
+| `trg_audit_findings_closed_frozen` | `audit_findings`, UPDATE | the old status is `closed` | `a closed finding cannot be changed` | Changing a closed finding. |
+| `trg_audit_findings_delete_open_only` | `audit_findings`, DELETE | the old status is not `open` | `only an open finding can be deleted` | Deleting a responded, remediated or closed finding. |
+| `trg_audit_findings_identity_fixed` | `audit_findings`, UPDATE | the company, reference, raiser or raise time changes | `the company, reference and raiser of a finding cannot change` | Re-labelling or re-attributing a finding. |
+| `trg_audit_findings_insert_open` | `audit_findings`, INSERT | the new row's status is not `open` | `a finding can only be inserted as open` | Creating a finding that is already closed (workflow bypass). |
+| `trg_audit_findings_links_insert` | `audit_findings`, INSERT | a given control, control test or close attempt is not of the finding's company, or the test is not a test of the given control | `the finding control, control test and close attempt must belong to the finding company` | A finding of one company about another company's control, test or attempt. |
+| `trg_audit_findings_links_update` | `audit_findings`, UPDATE | as on insert, when the finding is updated | `the finding control, control test and close attempt must belong to the finding company` | Re-pointing a finding at another company's record. |
+| `trg_audit_findings_remediated_needs_done_actions` | `audit_findings`, UPDATE | a finding becomes `remediated` and it has no action or an action is not done | `a finding is remediated only when every action is done` | Declaring a finding remediated while an action is open. |
+| `trg_audit_findings_responded_needs_action` | `audit_findings`, UPDATE | a finding becomes `responded` and it has no action | `a finding is responded to only when it has at least one action` | Responding to a finding with no remediation action. |
+| `trg_audit_findings_status_steps` | `audit_findings`, UPDATE | the status changes by a step other than open to responded, responded to remediated, remediated to closed | `illegal finding status step` | Illegal jumps such as open to closed. |
+| `trg_audit_logs_no_delete` | `audit_logs`, DELETE | always | `audit log rows are insert-only: a row cannot be deleted` | Deleting an audit row. |
+| `trg_audit_logs_no_update` | `audit_logs`, UPDATE | always | `audit log rows are insert-only: a row cannot be changed` | Changing an audit row. |
+| `trg_backup_history_identity_frozen` | `backup_history`, UPDATE | the file name, size, hash, revision, counts, fingerprint, creator or time changes | `the identity of a backup (file, size, hash, revision, counts, fingerprint, creator, time) cannot change` | Rewriting what a backup was. |
+| `trg_backup_history_no_delete` | `backup_history`, DELETE | always | `backup history is never deleted` | Deleting backup history. |
+| `trg_backup_history_verify_once` | `backup_history`, UPDATE | the identity is unchanged and the verify result is already set, or the verify status is set back to `not_verified` | `a backup is verified once: only a not_verified backup can become verified or failed` | Verifying twice, or reverting a verified or failed result. |
+| `trg_compliance_calendar_completed_frozen` | `compliance_calendar`, UPDATE | the old status is `completed` | `a completed compliance item cannot be changed` | Changing a completed compliance item. |
+| `trg_compliance_calendar_delete_not_completed` | `compliance_calendar`, DELETE | the old status is `completed` | `a completed compliance item cannot be deleted` | Deleting a completed compliance item. |
+| `trg_compliance_calendar_references_insert` | `compliance_calendar`, INSERT | the obligation or attachment is not of the row's company | `the compliance obligation and attachment must belong to the calendar company` | An occurrence of one company's obligation in another company. |
+| `trg_compliance_calendar_references_update` | `compliance_calendar`, UPDATE | as on insert, when the row is updated | `the compliance obligation and attachment must belong to the calendar company` | Re-pointing an occurrence at another company's obligation or file. |
+| `trg_control_evidence_attachment_company` | `control_evidence`, INSERT | the attachment is not of the control's company | `the evidence attachment must belong to the control company` | Evidence from another company's file. |
+| `trg_control_evidence_delete_open_only` | `control_evidence`, DELETE | the test is not a draft or returned | `evidence can be deleted only while its control test is a draft or returned` | Deleting evidence from a submitted or signed-off test. |
+| `trg_control_evidence_no_update` | `control_evidence`, UPDATE | always | `control evidence is insert-only: a row cannot be changed` | Changing an evidence row. |
+| `trg_control_evidence_test_open` | `control_evidence`, INSERT | the test is not a manual test that is a draft or returned | `evidence is added only to a manual control test that is a draft or returned` | Adding evidence to a submitted or signed-off test, or to an automated result. |
+| `trg_control_signoffs_no_delete` | `control_signoffs`, DELETE | always | `control sign-offs are insert-only: a row cannot be deleted` | Deleting a sign-off. |
+| `trg_control_signoffs_no_update` | `control_signoffs`, UPDATE | always | `control sign-offs are insert-only: a row cannot be changed` | Changing a sign-off. |
+| `trg_control_signoffs_signer_not_tester` | `control_signoffs`, INSERT | the signer is the user who tested | `the signer of a control test must differ from the tester` | Self sign-off of a control test (segregation of duties). |
+| `trg_control_signoffs_test_submitted` | `control_signoffs`, INSERT | the test is not a manual test in status `submitted` | `only a submitted manual control test can be signed off or returned` | Signing off or returning a test that is not awaiting sign-off, or an automated result. |
+| `trg_control_tests_automated_no_delete` | `control_tests`, DELETE | an automated row is deleted | `automated control test results are insert-only: a row cannot be deleted` | Deleting a stored automated result. |
+| `trg_control_tests_automated_no_update` | `control_tests`, UPDATE | an automated row is updated | `automated control test results are insert-only: a row cannot be changed` | Changing a stored automated result. |
+| `trg_control_tests_identity_fixed` | `control_tests`, UPDATE | the control, period, kind, attempt, tester or test time changes | `the control, period, kind and tester of a control test cannot change` | Re-pointing a test or changing who tested it. |
+| `trg_control_tests_manual_delete_draft_only` | `control_tests`, DELETE | a manual test that is not a draft is deleted | `only a draft manual control test can be deleted` | Deleting a submitted, signed-off or returned test. |
+| `trg_control_tests_manual_insert_draft` | `control_tests`, INSERT | a manual test is inserted with a status other than `draft` | `a manual control test can only be inserted as a draft` | Creating a manual test that is already signed off (workflow bypass). |
+| `trg_control_tests_references` | `control_tests`, INSERT | the period is not of the control's company, the kind differs from the control's type, or a given attempt is not an attempt of that period | `the control test period, close attempt and kind must match its control` | A test of one company's control on another company's period; a manual result for an automated control or the reverse; an attempt of another period. |
+| `trg_control_tests_returned_needs_signoff` | `control_tests`, UPDATE | a test becomes `returned` and no returning sign-off row exists after the submission | `a control test is returned only after a returning sign-off row is recorded` | Marking a test returned without a recorded return. |
+| `trg_control_tests_signed_off_frozen` | `control_tests`, UPDATE | the old status is `signed_off` | `a signed-off control test cannot be changed` | Changing a signed-off test. |
+| `trg_control_tests_signed_off_needs_signoff` | `control_tests`, UPDATE | a test becomes `signed_off` and no accepting sign-off row exists after the submission | `a control test is signed off only after an accepting sign-off row is recorded` | Marking a test signed off without a sign-off by someone else. |
+| `trg_control_tests_status_steps` | `control_tests`, UPDATE | the status changes by a step other than draft to submitted, submitted to signed_off or returned, returned to submitted | `illegal control test status step` | Illegal jumps such as draft to signed_off. |
+| `trg_control_tests_submitted_content_frozen` | `control_tests`, UPDATE | the result, sample or steps change while the test is submitted | `a submitted control test cannot change its result, sample or steps` | Editing a test after it was submitted for sign-off. |
+| `trg_ledger_entries_period_open` | `ledger_entries`, INSERT | the entry's financial period is not `open` (closed or future) and the journal's source is not `opening_balance` | `ledger entry refused: the financial period is not open` | A ledger entry dated into a closed or future period, including by a direct insert. The opening-balance take-on keeps Day 4's waiver. |
+| `trg_period_close_attempts_no_delete` | `period_close_attempts`, DELETE | always | `close attempts are insert-only: a row cannot be deleted` | Deleting a close attempt. |
+| `trg_period_close_attempts_no_update` | `period_close_attempts`, UPDATE | always | `close attempts are insert-only: a row cannot be changed` | Changing a close attempt. |
+| `trg_period_close_attempts_number_next` | `period_close_attempts`, INSERT | the attempt number is not the highest existing number of the period plus one (1 for the first) | `close attempt numbers run 1, 2, 3 without gaps for a period` | Gaps or repeats in the attempt numbers of a period. |
+| `trg_period_close_attempts_references` | `period_close_attempts`, INSERT | the period is not a period of the attempt's company | `the close attempt period must belong to the attempt company` | An attempt of one company on another company's period. |
+| `trg_period_close_signoffs_no_delete` | `period_close_signoffs`, DELETE | always | `period close sign-offs are insert-only: a row cannot be deleted` | Deleting a close or reopen sign-off. |
+| `trg_period_close_signoffs_no_update` | `period_close_signoffs`, UPDATE | always | `period close sign-offs are insert-only: a row cannot be changed` | Changing a close or reopen sign-off. |
+| `trg_period_close_signoffs_references` | `period_close_signoffs`, INSERT | the period is not of the company, or a given attempt is not a passed attempt of that company and period | `the sign-off period and passed close attempt must belong to the sign-off company and period` | A closing sign-off pointing at another period's attempt or at a blocked attempt. |
+| `trg_period_close_signoffs_reopener_not_closer` | `period_close_signoffs`, INSERT | a reopening is inserted by the user who last closed the period | `a period cannot be reopened by the user who closed it` | The user who closed a period reopening it (segregation of duties, plan D8). |
+
+---
+
 ## alembic_version
 
-Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0008_day8_reporting_fpa` (`0007_day7_workforce_finance` after revision 0007, `0006_day6_project_finance` after revision 0006, `0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
+Alembic's revision table. It stands in for `schema_migrations` named in the Day 1 plan. After `alembic upgrade head` it holds one row with `version_num` = `0009_day9_audit_controls_close` (`0008_day8_reporting_fpa` after revision 0008, `0007_day7_workforce_finance` after revision 0007, `0006_day6_project_finance` after revision 0006, `0005_day5_fx_treasury` after revision 0005, `0004_day4_banking_reconciliation` after revision 0004, `0003_day3_ap_ar_contractors` after revision 0003, `0002_day2_general_ledger` after revision 0002, `0001_day1_foundation` after revision 0001 only). It is created by Alembic, not by revision 0001, so it is not in any migration's `upgrade()`.
 
 | Column | Type | Null | Default | Key / constraint | Description |
 |---|---|---|---|---|---|

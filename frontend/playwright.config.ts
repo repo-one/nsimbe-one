@@ -25,6 +25,11 @@ import { hPairWanted } from './tests/e2e/support/cli-filters'
  * order, so global setup runs after the build. NSIMBE_E2E_H_PAIR=off starts no third pair (spec 27 then fails loudly
  * if it is run). When test files are named on the command line and none of them is spec 27, the pair is left out too.
  * October is never closed there and it is never the shared e2e database.
+ *
+ * Day 9 (decision D1): the close runs LAST in the shared e2e database. The four viewport projects ignore specs 29 and 30; project d9-close
+ * (desktop-1920) runs spec 29 (the close journey, the only place MCUK October changes) after all four viewport projects; d9-after-1920/1440/768/390
+ * run spec 30 (read-only checks after the close, one refused October journal each) after d9-close. No new ports. The main backend also gets its own
+ * backup and evidence folders inside the run folder (NSIMBE_BACKUP_DIR, NSIMBE_EVIDENCE_DIR), so spec 28 and 29 never write to data/backups or data/evidence.
  */
 // Playwright is always run from frontend/ (npm run e2e), so the working directory is the frontend root.
 const FRONTEND = process.cwd()
@@ -42,6 +47,10 @@ const runDir = process.env.NSIMBE_E2E_DIR
 const databaseUrl = `sqlite:///${path.join(runDir, 'e2e.sqlite3').replaceAll('\\', '/')}`
 
 const python = path.join(ROOT, 'backend', '.venv', 'Scripts', 'python.exe')
+const backupDir = path.join(runDir, 'backups')
+const evidenceDir = path.join(runDir, 'evidence')
+mkdirSync(backupDir, { recursive: true })
+mkdirSync(evidenceDir, { recursive: true })
 
 const retentionDir = path.join(runDir, 'retention')
 mkdirSync(retentionDir, { recursive: true })
@@ -60,6 +69,10 @@ const viewports = [
   { name: 'tablet-768', width: 768, height: 1024 },
   { name: 'mobile-390', width: 390, height: 844 },
 ]
+
+const CLOSE_JOURNEY = '**/29-close-journey.spec.ts'
+const AFTER_CLOSE = '**/30-after-close.spec.ts'
+const CLOSE_SPECS = [CLOSE_JOURNEY, AFTER_CLOSE]
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -80,10 +93,25 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     actionTimeout: 10_000,
   },
-  projects: viewports.map(({ name, width, height }) => ({
-    name,
-    use: { viewport: { width, height }, hasTouch: width < 768 },
-  })),
+  projects: [
+    ...viewports.map(({ name, width, height }) => ({
+      name,
+      testIgnore: CLOSE_SPECS,
+      use: { viewport: { width, height }, hasTouch: width < 768 },
+    })),
+    {
+      name: 'd9-close',
+      testMatch: CLOSE_JOURNEY,
+      dependencies: viewports.map(({ name }) => name),
+      use: { viewport: { width: 1920, height: 1080 }, hasTouch: false },
+    },
+    ...viewports.map(({ name, width, height }) => ({
+      name: `d9-after-${name.split('-')[1]}`,
+      testMatch: AFTER_CLOSE,
+      dependencies: ['d9-close'],
+      use: { viewport: { width, height }, hasTouch: width < 768 },
+    })),
+  ],
   webServer: [
     {
       // Ready as soon as the port accepts connections; global setup then migrates and seeds
@@ -95,6 +123,8 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         NSIMBE_DATABASE_URL: databaseUrl,
+        NSIMBE_BACKUP_DIR: backupDir,
+        NSIMBE_EVIDENCE_DIR: evidenceDir,
       },
     },
     {

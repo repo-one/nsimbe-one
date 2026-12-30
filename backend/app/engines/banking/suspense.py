@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import functional_debit_total, require_approval
 from app.engines.banking.accounts import (
     as_date,
     audit,
@@ -190,6 +191,14 @@ def approve_clearance(session: Session, user_id: int, item_id: int) -> SuspenseI
     target = session.get(ChartOfAccount, item.clearing_account_id)
     lines = _lines(
         session, item, target, item.clearing_counterparty_type, item.clearing_counterparty_code
+    )
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="suspense_clearance",
+        company_id=item.company_id,
+        amount_minor=functional_debit_total(lines),
+        approver_user_id=user_id,
+        preparer_user_id=item.clearance_prepared_by_user_id,
     )
     bank_txn_id = session.get(BankTransaction, item.bank_transaction_id).bank_txn_id
     journal = post_subledger_journal(

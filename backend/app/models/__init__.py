@@ -1,5 +1,13 @@
 from app.models.access import Permission, Role, RolePermission, User, UserRole, UserSession
+from app.models.assurance import (
+    AuditAction,
+    AuditEvidence,
+    AuditFinding,
+    ComplianceCalendar,
+    ComplianceObligation,
+)
 from app.models.audit import AuditLog
+from app.models.backup import BackupHistory
 from app.models.banking import (
     BalanceSheetReconciliation,
     BankAccount,
@@ -14,7 +22,15 @@ from app.models.banking import (
     StatementImportMapping,
     SuspenseItem,
 )
+from app.models.close import ApprovalMatrix, PeriodCloseAttempt, PeriodCloseSignoff, SodRule
 from app.models.contractors import Contractor, ContractorAssignment, Timesheet, TimesheetLine
+from app.models.controls import (
+    Attachment,
+    ControlEvidence,
+    ControlRegister,
+    ControlSignoff,
+    ControlTest,
+)
 from app.models.expenses import (
     ExpenseApproval,
     ExpenseCategory,
@@ -100,7 +116,13 @@ from app.models.workforce import (
 )
 
 __all__ = [
+    "ApprovalMatrix",
+    "Attachment",
+    "AuditAction",
+    "AuditEvidence",
+    "AuditFinding",
     "AuditLog",
+    "BackupHistory",
     "BalanceSheetReconciliation",
     "BankAccount",
     "BankStatement",
@@ -109,10 +131,16 @@ __all__ = [
     "BudgetLine",
     "ChartOfAccount",
     "Company",
+    "ComplianceCalendar",
+    "ComplianceObligation",
     "Contract",
     "ContractMilestone",
     "Contractor",
     "ContractorAssignment",
+    "ControlEvidence",
+    "ControlRegister",
+    "ControlSignoff",
+    "ControlTest",
     "CostCentre",
     "Currency",
     "Customer",
@@ -155,6 +183,8 @@ __all__ = [
     "PayrollEmployee",
     "PayrollRuleSet",
     "PayrollRun",
+    "PeriodCloseAttempt",
+    "PeriodCloseSignoff",
     "Permission",
     "Project",
     "ProjectBudget",
@@ -183,6 +213,7 @@ __all__ = [
     "ReportRun",
     "Role",
     "RolePermission",
+    "SodRule",
     "StatementImportMapping",
     "Supplier",
     "SupplierCreditNote",

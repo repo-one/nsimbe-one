@@ -33,6 +33,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.errors import DocumentError
 from app.engines.ledger.service import JournalError, _find_period
 from app.engines.ledger.subledger import post_subledger_journal
@@ -159,6 +160,9 @@ def _recheck_placement(session: Session, run: PayrollRun, *, net_pay: bool = Fal
     on = run.pay_date if net_pay else run.gl_date
     require_open_period(session, run.company_id, on)
     if not net_pay:
+        # B7-P2-1: G-J1 posts on the GL date but `pay_run` posts on the pay date, so a closed pay
+        # period would leave the run approved and unpayable.
+        require_open_period(session, run.company_id, run.pay_date)
         period = _find_period(session, run.company_id, run.gl_date)
         if period is None or period.id != run.period_id:
             raise err(
@@ -183,6 +187,7 @@ def create_payroll_run(session: Session, user_id: int, data: Mapping) -> Payroll
     if end < start:
         raise err("invalid_period", "The pay period must not end before it starts.")
     require_open_period(session, company.id, gl_date)
+    require_open_period(session, company.id, pay_date)  # B7-P2-1: net pay posts on the pay date
     period = _find_period(session, company.id, gl_date)
     bank_id = as_int(data.get("bank_account_id"), "bank_account_id", 1, 10**9)
     bank = session.get(BankAccount, bank_id)
@@ -442,6 +447,14 @@ def approve_run(session: Session, user_id: int, run_id: int) -> PayrollRun:
     _require_other_than_preparer(run, user_id, "approved")
     _recheck_placement(session, run)
     prepared = payroll_journal.prepare_payroll_journal(session, run)
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="payroll_run",
+        company_id=run.company_id,
+        amount_minor=prepared["totals"]["dr_functional_minor"],
+        approver_user_id=user_id,
+        preparer_user_id=run.prepared_by_user_id,
+    )
     try:
         posted = post_subledger_journal(
             session,

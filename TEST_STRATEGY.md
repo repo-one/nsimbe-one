@@ -97,7 +97,20 @@ Day 8 additions:
 | Reporting and FP&A UI | Vitest | `features/reporting/**`, `features/fpa/**` | every screen, bar figures read from the YAML, real-shaped API fixtures, states, restricted views, axe-core |
 | Bar journeys | Playwright | `25-reporting-bar-journey`, `26-d8-screens`, `27-h-statements` | D1 postings, H6/H7, F1 and the FP&A/pack walk in the shared e2e DB; Day 8 screens at 4 viewports with axe; H1-H5 on the third pair (8102/5176) |
 
-Rule 2b on Days 7 and 8: one integrated full Pytest + Vitest per wave on a frozen snapshot, through the suite lock.
+Day 9 additions:
+
+| Layer | Tool | Where | Day 9 coverage |
+|---|---|---|---|
+| Schema | Pytest | `test_d9_schema.py`, migration pins | 15 tables, 59 triggers, upgrade 0008 to 0009 on a populated DB keeps rows and triggers, downgrade drops configuration and refuses activity rows |
+| Close and bar H | Pytest | `test_d9_bar_h.py`, `test_d9_bar_approvals.py`, `test_close_period.py`, `test_close_after.py`, `test_close_audit.py`, `test_controls_eval.py`, `test_d9_p0_hardening.py` | an isolated close world built through the app (`close_world.py`) stopped at H's `before_attempt_1`: attempt 1 blocked by exactly CC6 and CC8 with every measured value from the YAML, E-J1 by a non-preparer, H-J5, attempt 2 passes, P01 Closed, closed-period rejection, statements unchanged |
+| Controls, findings, evidence, compliance, backup | Pytest | `test_control_tests_engine.py`, `test_findings_engine.py`, `test_evidence_*.py`, `test_compliance_engine.py`, `test_backup.py` | tests and sign-offs with SoD, finding life cycle, evidence hashing and limits, calendar, a backup recoverable only after a restore into a temp DB |
+| Approval matrix and SoD | Pytest | `test_approval_matrix*.py`, `test_access_*.py`, `test_d9_permission_matrix.py`, `test_d9_permission_sod.py` | bands fail closed, the £1M limit, hooks on every earlier approve path; every state-changing route (declared in `tests/d9_routes.py`, checked against `openapi.json`) probed for every role lacking its permission, SoD attacks on every flagged route, nothing changed on refusal |
+| Seed and data quality | Pytest + seed CLI | `test_seed_day9.py`, `test_data_quality_day9.py` | 101 permissions, 423 grants, register, matrix, SoD rules, calendar; each Day 9 check fails on a corruption |
+| Day 9 API | Pytest (TestClient) | `test_api_d9_*.py` | 38 routes, the close bar over HTTP, workflow 409s, audit rows |
+| Audit, controls and backups UI | Vitest | `features/audit/**`, `features/admin/backups/**`, `services/auditApi.test.ts` | every screen, real-shaped API fixtures, states, restricted views, axe-core |
+| Close journey | Playwright | `28-d9-screens`, `29-close-journey` (project `d9-close`), `30-after-close` (projects `d9-after-*`) | Day 9 screens at 4 viewports with axe; the close in the shared e2e DB as the last step after every viewport; after it, October rejected and H's statements unchanged at 4 viewports |
+
+Rule 2b on Days 7, 8 and 9: one integrated full Pytest + Vitest per wave on a frozen snapshot, through the suite lock.
 
 Full Pytest, Vitest and Playwright runs go through one lock (`run_locked.py`, outside the repo; Day 6 uses
 `run_locked_d6.py` on the same lock directory, stale only when the owner process is gone) so parallel agents

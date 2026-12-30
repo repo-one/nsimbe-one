@@ -9,20 +9,20 @@ https://github.com/user-attachments/assets/7de3cda7-a5ab-4eb6-8941-976d429d0389
 A finance system for **Marrenby Construction Group**, a fictional international construction group with three companies:
 one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on your own computer.
 
-## Part 8 of 10: Reports and planning
+## Part 9 of 10: Controls and month-end close
 
-Everything in Part 7, plus reports and planning: profit and loss, balance sheet and cash flow, each figure traceable back to its source document, a monthly management pack, budgets, forecasts and what-if scenarios.
+Everything in Part 8, plus audit and controls: a month that will not close until its checks pass, approval limits, an audit log, audit findings, a compliance calendar, and backups that are checked by restoring them.
 
-**Day 8 in 30 seconds**
+**Day 9 in 30 seconds**
 
-https://github.com/user-attachments/assets/3df109b1-dfdf-4071-a1ed-10a5e64f6379
+https://github.com/user-attachments/assets/27ea1693-8f8c-4f01-a540-3e117850c044
 
-**Day 8, the longer look** (1 minute 14 seconds)
+**Day 9, the longer look** (1 minute 10 seconds)
 
-https://github.com/user-attachments/assets/e9afa586-6219-4d1a-b416-ac07e3fa25fd
+https://github.com/user-attachments/assets/2ee61f1f-c8d0-4577-927f-d8004a17c9a0
 
 The app is already built, and is being released here in 10 parts by 31 December 2026. Each part is the app as it stood at the end of that build
-stage, so later parts add more and also fix faults found since. Menu items marked "Not built yet" arrive in later parts.
+stage, so later parts add more and also fix faults found since.
 
 ## Bug found and fixed
 
@@ -70,6 +70,14 @@ npm run e2e
 ```
 
 ## Earlier days
+
+**Day 8: reports and planning**, in 30 seconds
+
+https://github.com/user-attachments/assets/3df109b1-dfdf-4071-a1ed-10a5e64f6379
+
+Day 8, the longer look (1 minute 14 seconds)
+
+https://github.com/user-attachments/assets/e9afa586-6219-4d1a-b416-ac07e3fa25fd
 
 **Day 7: payroll and expenses**, in 30 seconds
 

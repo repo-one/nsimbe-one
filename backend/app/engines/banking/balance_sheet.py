@@ -41,6 +41,8 @@ from app.models import (
     CustomerInvoice,
     CustomerReceipt,
     FinancialPeriod,
+    FxRevaluation,
+    FxRevaluationLine,
     JournalHeader,
     PaymentBatchLine,
     ReceiptAllocation,
@@ -71,9 +73,40 @@ def _total(session: Session, query) -> int:
     return int(session.execute(query).scalar_one() or 0)
 
 
+def revaluation_adjustment(
+    session: Session, company_id: int, account_code: str, as_at: date
+) -> int:
+    """Functional adjustment (debit positive) that POSTED FX revaluations of the company made to
+    the account, with a revaluation date on or before `as_at`. A revaluation moves the ledger's
+    carrying amount of the open items (Day 3 data-quality check, `engines/carrying.py`) but not
+    the documents' own amounts, so the sub-ledger adds it (decision D14)."""
+    return _total(
+        session,
+        select(func.coalesce(func.sum(FxRevaluationLine.adjustment_minor), 0))
+        .join(FxRevaluation, FxRevaluationLine.revaluation_id == FxRevaluation.id)
+        .join(ChartOfAccount, ChartOfAccount.id == FxRevaluationLine.account_id)
+        .where(
+            FxRevaluation.company_id == company_id,
+            FxRevaluation.status == "posted",
+            FxRevaluation.revaluation_date <= as_at,
+            ChartOfAccount.code == account_code,
+        ),
+    )
+
+
 def subledger_balance(session: Session, company_id: int, account_code: str, as_at: date) -> int:
     """Open sub-ledger balance of the company at `as_at` in functional currency, debit positive
-    (1100 and 1110 positive, 2100 negative). Same documents and signs as the Day 3 checks."""
+    (1100 and 1110 positive, 2100 negative). Same documents and signs as the Day 3 checks, plus
+    the adjustments of posted FX revaluations on the account (`revaluation_adjustment`)."""
+    if account_code in SUBLEDGER_ACCOUNTS:
+        return _document_balance(session, company_id, account_code, as_at) + revaluation_adjustment(
+            session, company_id, account_code, as_at
+        )
+    raise err("invalid_account", f"{account_code} has no sub-ledger.", 422)
+
+
+def _document_balance(session: Session, company_id: int, account_code: str, as_at: date) -> int:
+    """Document part of `subledger_balance`: invoices, credit notes and settlements."""
     if account_code == "2100":
         invoices = _total(
             session,

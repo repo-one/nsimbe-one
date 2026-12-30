@@ -1,4 +1,4 @@
-"""Tests for the Day 5 seed (written for day05.1, now day08.1): the 10 Day 5 permissions, the 2
+"""Tests for the Day 5 seed (written for day05.1, now day09.1): the 10 Day 5 permissions, the 2
 intercompany GL accounts (chart 40 -> 42) and the 496 synthetic demo exchange rates; still no
 transactions.
 
@@ -128,19 +128,19 @@ def demo_rows(session: Session) -> list[ExchangeRate]:
 # --- version, counts, ledger -----------------------------------------
 
 
-def test_seed_version_is_day08_1(seeded):
-    assert SEED_VERSION == "day08.1"
+def test_seed_version_is_day09_1(seeded):
+    assert SEED_VERSION == "day09.1"
     assert (
         seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-        == "day08.1"
+        == "day09.1"
     )
 
 
 def test_day5_counts(seeded):
     counts = {
         "chart_of_accounts": 46,
-        "permissions": 13 + 21 + 9 + 10 + 8 + 13 + 11,  # + Day 6, 7, 8
-        "role_permissions": 212 + 35 + 22 + 57 + 43,  # + Day 6, 7, 8 grants
+        "permissions": 13 + 21 + 9 + 10 + 8 + 13 + 11 + 16,  # + Day 6, 7, 8, 9
+        "role_permissions": 212 + 35 + 22 + 57 + 43 + 54,  # + Day 6, 7, 8, 9 grants
         "exchange_rates": 8 + 496,
         "bank_accounts": 15,
     }
@@ -227,7 +227,9 @@ def test_day5_permissions_and_grants_equal_the_plan_table(seeded):
     for code, roles in plan.items():
         assert holders.get(code) == roles, code
     assert sum(len(roles) for roles in plan.values()) == 35
-    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == 212 + 35 + 22 + 57 + 43
+    assert seeded.scalar(text("SELECT count(*) FROM role_permissions")) == (
+        212 + 35 + 22 + 57 + 43 + 54
+    )
     for code in plan:
         assert not holders[code] & {"SYS_ADMIN", "EMPLOYEE"}, code
     read_only = {"fx.read", "contracts.read"}

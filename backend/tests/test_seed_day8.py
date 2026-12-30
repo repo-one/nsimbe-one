@@ -1,4 +1,5 @@
-"""Tests for the Day 8 seed (version day08.1): the 11 Day 8 permissions (43 grants), the three
+"""Tests for the Day 8 seed (written for day08.1, now day09.1): the 11 Day 8 permissions (43
+grants), the three
 statement definitions PL-STD, BS-STD and CF-INDIRECT with the account mapping (data, P2's
 `reporting.seed_report_definitions`), and the synthetic budget fixture (P4); still no transactions
 and no Day 8 workflow records (no budgets, forecasts, scenarios, packs or report runs).
@@ -189,16 +190,16 @@ def _holders(session: Session) -> dict[str, set[str]]:
 # --- version and counts -----------------------------------------
 
 
-def test_seed_version_is_day08_1(seeded):
-    assert SEED_VERSION == "day08.1"
+def test_seed_version_is_day09_1(seeded):
+    assert SEED_VERSION == "day09.1"
     value = seeded.scalar(select(SystemSetting.value).where(SystemSetting.key == "seed.version"))
-    assert value == "day08.1"
+    assert value == "day09.1"
 
 
 def test_day8_counts(seeded):
     count = lambda table: seeded.scalar(text(f"SELECT count(*) FROM {table}"))  # noqa: E731
-    assert count("permissions") == 74 + 11
-    assert count("role_permissions") == 326 + 43
+    assert count("permissions") == 74 + 11 + 16  # + Day 9
+    assert count("role_permissions") == 326 + 43 + 54  # + Day 9
     assert count("report_definitions") == 3
     assert count("report_lines") > 0 and count("report_line_accounts") > 0
     assert count("chart_of_accounts") == 46  # Day 8 adds no chart account
@@ -389,7 +390,7 @@ def test_two_resets_give_identical_per_table_digests(engine):
     for reset in (False, True, True):
         report = run_seed(engine, DEMO_DATE, DEMO_PASSWORD, reset=reset)
         assert report.ok
-        assert report.summary == "35 PASS, 0 FAIL, 30 NOT APPLICABLE"
+        assert report.summary == "42 PASS, 0 FAIL, 30 NOT APPLICABLE"
         with SessionLocal(bind=engine) as session:
             digests.append(table_digests(session))
     assert digests[0] == digests[1] == digests[2]

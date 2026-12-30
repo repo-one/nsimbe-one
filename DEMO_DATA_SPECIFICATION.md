@@ -1,4 +1,4 @@
-# Demo data specification (Day 1 base, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8 additions)
+# Demo data specification (Day 1 base, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7, Day 8 and Day 9 additions)
 
 All data is **synthetic**: fictional companies, people, registration numbers and e-mail
 addresses (reserved domain `marrenby-construction.example`). Nothing is real, imported or
@@ -6,7 +6,7 @@ live. `system_settings` records `data.classification = synthetic`, and the data-
 report fails if that label, the synthetic e-mail domain or the `SYN-` registration-number
 prefix is missing.
 
-## What the seed creates (seed version `day08.1`)
+## What the seed creates (seed version `day09.1`)
 
 Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (Day 1 tables) and `docs/architecture/day-02-plan.md` (Day 2 additions) and `docs/architecture/day-03-plan.md` (Day 3 additions) and `docs/architecture/day-04-plan.md` (Day 4 additions, marked below) and `docs/architecture/day-05-plan.md` (Day 5 additions, marked below) and `docs/architecture/day-06-plan.md` (Day 6 additions, marked below) and `docs/architecture/day-07-plan.md` (Day 7 additions, marked below).
 
@@ -36,7 +36,7 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | statement_import_mappings | 15 | `banking.py` | Day 4: one per bank account, "Standard CSV (Transaction ID, Date, Reference, Amount)" |
 | bank_statements, bank_transactions, reconciliation_sessions, reconciliation_matches, reconciliation_match_items, reconciliation_adjustments, reconciliation_exceptions, suspense_items, balance_sheet_reconciliations | 0 | | Day 4: **no banking transactions are seeded** (see below) |
 | fx_revaluations, fx_revaluation_lines, contracts, contract_milestones, fx_transactions, intercompany_transactions | 0 | | Day 5: **no FX or treasury records are seeded** (see "Day 5 additions") |
-| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day07.1`, data.classification |
+| system_settings | 5 | `seed.py` | group.name, group.reporting_currency=GBP, demo.date, seed.version=`day09.1`, data.classification |
 | project_budgets, project_budget_lines, project_take_ons, project_costs, project_revenue, project_variations, project_forecasts, project_forecast_lines, work_in_progress, project_retention | 0 | | Day 6: **no project-finance workflow records are seeded** (see "Day 6 additions") |
 | employees | 250 | `employees.py` | Day 7: the 3 scenario-G employees exactly (pay group `UK-MONTHLY-DEMO`) + 247 generated across MCUK 147, MIEG 62, MPME 38; see "Day 7 additions" |
 | employee_salaries | 478 | `employees.py` | Day 7: 250 current rows + 228 earlier rows (salary history for employees who started before April 2025) |
@@ -46,14 +46,19 @@ Code: `backend/app/demo_data/`. Contracts: `docs/architecture/day-01-plan.md` (D
 | payroll_rule_sets | 1 | `payroll.py` | Day 7: `UK-ILLUSTRATIVE-2026` for MCUK, equal to scenario G `inputs.illustrative_rules` |
 | expense_categories | 18 | `expenses.py` | Day 7: six categories per company mapped to 6200, 6210, 6220 |
 | payroll_runs, payroll_employees, payroll_components, payroll_cost_allocations, expense_reports, expense_lines, expense_approvals, expense_reimbursement_batches, purchase_requisitions, purchase_requisition_lines | 0 | | Day 7: **no payroll or expense workflow records are seeded** (see "Day 7 additions") |
-| user_sessions, audit_logs | 0 | | written by the API at run time, never seeded |
+| control_register | 42 | `controls.py` | Day 9: 14 per company: close controls CC1..CC9 and 5 manual key controls; see "Day 9 additions" |
+| approval_matrix | 69 | `access_controls.py` | Day 9: 23 bands per company over 13 document types; synthetic thresholds |
+| sod_rules | 17 | `access_controls.py` | Day 9: segregation-of-duties rules |
+| compliance_obligations, compliance_calendar | 11, 83 | `compliance.py` | Day 9: obligations and their FY2026/27 occurrences; illustrative deadlines |
+| period_close_attempts, period_close_signoffs, control_tests, control_signoffs, control_evidence, attachments, audit_findings, audit_actions, audit_evidence, backup_history | 0 | | Day 9: **no workflow records are seeded** (see "Day 9 additions") |
+| user_sessions, audit_logs | 0 | | written by the API at run time, never seeded (Day 9: the seed writes no audit row either) |
 
 Nothing else is seeded on purpose (no journals, statements, invoices, timesheets, contracts, revaluations): those arrive
 with the days that need them. Insert order is fixed: currencies, companies, departments, Day 1
-access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, Day 6 access, Day 7 access, chart of accounts, projects, users, cost centres,
+access, Day 2 access, Day 3 access, Day 4 access, Day 5 access, Day 6 access, Day 7 access, Day 8 access, Day 9 access, chart of accounts, projects, users, cost centres,
 periods, exchange rates, suppliers, customers, project master data (needs customers and users),
 contractors and assignments, bank accounts (with their rules and mappings), employees (with salaries and
-allocation shares), the payroll rule set and pay elements, expense categories, settings.
+allocation shares), the payroll rule set and pay elements, expense categories, settings, then the Day 9 control register (it needs the bank accounts), approval matrix and SoD rules, and compliance obligations with occurrences.
 
 Why: these are the reference and access records every later day builds on; they give the
 login, company selector, Finance Home and Administration screens real persisted data.
@@ -445,6 +450,65 @@ Example: D = 2026-11-16 gives Oct and Nov 2026 open (periods 01 and 02 of FY2026
 
 **Synthetic budget fixture.** `backend/app/demo_data/fixtures/budget_mcuk_fy2027.csv`: header `account_code,period,amount`, 156 rows (13 P&L accounts x the 12 months 2026-10 to 2027-09), amounts in major units with 2 decimals in the account's normal-side direction, phased evenly from the plan's annual amounts (4000 15,000,000.00; 5100 1,800,000.00; 5200 11,400,000.00; 6000 126,000.00; 6010 7,200.00; 6020 7,800.00; 6100 18,600.00; 6110 11,400.00; 6200 6,000.00; 6300 36,000.00; 6500 1,200.00; 6700 18,000.00; 6800 120,000.00; 7100 and 7200 no rows). It is demonstration data, not a bar figure, labelled "Synthetic demonstration budget" by the screens. It is **not seeded**: the journeys load it through the budget import, so `budgets`, `budget_lines`, `forecast_versions`, `forecast_lines`, `forecast_scenarios`, `forecast_assumptions`, `management_accounts`, `management_account_comments` and `report_runs` are empty after the seed. The seed posts nothing; the ledger stays empty.
 
+### Day 9 additions (seed version `day09.1`): audit, controls, close, access and compliance
+
+Code: `day9_access.py` (permissions and grants), `controls.py`, `access_controls.py`, `compliance.py`
+(data modules owned by the engine pieces, registered in `seed.py`), `validation_day9.py` (data
+quality). Contract: `docs/architecture/day-09-plan.md`. Everything below is **synthetic
+demonstration data**; no workflow table holds a row and the seed writes no `audit_logs` row.
+
+**Permissions.** 16 new permissions (101 in total) and 54 new grants (423 in total), judged per
+company, exactly as the Day 9 plan table. `audit.read`, `audit.export`: GROUP_FD, FD, FC, AUDITOR.
+`controls.read`, `findings.read`: GROUP_FD, FD, FC, FM, AUDITOR. `controls.test`: FC, FM, AUDITOR
+(the auditor tests the access review only, enforced by the control). `controls.signoff`,
+`periods.close`: GROUP_FD, FD, FC. `periods.reopen`: GROUP_FD, FD. `findings.raise`,
+`findings.close`: AUDITOR. `findings.respond`: FD, FC, FM. `compliance.read`: GROUP_FD, FD, FC, FM,
+HR_PAYROLL, AUDITOR. `compliance.complete`: FC, FM, HR_PAYROLL. `access.read`, `backups.read`:
+GROUP_FD, FD, FC, AUDITOR, SYS_ADMIN. `backups.manage`: SYS_ADMIN. SYS_ADMIN holds only
+`access.read`, `backups.read` and `backups.manage`: it runs backups and has no finance, audit or
+control permission.
+
+**Control register (42 rows).** Per company, nine close controls CC1..CC9 (automated, each with an
+evaluator, owner role and due working day) and five manual key controls KC1..KC5 (quarterly user
+access review, supplier bank-detail change verification, manual journal review, balance-sheet
+reconciliation review, backup restore test). MCUK's nine close controls carry the `control` and
+`pass_condition` text of scenario H `inputs.close_controls` verbatim (a test compares them with the
+YAML). CC2 and CC3 are bound to a bank account of the company (MCUK: BA-UK-GBP-01 and BA-UK-EUR-01;
+MIEG and MPME to their own accounts); CC4, CC5 and CC8 to accounts 2100, 1100 and 2900. **The manual
+key controls are synthetic** (wording and owners are illustrative); they are tested and signed off
+by people and never gate a close. Nothing outside CC1..CC9 can block a company's close.
+
+**Approval matrix (69 rows) and thresholds.** For each company and each of 13 document types
+(manual journal, supplier invoice, payment batch approval and release, customer invoice, customer
+receipt, bank adjustment, suspense clearance, FX revaluation, payroll run, expense claim finance
+stage, period close, period reopening) the lower band (from 0) names exactly the roles that hold the
+document's approve permission; the upper band names FD and GROUP_FD only. Close and reopen carry no
+amount, so each has one open band. The expense claim finance stage has no upper band because
+neither FD nor GROUP_FD holds that permission (an amount above the threshold fails closed). **The
+thresholds are synthetic**: GBP 1,000,000 (MCUK), EUR 1,150,000 (MIEG), AED 4,600,000 (MPME),
+functional currency; every band note says so. They are not a real delegation of authority, and the
+matrix is read-only in the application (it changes by seed or migration).
+
+**Segregation-of-duties rules (17).** Pairs of permissions one person should not hold together:
+system administration (`backups.manage`) with each finance approval permission (eleven rules), payment batch approval with release, supplier
+master maintenance with payment release, payment preparation with payment release, employee master
+maintenance with payroll approval, bank statement import with reconciliation sign-off, journal
+preparation with period close. A rule names the per-document check that mitigates it where one
+exists; the seed has zero unmitigated conflicts (a data-quality check and a test).
+
+**Compliance obligations (11) and occurrences (83).** MCUK: PAYE and RTI monthly, CIS monthly return,
+VAT quarterly, Companies House confirmation statement and annual accounts, CT600. MIEG: UStVA
+monthly. MPME: UAE VAT quarterly. Each company also has the internal month-end close (12 occurrences,
+completed when the period closes, read live). **The deadlines are illustrative, labelled "Illustrative
+deadline - not legal advice"**; only filing dates are listed (no VAT, CIS or tax figures), the UAE
+tax periods are assumed and the Companies House review date is synthetic. Occurrences cover
+FY2026/27 (October 2026 to September 2027) and all start `open`.
+
+**Empty after the seed.** Close attempts and sign-offs, control tests, sign-offs and evidence,
+attachments, findings, actions and finding evidence, backup history and `audit_logs`: people create
+them through the app. The seed is deterministic (two runs give identical rows and ids) and
+idempotent for the register, matrix, rules and compliance data.
+
 ## Running the seed
 
 Prerequisites: backend venv installed. Run from `backend/` in PowerShell. Use your own
@@ -549,6 +613,13 @@ check, each PASS, FAIL or NOT APPLICABLE with a count checked and the details of
 | Payroll run journal ties | Day 7: every approved or paid run has a posted, balanced journal of its company, without dimensions, whose debits equal the run's employer cost and whose 2230 credit equals its net pay; a net pay journal debits 2230 by the net pay; a paid run has one. NOT APPLICABLE until a run is approved |
 | Workforce journal traceability | Day 7: every journal of source `payroll`, `expense_claim` or `expense_reimbursement` is claimed by exactly one payroll run (journal or net pay journal), expense claim or reimbursement batch of the same company, and every journal a record names exists with the right source (an adopted net pay stand-in is a manual journal and exempt). These sources are excluded from the Day 3 AP/AR traceability check, which would otherwise report them unclaimed. NOT APPLICABLE until one exists |
 | Workforce segregation of duties | Day 7: on payroll runs, expense claims and reimbursement batches the approver is not the preparer (or claimant), the finance approver is not the manager approver, an approved record names its approver. NOT APPLICABLE until one exists |
+| Close controls per company | Day 9: every company has exactly nine active close controls CC1..CC9 in order, automated with a known evaluator and resolvable bindings (CC2 and CC3 to a bank account of the company, CC4, CC5 and CC8 to a chart account; CC3 may be unbound only where the company has no foreign-currency bank account). PASS on the seed (27 checked) |
+| Approval matrix covers every amount | Day 9: every company x matrix document type has bands from 0 with no gap or overlap and an open last band; the one stated exception (expense claim finance stage: no FD or GROUP_FD holds the permission, so it fails closed above the threshold) is named in the note. PASS on the seed (39 checked) |
+| Approval matrix roles equal permission holders | Day 9: each lower band names exactly the roles that hold the document's approve permission in the seeded grants; each upper band is FD or GROUP_FD only, holding it. PASS on the seed (39 checked) |
+| Segregation of duties conflicts | Day 9: rules exist and name real permissions; the live conflict report has zero unmitigated conflicts. PASS on the seed (17 checked) |
+| Compliance occurrences for FY2026/27 | Day 9: every obligation has occurrences, at least one due inside FY2026/27 and none before it, each of its own company. PASS on the seed (11 checked) |
+| Day 9 workflow tables empty | Day 9: close attempts and sign-offs, control tests, sign-offs and evidence, attachments, findings, actions, finding evidence and backup history hold no row after the seed. PASS on the seed (10 checked); FAILS on a database in use, like the ledger-starts-empty check |
+| Audit log empty after the seed | Day 9: `audit_logs` holds no row after the seed (the seed writes none). PASS on the seed |
 | Scenario completeness | NOT APPLICABLE with the reason "no scenario records are seeded ...". Never reported as PASS (the former "Bank transaction integrity" placeholder is now the real Day 4 checks above) |
 
 The seven sub-ledger checks (Payment allocation to Journal balancing) are real functions that return
@@ -557,8 +628,8 @@ APPLICABLE, never PASS. The Day 3 checks live in `validation_day3.py` and are ex
 journeys written directly into a test database. The four Day 4 integrity checks (statements, bank
 journals, matches, opening balances) are real functions in `validation_day4.py` that behave the same
 way, and are exercised against a hand-built reconciliation world (statement, adjustments, suspense
-clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). The six Day 6 integrity checks (allocation, budgets, take-ons, retention releases, WIP, segregation of duties) are real functions in `validation_day6.py` that behave the same way and are exercised against a hand-built Day 6 world (a standard invoice withholding retention and a release on it, a budget, take-on, variation, forecast and WIP valuation); they stay correct when the bar journeys add Day 6 records to the e2e database, and the Day 3 retention reconciliation (1110) subtracts approved release invoices. The five Day 7 master-data checks run on the seeded data (PASS); the five Day 7 integrity checks (1190 loans, 2240 sub-ledger, payroll run journals, workforce journal traceability, segregation of duties) are real functions in `validation_day7.py` that behave the same way and are exercised against a hand-built Day 7 world (a loan take-on, a paid payroll run with its two journals, an approved and a reimbursed claim with their journals and a reimbursement batch). The three Day 8 checks (statement mapping coverage, bank accounts on the cash at bank line, budget fixture) run on the seed (PASS); the two Day 8 integrity checks (report runs hold no figures, reporting segregation of duties) are real functions in `validation_day8.py`, NOT APPLICABLE on a seed with no report runs, budgets, forecast versions or packs, and exercised against a hand-built Day 8 world and corruption probes in `test_data_quality_day8.py`. A healthy `day08.1` seed reports **35 PASS, 0 FAIL, 30 NOT APPLICABLE**.
+clearance, match). The two Day 5 rate checks run on the seeded rates (PASS); the five Day 5 integrity checks (revaluations, contracts, FX transactions, intercompany, settlement bank accounts) are real functions in `validation_day5.py` that behave the same way and are exercised against a hand-built Day 5 world (an EUR invoice, a contract with a linked milestone, a posted and a proposed revaluation, a posted FX conversion, a posted intercompany transfer, a payment batch and a receipt). The six Day 6 integrity checks (allocation, budgets, take-ons, retention releases, WIP, segregation of duties) are real functions in `validation_day6.py` that behave the same way and are exercised against a hand-built Day 6 world (a standard invoice withholding retention and a release on it, a budget, take-on, variation, forecast and WIP valuation); they stay correct when the bar journeys add Day 6 records to the e2e database, and the Day 3 retention reconciliation (1110) subtracts approved release invoices. The five Day 7 master-data checks run on the seeded data (PASS); the five Day 7 integrity checks (1190 loans, 2240 sub-ledger, payroll run journals, workforce journal traceability, segregation of duties) are real functions in `validation_day7.py` that behave the same way and are exercised against a hand-built Day 7 world (a loan take-on, a paid payroll run with its two journals, an approved and a reimbursed claim with their journals and a reimbursement batch). The three Day 8 checks (statement mapping coverage, bank accounts on the cash at bank line, budget fixture) run on the seed (PASS); the two Day 8 integrity checks (report runs hold no figures, reporting segregation of duties) are real functions in `validation_day8.py`, NOT APPLICABLE on a seed with no report runs, budgets, forecast versions or packs, and exercised against a hand-built Day 8 world and corruption probes in `test_data_quality_day8.py`. The seven Day 9 checks (close controls, approval matrix bands and roles, segregation of duties, compliance occurrences, Day 9 workflow tables and the audit log empty) run on the seed (PASS) and are exercised against corruption probes in `test_data_quality_day9.py`. A healthy `day09.1` seed reports **42 PASS, 0 FAIL, 30 NOT APPLICABLE**.
 
 Verified by `backend/tests/test_seed.py`, `test_seed_day3.py`, `test_seed_day4.py`,
 `test_data_quality.py`, `test_data_quality_day3.py`, `test_data_quality_day4.py`, `test_seed_day5.py`
-`test_data_quality_day5.py`, `test_seed_day6.py`, `test_data_quality_day6.py`, `test_seed_day7.py`, `test_data_quality_day7.py`, `test_seed_day8.py` and `test_data_quality_day8.py` (each check is shown to FAIL on deliberately corrupted data).
+`test_data_quality_day5.py`, `test_seed_day6.py`, `test_data_quality_day6.py`, `test_seed_day7.py`, `test_data_quality_day7.py`, `test_seed_day8.py`, `test_data_quality_day8.py`, `test_seed_day9.py` and `test_data_quality_day9.py` (each check is shown to FAIL on deliberately corrupted data).

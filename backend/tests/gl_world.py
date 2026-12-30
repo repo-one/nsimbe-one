@@ -14,6 +14,7 @@ import pytest
 import yaml
 from alembic import command
 from alembic.config import Config
+from approval_world import install_approval_controls
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -189,6 +190,7 @@ def world_template(tmp_path_factory) -> Path:
         insert_parties(session, company_ids)
         session.flush()
         insert_settlement_bank_accounts(session, company_ids)
+        install_approval_controls(session)  # Day 9 P4: the hooks fail closed
         session.commit()
     engine.dispose()
     return path

@@ -39,6 +39,8 @@ DAY7_TRIGGERS = {
     "trg_ledger_entries_employee_control_insert",
     "trg_ledger_entries_employee_control_update",
 }
+# Day 9 (migration 0009): the closed-period rule on ledger entries (opening-balance waiver).
+DAY9_TRIGGERS = {"trg_ledger_entries_period_open"}
 
 
 def _schema(database_url):
@@ -69,8 +71,8 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
     assert DAY2_TABLES <= tables
-    assert triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS
-    assert version == "0008_day8_reporting_fpa"
+    assert triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS | DAY9_TRIGGERS
+    assert version == "0009_day9_audit_controls_close"
 
     command.downgrade(alembic_config, "0001_day1_foundation")
     tables, triggers, version = _schema(database_url)
@@ -80,7 +82,10 @@ def test_upgrade_downgrade_upgrade(database_url, alembic_config):
 
     command.upgrade(alembic_config, "head")
     tables, triggers, version = _schema(database_url)
-    assert DAY2_TABLES <= tables and triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS
+    assert (
+        DAY2_TABLES <= tables
+        and triggers == TRIGGERS | DAY3_TRIGGERS | DAY7_TRIGGERS | DAY9_TRIGGERS
+    )
 
 
 def test_alembic_check_reports_no_drift(engine, alembic_config):

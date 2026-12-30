@@ -75,6 +75,36 @@ Browser / Tauri / PWA  ──HTTP /api/v1──▶  FastAPI (Python 3.13)  ─�
 | Rates | Insert-only; exact-date lookup; synthetic demo rates for non-EURGBP pairs, none for EURGBP | The bar's 8 EURGBP rates stay the only EURGBP rates |
 | Test load | Builders run targeted tests; the lead runs one integrated full Pytest + Vitest per wave | Day 5 lost hours to a queue of full runs behind one lock |
 
+## Technology decisions (Day 9)
+- **Close controls as data, evaluated live** (`engines/controls`, `engines/close`): a control register per company
+  (scenario H's CC1-CC9 for MCUK plus manual key controls) with one evaluator function per control. A close attempt
+  evaluates every control from the ledger and sub-ledgers at that moment and stores only the measured values as
+  evidence; nothing another screen reads is stored (plan D5). The close posts no journal.
+- **Closed means closed, in the database too**: migration 0009 adds a `ledger_entries` insert trigger that refuses a
+  closed period (waiving only the `opening_balance` take-on journal), on top of engine and API checks; plus
+  insert-only, status-step and segregation-of-duties triggers on the Day 9 tables (59 triggers, 374 at head).
+- **One audit entry point**: `record_audit_event()` (`engines/audit/log.py`) for every Day 9 action; earlier modules'
+  audit helpers stay. `audit_logs` is insert-only by trigger (not a hash chain).
+- **Approval matrix and SoD as seeded data checked in the engines** (`engines/access`): `require_approval()` is called
+  from eleven approve/release paths of Days 2-7 and from close/reopen, fails closed when no band covers an amount, and
+  raises the module's own error type; SoD rules carry a named mitigating check. Permissions stay per company inside
+  services (no route-level metadata); the AC8 test keeps a declared route → permission table checked against
+  `openapi.json` and probes every state-changing route.
+- **Evidence without a new dependency**: uploads are base64 JSON (no `python-multipart`), ≤ 2 MB, type checked by
+  extension and leading bytes, stored once by SHA-256 under `data/evidence/` (plan D11).
+- **Backups with SQLite's online backup API** (`engines/backup`, `scripts/backup_db.py`, `scripts/restore_db.py`):
+  verified by restoring into a temporary database and comparing integrity, head, row counts and ledger fingerprint;
+  live restore is CLI-only (plan D12).
+- **Close proved in an isolated close world** (`backend/tests/close_world.py`, `scripts/build_close_world_db.py`, from
+  Day 8's H world before attempt 1), and in the browser as the **last** step of the shared e2e database through
+  Playwright project dependencies (`d9-close` after the four viewport projects, then `d9-after-*`), with no new ports
+  (plan D1).
+
+## Enterprise comparison (Day 9)
+See `docs/enterprise/day-09-grc-comparison.md` (ServiceNow GRC and Diligent; every vendor statement sourced with a
+retrieval date or flagged unsourced; several ServiceNow marketing pages refused automated retrieval, so those rows are
+flagged rather than assumed).
+
 ## Technology decisions (Day 8)
 - **Statements from the ledger at request time** (`engines/reporting`): no balance, KPI or snapshot table (plan D4);
   `report_runs` logs parameters and a ledger fingerprint for exports and issued packs. Reasons: one source of truth;

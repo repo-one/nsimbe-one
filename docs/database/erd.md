@@ -1,4 +1,4 @@
-# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
+# Entity relationship diagram (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7, Day 8 and Day 9)
 
 Source: migrations `0001_day1_foundation`, `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`, `0005_day5_fx_treasury`, `0006_day6_project_finance`, `0007_day7_workforce_finance` and `0008_day8_reporting_fpa`. The first diagram is the Day 1 and Day 2 schema, unchanged in its foreign keys by revision 0003 (which rebuilds `journal_headers`, `journal_lines` and `ledger_entries` with the same columns and FKs, plus `journal_headers.source_reference` and new CHECKs); the Day 3 entities follow in three diagrams and the Day 4 banking entities in two more. Revision 0004 changes no foreign key of the ledger tables: it rebuilds `journal_headers` (new `source` values and one partial unique index) and adds the plain column `bank_ref` to `journal_lines` and `ledger_entries`. Revision 0005 (Day 5) adds six FX and treasury tables in three more diagrams and three foreign keys to tables of earlier days (`exchange_rates.created_by_user_id`, `payment_batches.bank_account_id`, `customer_receipts.bank_account_id`); it rebuilds `journal_headers` with new `source` values and no new FK. Only PK and FK columns are shown. See `data-dictionary.md` for every column. Revision 0008 (Day 8) adds 12 reporting and FP&A tables in three more diagrams (15 to 17); it changes no existing table and adds no foreign key to a ledger table.
 
@@ -1622,6 +1622,161 @@ Notes on the Day 8 relationships:
 - **A pack is workflow state.** `management_accounts` points at its company, month (`financial_periods`) and optionally a budget and a forecast version; the figures are composed live. `management_account_comments` is the only text a pack stores. `report_runs` optionally points at the pack it belongs to.
 - **Users.** `budgets`, `forecast_versions` and `management_accounts` each carry separate foreign keys to `users` for the preparer, submitter, approver or issuer, rejecter or returner; CHECKs keep the approver or issuer apart from the preparer.
 - **Not drawn:** the 47 Day 8 triggers (listed in `data-dictionary.md`), the two partial unique indexes (one approved budget per company and fiscal year; one non-returned pack per company and month), and the tables that are **not built**: `financial_kpis` and `reporting_snapshots` (a stored KPI or snapshot would be a second source of balances) and `export_jobs` (exports are synchronous; `report_runs` logs them).
+
+## Day 9 entities (revision 0009)
+
+### Diagram 18: controls, close, findings, compliance, evidence and backups
+
+```mermaid
+erDiagram
+    approval_matrix {
+        INTEGER id PK
+        INTEGER company_id FK
+    }
+    attachments {
+        INTEGER id PK
+        INTEGER company_id FK
+        INTEGER uploaded_by FK
+    }
+    audit_actions {
+        INTEGER id PK
+        INTEGER completed_by FK
+        INTEGER finding_id FK
+        INTEGER owner_user_id FK
+    }
+    audit_evidence {
+        INTEGER id PK
+        INTEGER action_id FK
+        INTEGER added_by FK
+        INTEGER attachment_id FK
+        INTEGER finding_id FK
+    }
+    audit_findings {
+        INTEGER id PK
+        INTEGER close_attempt_id FK
+        INTEGER closed_by FK
+        INTEGER company_id FK
+        INTEGER control_id FK
+        INTEGER control_test_id FK
+        INTEGER owner_user_id FK
+        INTEGER raised_by FK
+    }
+    backup_history {
+        INTEGER id PK
+        INTEGER created_by FK
+        INTEGER verified_by FK
+    }
+    compliance_calendar {
+        INTEGER id PK
+        INTEGER attachment_id FK
+        INTEGER company_id FK
+        INTEGER completed_by FK
+        INTEGER obligation_id FK
+    }
+    compliance_obligations {
+        INTEGER id PK
+        INTEGER company_id FK
+    }
+    control_evidence {
+        INTEGER id PK
+        INTEGER added_by FK
+        INTEGER attachment_id FK
+        INTEGER control_test_id FK
+    }
+    control_register {
+        INTEGER id PK
+        INTEGER company_id FK
+    }
+    control_signoffs {
+        INTEGER id PK
+        INTEGER control_test_id FK
+        INTEGER signed_by FK
+    }
+    control_tests {
+        INTEGER id PK
+        INTEGER close_attempt_id FK
+        INTEGER control_id FK
+        INTEGER period_id FK
+        INTEGER tested_by FK
+    }
+    period_close_attempts {
+        INTEGER id PK
+        INTEGER attempted_by FK
+        INTEGER company_id FK
+        INTEGER period_id FK
+    }
+    period_close_signoffs {
+        INTEGER id PK
+        INTEGER by_user_id FK
+        INTEGER close_attempt_id FK
+        INTEGER company_id FK
+        INTEGER period_id FK
+    }
+    sod_rules {
+        INTEGER id PK
+    }
+    companies {
+        INTEGER id PK
+    }
+    financial_periods {
+        INTEGER id PK
+    }
+    users {
+        INTEGER id PK
+    }
+
+    attachments ||--o{ audit_evidence : "attachment_id (NOT NULL)"
+    attachments |o--o{ compliance_calendar : "attachment_id (nullable)"
+    attachments |o--o{ control_evidence : "attachment_id (nullable)"
+    audit_actions |o--o{ audit_evidence : "action_id (nullable)"
+    audit_findings ||--o{ audit_actions : "finding_id (NOT NULL)"
+    audit_findings ||--o{ audit_evidence : "finding_id (NOT NULL)"
+    companies ||--o{ approval_matrix : "company_id (NOT NULL)"
+    companies ||--o{ attachments : "company_id (NOT NULL)"
+    companies ||--o{ audit_findings : "company_id (NOT NULL)"
+    companies ||--o{ compliance_calendar : "company_id (NOT NULL)"
+    companies ||--o{ compliance_obligations : "company_id (NOT NULL)"
+    companies ||--o{ control_register : "company_id (NOT NULL)"
+    companies ||--o{ period_close_attempts : "company_id (NOT NULL)"
+    companies ||--o{ period_close_signoffs : "company_id (NOT NULL)"
+    compliance_obligations ||--o{ compliance_calendar : "obligation_id (NOT NULL)"
+    control_register |o--o{ audit_findings : "control_id (nullable)"
+    control_register ||--o{ control_tests : "control_id (NOT NULL)"
+    control_tests |o--o{ audit_findings : "control_test_id (nullable)"
+    control_tests ||--o{ control_evidence : "control_test_id (NOT NULL)"
+    control_tests ||--o{ control_signoffs : "control_test_id (NOT NULL)"
+    financial_periods ||--o{ control_tests : "period_id (NOT NULL)"
+    financial_periods ||--o{ period_close_attempts : "period_id (NOT NULL)"
+    financial_periods ||--o{ period_close_signoffs : "period_id (NOT NULL)"
+    period_close_attempts |o--o{ audit_findings : "close_attempt_id (nullable)"
+    period_close_attempts |o--o{ control_tests : "close_attempt_id (nullable)"
+    period_close_attempts |o--o{ period_close_signoffs : "close_attempt_id (nullable)"
+    users ||--o{ attachments : "uploaded_by (NOT NULL)"
+    users |o--o{ audit_actions : "completed_by (nullable)"
+    users ||--o{ audit_actions : "owner_user_id (NOT NULL)"
+    users ||--o{ audit_evidence : "added_by (NOT NULL)"
+    users |o--o{ audit_findings : "closed_by (nullable)"
+    users ||--o{ audit_findings : "owner_user_id (NOT NULL)"
+    users ||--o{ audit_findings : "raised_by (NOT NULL)"
+    users ||--o{ backup_history : "created_by (NOT NULL)"
+    users |o--o{ backup_history : "verified_by (nullable)"
+    users |o--o{ compliance_calendar : "completed_by (nullable)"
+    users ||--o{ control_evidence : "added_by (NOT NULL)"
+    users ||--o{ control_signoffs : "signed_by (NOT NULL)"
+    users ||--o{ control_tests : "tested_by (NOT NULL)"
+    users ||--o{ period_close_attempts : "attempted_by (NOT NULL)"
+    users ||--o{ period_close_signoffs : "by_user_id (NOT NULL)"
+```
+
+41 foreign keys drawn. Stub tables (PK only): companies, financial_periods, users.
+
+Notes on the Day 9 relationships:
+
+- **A close attempt owns its results.** `control_tests` rows with `close_attempt_id` set are the nine stored per-control results of one `period_close_attempts` row (insert-only); `period_close_signoffs` names the passed attempt that closed a period. A manual test has no attempt (CHECK).
+- **Manual tests flow through sign-off.** `control_tests` (manual) -> `control_signoffs` (the signer is not the tester, trigger) and `control_evidence` (a note, optionally an `attachments` row of the same company).
+- **Findings link to what they are about.** `audit_findings.control_id`, `.control_test_id` and `.close_attempt_id` are each nullable; `audit_actions` and `audit_evidence` belong to a finding; the finding's closer differs from its owner (CHECK).
+- **Compliance.** `compliance_calendar` occurrences belong to a `compliance_obligations` row; an optional `attachments` row is the evidence.
+- **Not drawn as relationships:** `approval_matrix` has a foreign key to `companies` only and `sod_rules` to nothing (document types and permission codes are text keys checked by the engines); `backup_history` references `users` only. The 59 Day 9 triggers (two on existing tables, `ledger_entries` and `audit_logs`) are listed in `data-dictionary.md`; no Day 1 to Day 8 table references a Day 9 table. The tables that are **not built**: `period_close_tasks`, `approval_requests`, `document_register`.
 
 ## Seed dependency order
 

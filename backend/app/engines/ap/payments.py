@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.ap._common import (
     as_date,
     audit,
@@ -684,6 +685,14 @@ def approve_payment_batch(session: Session, user_id: int, batch_id: int) -> Paym
     require_different_user(
         user_id, batch.created_by_user_id, "The approver must be a different user from the creator."
     )
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="ap_payment_approve",
+        company_id=batch.company_id,
+        amount_minor=batch.total_functional_minor,
+        approver_user_id=user_id,
+        preparer_user_id=batch.created_by_user_id,
+    )
     _require_carrying_unchanged(session, batch)
     batch.status = "approved"
     batch.approved_by_user_id = user_id
@@ -773,6 +782,14 @@ def release_payment_batch(session: Session, user_id: int, batch_id: int) -> Paym
             "The releaser must be a different user from the creator and the approver.",
             403,
         )
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="ap_payment_release",
+        company_id=batch.company_id,
+        amount_minor=batch.total_functional_minor,
+        approver_user_id=user_id,
+        preparer_user_id=batch.created_by_user_id,
+    )
     require_open_period(session, batch.company_id, batch.payment_date)
     company = get_company(session, batch.company_id)
     bank = session.get(BankAccount, batch.bank_account_id)

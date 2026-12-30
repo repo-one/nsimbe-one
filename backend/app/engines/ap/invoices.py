@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import require_approval
 from app.engines.ap._common import (
     INVOICE_ACCOUNT_TYPES,
     MAX_DOCUMENT_LINES,
@@ -713,6 +714,14 @@ def approve_invoice(session: Session, user_id: int, invoice_id: int) -> Supplier
         user_id,
         invoice.prepared_by_user_id,
         "The approver must be a different user from the preparer.",
+    )
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="ap_invoice",
+        company_id=invoice.company_id,
+        amount_minor=invoice.functional_total_minor,
+        approver_user_id=user_id,
+        preparer_user_id=invoice.prepared_by_user_id,
     )
     require_open_period(session, invoice.company_id, invoice.invoice_date)
     match = _check_match(session, invoice)

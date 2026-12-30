@@ -1,4 +1,4 @@
-# Database design (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7 and Day 8)
+# Database design (Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7, Day 8 and Day 9)
 
 Scope: the SQLite schema created by Alembic revisions `0001_day1_foundation`,
 `0002_day2_general_ledger`, `0003_day3_ap_ar_contractors`, `0004_day4_banking_reconciliation`,
@@ -1720,3 +1720,106 @@ Where the code differs from `docs/architecture/day-08-plan.md` ("Tables"), the c
 - The plan's `report_line_accounts` trigger ("`line_id` belongs to `definition_id`") is built as two triggers (insert and update).
 - `forecast_scenarios` and `forecast_assumptions` are not in PART 5.2; they keep what-ifs apart from versions of record (plan "Tables").
 - `export_jobs`, `financial_kpis` and `reporting_snapshots` are not built (14.5, 14.12).
+
+## 15. Day 9: audit, controls and period close (revision 0009)
+
+Source: `backend/migrations/versions/0009_day9_audit_controls_close.py`, `backend/app/models/{controls,close,assurance,backup}.py`, `backend/app/engines/{audit,controls,close,access,assurance,backup}/`, seed `backend/app/demo_data/{controls,access_controls,day9_access,compliance,validation_day9}.py` (seed `day09.1`). Column-level detail is in `docs/database/data-dictionary.md`; the diagram (18) is in `docs/database/erd.md`; the endpoints are in `API_SPECIFICATION.md` sections 28 to 30. Pins: `backend/tests/test_d9_schema.py`. **The synthetic approval thresholds and the compliance deadlines are demonstration values, not advice.** **No Day 9 table stores a balance**: a control result row stores only the measured values of one evaluation (evidence), and every control is evaluated against the live ledger when it is asked (plan D3, D5).
+
+### 15.1 What Day 9 adds
+
+| Part | Tables | Role |
+|---|---|---|
+| Controls | `control_register`, `control_tests`, `control_signoffs`, `control_evidence` | The control register per company (9 automated close controls CC1 to CC9 and 5 manual key controls KC1 to KC5), stored results (the automated rows are the per-control results of a close attempt) and the manual test workflow with sign-off and evidence. |
+| Evidence | `attachments` | Evidence files: metadata and SHA-256 only; the bytes sit content-addressed on disk under `NSIMBE_EVIDENCE_DIR` (plan D11). Insert-only. |
+| Close | `period_close_attempts`, `period_close_signoffs` | Every close attempt (result, failing controls) and every close or reopen sign-off. Insert-only. |
+| Access | `approval_matrix`, `sod_rules` | The synthetic approval bands per company and document type, and the conflicting permission pairs of the segregation-of-duties report. Seeded, read-only in the app. |
+| Assurance | `audit_findings`, `audit_actions`, `audit_evidence` | Findings raised by the auditor, owner actions, evidence. |
+| Compliance | `compliance_obligations`, `compliance_calendar` | Seeded filing obligations per entity and their FY2026/27 occurrences (illustrative deadlines, "not legal advice"). |
+| Backups | `backup_history` | One row per backup file: size, SHA-256, Alembic head, per-table row counts, ledger fingerprint and the verify result. |
+
+There are 15 new tables. At head the database has **113 tables including `alembic_version` (112 application tables, the figure `test_d9_schema.py` pins: 97 + 15), 1,378 columns, 424 foreign keys, 538 CHECK constraints, 109 UNIQUE constraints, 182 named indexes and 374 triggers** (Day 8: 98 tables, 1,232 columns, 383 foreign keys, 459 CHECK constraints, 100 UNIQUE constraints, 156 named indexes and 315 triggers; Day 9 adds 15 tables, 146 columns, 41 foreign keys, 79 CHECK constraints, 9 UNIQUE constraints, 26 named indexes and 59 triggers). The totals were counted on a temporary database migrated to head with the method of section 8, on 2026-12-02. **No existing table is rebuilt, no journal source or chart account is added and no column is added to a Day 1 to Day 8 table.** Two existing tables gain triggers only: `ledger_entries` (1) and `audit_logs` (2).
+
+Not built (plan D13, stated): `period_close_tasks` (the close checklist is the control list evaluated live), `approval_requests` (each document keeps its own approval state; Day 3's queue lists them), `document_register`, year-end close and the profit-and-loss transfer to retained earnings, role editing, multi-approver chains, a tamper-evident hash chain on `audit_logs` (triggers only), group consolidation, restore through the API.
+
+### 15.2 The 15 tables, by model module
+
+| Module | Tables |
+|---|---|
+| `models/controls.py` | `control_register`, `control_tests`, `control_signoffs`, `control_evidence`, `attachments` |
+| `models/close.py` | `period_close_attempts`, `period_close_signoffs`, `approval_matrix`, `sod_rules` |
+| `models/assurance.py` | `audit_findings`, `audit_actions`, `audit_evidence`, `compliance_obligations`, `compliance_calendar` |
+| `models/backup.py` | `backup_history` |
+
+Beyond the plan's column lists (stated in the migration): `created_at` on `control_register`, `approval_matrix`, `sod_rules` and `compliance_obligations`; UNIQUE `(file_name)` on `backup_history` and UNIQUE `(permission_a, permission_b)` on `sod_rules`; the extra CHECKs (non-blank text, JSON shape, status and kind combinations) and triggers below.
+
+### 15.3 Relationships
+
+Foreign keys (41, `docs/database/erd.md` Diagram 18). Nothing references the Day 9 tables from a Day 1 to Day 8 table.
+
+- **Company, user and period.** `control_register`, `period_close_attempts`, `period_close_signoffs`, `approval_matrix`, `compliance_obligations`, `compliance_calendar`, `audit_findings` and `attachments` carry `company_id`. `control_tests`, `period_close_attempts` and `period_close_signoffs` reference `financial_periods`. Every actor column (tester, signer, uploader, attempter, raiser, owner, closer, creator, verifier) references `users`.
+- **Controls.** `control_tests.control_id` references `control_register`; `control_signoffs.control_test_id` and `control_evidence.control_test_id` reference `control_tests`; `control_evidence.attachment_id` references `attachments` (nullable: a note without a file).
+- **Close.** `control_tests.close_attempt_id` (nullable: set on the automated rows, which are the stored per-control results of an attempt; a manual test has none, CHECK `manual_has_no_attempt`) references `period_close_attempts`; `period_close_signoffs.close_attempt_id` references `period_close_attempts` (required for `closed`, CHECK).
+- **Assurance.** `audit_findings.control_id`, `.control_test_id` and `.close_attempt_id` (each nullable: what the finding is about) reference the control, test and attempt; `audit_actions.finding_id` references `audit_findings`; `audit_evidence.finding_id`, `.action_id` (nullable) and `.attachment_id` reference finding, action and attachment.
+- **Compliance.** `compliance_calendar.obligation_id` references `compliance_obligations`; `.attachment_id` (nullable) references `attachments`.
+- **No other FK** from `approval_matrix` or `sod_rules`: `document_type` and the permission codes are text keys checked by the engines, not by the database.
+- **No FK to `journal_headers`, `journal_lines` or `ledger_entries`.** Controls read the ledger when asked (`test_d9_schema.py::test_only_audit_logs_and_ledger_entries_gain_triggers_among_the_old_tables`).
+
+### 15.4 Money, evidence and what is stored
+
+`approval_matrix.min_amount_minor` and `max_amount_minor` are **integer minor units of the company's functional currency**, both ends inclusive, a NULL maximum open-ended; no float anywhere. The seeded bands (synthetic, labelled) run from 0 to 100,000,000 minor units for MCUK (1,000,000.00 GBP), 115,000,000 for MIEG (EUR) and 460,000,000 for MPME (AED) with today's approver roles, and above that FD or GROUP_FD only (plan D9). `control_tests.measured` holds the measured values of one evaluation as JSON (CHECK valid JSON; the figures are minor-unit integers produced by the evaluators); it is evidence of that evaluation, not a balance another screen reads. `backup_history.table_counts` is a JSON object of row counts per table and `ledger_fingerprint` is the text `count:max_id:sum_debit` (Day 8's definition). An attachment row holds `filename` (reduced to a safe basename), `content_type`, `size_bytes` (CHECK 1 to 2,097,152), `sha256` (CHECK 64 lower-case hex) and `storage_key`; the file is never in the database.
+
+### 15.5 The 59 Day 9 triggers, by purpose
+
+Every trigger is `BEFORE` the event and ends in `RAISE(ABORT, ...)`: it applies to every writer, including the seed and raw SQL. The full list with message and condition is in `docs/database/data-dictionary.md` ("Day 9 triggers: audit, controls and close"). Counts per table are pinned by `test_d9_schema.py::test_the_day9_triggers_by_table`.
+
+| Purpose | Count | Triggers |
+|---|---|---|
+| **Closed-period ledger insert** | 1 | `trg_ledger_entries_period_open` on `ledger_entries` INSERT: refused ("ledger entry refused: the financial period is not open") when the entry's period is not `open` (closed or future), **except** when the journal's source is `opening_balance` (the Day 4 take-on waiver into the last closed period; `test_an_opening_balance_journal_may_post_into_a_closed_period`, `test_the_waiver_is_for_the_opening_balance_source_only`). The engines' `period_not_open` and Day 2's `period_closed` checks still refuse first; the trigger is the backstop for a direct insert. |
+| **Insert-only tables** | 15 | UPDATE and DELETE refused on `audit_logs` (2), `period_close_attempts` (2), `period_close_signoffs` (2), `attachments` (2), `control_signoffs` (2), `audit_evidence` (2) and the **automated** rows of `control_tests` (2); UPDATE refused on `control_evidence` (1; a delete is allowed only while the test is open, see below). |
+| **`backup_history` freezing** | 3 | Identity columns (file, size, hash, revision, counts, fingerprint, creator, time) cannot change; the verify columns change once, only from `not_verified`; a row is never deleted. |
+| **Status steps and lifecycle** | 26 | `control_tests` (manual): inserted as a draft, identity (control, period, kind, tester) fixed, `draft -> submitted -> signed_off or returned`, `returned -> submitted`, content frozen while submitted, a signed-off row frozen, only a draft deleted, signed off or returned only after a sign-off row of that decision exists (8). `audit_findings`: inserted open, `open -> responded -> remediated -> closed`, responded needs an action, remediated needs every action done, a closed row frozen, company, reference and raiser fixed, only an open finding deleted (7). `audit_actions`: inserted open, only while the finding is open or responded, a done action frozen, cannot move finding, only an open action deleted (5). `compliance_calendar`: a completed row frozen and not deleted (2). `control_evidence`: only on a manual test that is a draft or returned, deleted only while open (2). `audit_evidence`: not on a closed finding (1). `control_signoffs`: only on a submitted manual test (1). |
+| **Segregation of duties** | 2 | `trg_control_signoffs_signer_not_tester` (the signer of a control test is not its tester) and `trg_period_close_signoffs_reopener_not_closer` (a period is not reopened by the user who closed it, plan D8). Beside the CHECK `ck_audit_findings_closer_not_owner` (a finding's closer is not its owner). |
+| **Same company, same period, no gaps** | 10 | `period_close_attempts`: period belongs to the company, and attempt numbers run 1, 2, 3 without gaps (2); `period_close_signoffs`: period and passed attempt belong to the company and period (1); `control_tests`: period, attempt and kind match the control (1); `control_evidence`: attachment of the control's company (1); `compliance_calendar`: obligation and attachment of the row's company (insert and update, 2); `audit_findings`: control, test and attempt links stay in the company (insert and update, 2); `audit_evidence`: action belongs to the finding, attachment to the company (1). |
+| **Band overlap** | 2 | `trg_approval_matrix_band_overlap_insert` and `_update`: the bands of one (company, document type) must not overlap (both ends inclusive; a NULL maximum is open-ended). |
+
+The 315 earlier triggers are unchanged (`test_the_trigger_set_grows_by_exactly_the_day9_triggers`). **Period status transitions are not a trigger** (plan D7): the engine and API enforce them (periods close in order, a `future` period cannot close, reopen only the latest closed period) and write audit rows, because nine existing test files flip `financial_periods.status` directly to set up `period_not_open` cases and a transition trigger would force rewriting them. A direct `UPDATE financial_periods SET status = 'closed'` therefore still works at database level; what the database does guarantee is that no ledger entry can then be inserted into that period (the trigger above). This is stated in `KNOWN_LIMITATIONS.md`.
+
+### 15.6 Segregation of duties in the database
+
+| Table | Rule | Where |
+|---|---|---|
+| `control_signoffs` | the signer is not the tester | trigger `trg_control_signoffs_signer_not_tester` (plus the engine's 403 `segregation_of_duties`) |
+| `period_close_signoffs` | a reopener is not the user who last closed the period; `closed` needs an attempt, `reopened` needs a reason | trigger `trg_period_close_signoffs_reopener_not_closer`; CHECKs `ck_period_close_signoffs_closed_has_attempt`, `_reopened_has_reason` |
+| `audit_findings` | the closer is not the owner; `closed` needs closer and time together | CHECKs `ck_audit_findings_closer_not_owner`, `_closed_has_closer`, `_closer_and_time_together` |
+| `control_tests`, `compliance_calendar`, `audit_actions`, `backup_history` | a submitted, completed, done or verified row records who and when | CHECKs `submitted_has_time`, `completed_has_who`, `done_has_who`, `verified_has_who` |
+
+A CHECK passes while a column is NULL, so each is paired with a "has who" CHECK. **Not enforced by the database**, only by the engines and API: that the user holds the permission in the record's company; the approval-matrix role check (403 `approval_limit_exceeded`); that a journal's preparer may also hold the close permission (the pair is a seeded `sod_rules` conflict, mitigated by the per-document approver check, not prevented); and that an owner of a finding holds `findings.respond` (422 `invalid_owner`).
+
+### 15.7 What the seed does and does not load
+
+Seed version `day09.1` loads: 16 Day 9 permissions with 54 role grants (**101 permissions and 423 grants** at head: 85 + 16 and 369 + 54); the **control register** (42 rows: per company 9 close controls CC1 to CC9 with an evaluator and parameters bound to that company's bank accounts and control accounts, and 5 manual key controls KC1 to KC5; MCUK's `name` and `pass_condition` text are the bar's `inputs.close_controls` strings, compared by the tests at run time); the **approval matrix** (69 bands) and **17 SoD rules**; **11 compliance obligations** and **83 FY2026/27 occurrences** (MCUK 43, MIEG 24, MPME 16; deadlines illustrative, "not legal advice", filing dates only: no VAT, CIS, PAYE or corporation tax figure is stored). It loads **no** attempt, control test, sign-off, evidence, attachment, finding, action, completed calendar row, backup or `audit_logs` row: the Day 9 workflow tables are empty at seed time (the app writes them when people act) and nothing is posted. The seed's own bank-account audit rows are no longer written and then deleted (backlog B4-P3-3): the seeding path uses `audit=False`, because `audit_logs` is insert-only from this revision. Data quality (`validation_day9.py`) adds the Day 9 checks, with the same rule as before: a check on an empty workflow table is NOT APPLICABLE, never PASS.
+
+### 15.8 Migration 0009: upgrade and downgrade behaviour
+
+`upgrade()` opens one transaction with foreign-key checks deferred to commit, creates the 15 tables (frozen text in the migration, not compiled from the models at run time), their named indexes and the 59 triggers. Nothing is rebuilt, copied or backfilled. `down_revision` is `0008_day8_reporting_fpa`.
+
+- **Upgrade of a database that holds data.** A populated Day 8 database upgrades with every row, index and Day 1 to Day 8 trigger kept (`test_a_populated_day8_database_upgrades_keeping_every_row_index_and_trigger`). `alembic check` finds no difference between the models and the migrated schema.
+- **Downgrade rule.** The seed-owned configuration that no Day 9 route edits (`control_register`, `approval_matrix`, `sod_rules`, `compliance_obligations` and the **open** `compliance_calendar` rows) is **dropped without refusal**; **any activity row refuses**. `downgrade()` raises `RuntimeError` ("Cannot downgrade 0009_day9_audit_controls_close to 0008_day8_reporting_fpa: the database holds Day 9 data (`<table>: <n>`, ...). Downgrading would destroy it. Restore a Day 8 backup instead.") and changes nothing when any of `attachments`, `period_close_attempts`, `control_tests`, `control_signoffs`, `control_evidence`, `period_close_signoffs`, `audit_findings`, `audit_actions`, `audit_evidence` or `backup_history` holds a row, or a **completed** calendar row exists (`test_downgrade_refuses_for_each_activity_table_and_changes_nothing`, `::test_downgrade_counts_only_completed_calendar_rows`, `::test_downgrade_refuses_listing_every_activity_table_that_holds_rows`). Rows in `audit_logs` (a Day 1 table) do not block it (`::test_downgrade_works_when_only_audit_logs_hold_rows`). The migration's own docstring says it refuses "when any Day 9 table holds a row"; the code and the tests above are the rule stated here, so a seeded database with no activity does downgrade (unlike Day 8's).
+- **Otherwise** it drops the 59 triggers (including those on `ledger_entries` and `audit_logs`) and the 15 tables (children first), so the 0008 schema returns exactly, compared statement by statement with a fresh 0008 database, and upgrade after downgrade works (`::test_downgrade_drops_seeded_configuration_and_is_exact`, `::test_the_downgrade_restores_the_0008_schema_and_rows_exactly_and_can_go_up_again`, `::test_the_empty_database_round_trips_exactly`). As on Days 3 to 8, downgrade is a development convenience, not a rollback for a database in use (section 7).
+- Tests: `backend/tests/test_d9_schema.py` (`::test_head_is_0009_with_the_day9_table_and_trigger_counts` pins 112 application tables and 374 triggers; `::test_alembic_has_one_head_and_it_is_0009`) and the older migration-head pins.
+
+### 15.9 What this section supersedes
+
+- **Section 2.8 ("the audit table is not append-only")** is superseded: from revision 0009 `audit_logs` rows cannot be updated or deleted (triggers), for every writer. There is still **no hash chain**: someone with file access can alter the SQLite file, and a migration can drop the triggers. The honest claim is "insert-only through the database connection", not "tamper-proof".
+- **Section 7 ("Backup and restore: not built")** is superseded in part: Day 9 builds an online SQLite backup, a **verify by restoring into a temporary database** and a CLI-only restore over the live file (`scripts/restore_db.py`: refuses while the API is reachable, takes a safety backup first, verifies the source, swaps the file, verifies again). A backup is called recoverable only after a verified restore (PART 8.3). There is no scheduled backup, no off-machine copy, no point-in-time recovery and no restore through the API.
+- **Section 1.3's list of Day 9 tables** is now built, except the three named in 15.1.
+
+### 15.10 Plan versus implementation (schema)
+
+- Columns, CHECKs and triggers beyond the plan's lists are in 15.2 and 15.5. `control_signoffs` has a CHECK that a returned decision carries a comment, and `control_evidence` allows a NULL attachment (a note).
+- The plan's "CHECK signed_by differs from the tester" is a **trigger** (the tester is on another table), not a CHECK; the finding closer rule is a CHECK as planned.
+- `sod_rules` is not in PART 5.2; it holds plan D10's rules.
+
+### 15.11 How the Day 9 dictionary and diagram were checked
+
+On 2026-12-02 a temporary database was migrated to head (never the development database) and the Day 9 sections of `docs/database/data-dictionary.md` were compared with it by a script: for each of the 15 tables, the column names and order, Type, Null and Default (`PRAGMA table_info`), the foreign keys, the named CHECK and UNIQUE constraints, the named indexes and the triggers; and, for the 59 triggers, the table, event and `RAISE(ABORT, ...)` message. Result: **0 differences**. The 41 foreign keys of Diagram 18 in `docs/database/erd.md` were generated from `PRAGMA foreign_key_list` of the same database. The column, foreign key, CHECK, UNIQUE, index and trigger totals in 15.1 were counted with the same method as 14.1 on a database at 0008 (which reproduced Day 8's figures: 98 tables, 1,232 columns, 383 foreign keys, 459 CHECKs, 100 UNIQUEs, 156 indexes, 315 triggers) and at head. The meanings (purposes, column descriptions, "fires when" and "what it prevents") are hand-written; the "fires when" texts were read against each trigger's `WHEN` clause.

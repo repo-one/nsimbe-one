@@ -25,7 +25,10 @@ test('a project manager sees Restricted on Users and Roles and no /users or /rol
   await page.goto('/admin/roles')
   await expect(page.getByTestId('restricted-state')).toContainText('Access to roles is restricted')
 
-  await expect(page.getByRole('navigation', { name: 'Administration sections' }).getByText('Restricted')).toHaveCount(2)
+  // Day 9 adds the Backups tab (backups.read), which is Restricted for a project manager as well: Users, Roles and Backups.
+  const adminTabs = page.getByRole('navigation', { name: 'Administration sections' })
+  await expect(adminTabs.getByText('Restricted')).toHaveCount(3)
+  for (const tab of ['Users', 'Roles', 'Backups']) await expect(adminTabs.getByRole('link', { name: new RegExp(`^${tab}`) })).toContainText('Restricted')
 
   expect(
     requested.some((route) => route.startsWith('/api/v1/companies')),

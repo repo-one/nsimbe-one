@@ -1,5 +1,46 @@
 # Changelog
 
+## Day 9 — Audit, controls and period close (2026-12-02)
+
+### Added
+- Migration `0009_day9_audit_controls_close`: 15 tables (control register, tests, sign-offs and evidence;
+  attachments; period close attempts and sign-offs; approval matrix; SoD rules; audit findings, actions and evidence;
+  compliance obligations and calendar; backup history) and 59 triggers (374 at head): insert-only rows, segregation
+  of duties, status steps, cross-company refusal, and the closed-period guard on `ledger_entries`. The downgrade drops
+  configuration and refuses while activity rows exist.
+- Engines `engines/close` (runs CC1-CC9 on the live ledger, records every attempt with each control's measured
+  values, blocks on any failure, closes the period, after which a posting dated in it is rejected; reopen by the
+  Finance Director or Group FD with a reason, not the closer), `engines/controls` (evaluators, manual key-control
+  tests KC1-KC5, sign-offs, evidence), `engines/access` (approval matrix, SoD rules and report, role matrix),
+  `engines/assurance` (findings with actions and remediation, compliance calendar), `engines/audit`
+  (`record_audit_event`), `engines/backup` (SQLite online backup, verified by a restore into a temporary database).
+- Approval matrix on the earlier approve and release paths: fails closed when no band applies (`approval_matrix_missing`);
+  above the band limit 403 `approval_limit_exceeded`; amounts above £1M need the Finance Director or Group FD.
+- Seed `day09.1`: 101 permissions (+16), 423 grants (+54), the control register (CC1-CC9 and KC1-KC5 per company),
+  approval matrix bands and SoD rules (synthetic), compliance obligations with FY2026/27 occurrences (illustrative
+  deadlines, not legal advice). Data quality 42 PASS / 0 FAIL / 30 N/A.
+- API: 38 routes (close attempts and reopen, controls and control tests, sign-offs, evidence as base64 JSON, audit log,
+  findings and actions, compliance calendar, access/SoD report and access reviews, backups). Every state-changing
+  route has a declared permission (`backend/tests/d9_routes.py`, checked against `openapi.json`) and is probed for
+  every role lacking it.
+- UI: Audit and Controls live (period close with attempt history and each control's measured values, controls and
+  control tests with sign-off, audit log, findings with actions and evidence, compliance calendar, access and SoD) and
+  Administration > Backups (create, verify). Every navigation destination is now built.
+- Scripts: `scripts/build_close_world_db.py`, `scripts/backup_db.py`, `scripts/restore_db.py` (offline restore only).
+- Tests: scenario H's close at engine, API and browser level from the YAML (attempt 1 blocked by exactly CC6 and CC8;
+  E-J1 approved by a non-preparer and posted; H-J5 clears suspense 2900; attempt 2 passes; P01 Closed; October
+  journals rejected; statements unchanged, profit for the period £203,686.92); `backend/tests/close_world.py`;
+  e2e specs 28, 29 and 30 with Playwright projects `d9-close` and `d9-after-*`.
+- Docs: Day 9 plan, round log, backlog, stage report; database design §15, data dictionary, ERD, API specification
+  §28-30, Video 9 script, enterprise comparison (ServiceNow GRC, Diligent).
+
+### Changed
+- Day 4's sub-ledger balance includes posted FX revaluation adjustments, so CC4/CC5 reconcile after revaluation.
+- Earlier approve paths call the approval matrix; Day 1-8 test worlds install it where they approve.
+- Navigation: Audit live, no destination left "not built"; Administration gains Backups; pins for migration head
+  0009, 374 triggers, permissions, grants and data-quality counts.
+- The shared e2e database's October is closed by spec 29 (project `d9-close`), which runs after every viewport project.
+
 ## Day 8 — Reporting and FP&A (2026-11-29)
 
 ### Added

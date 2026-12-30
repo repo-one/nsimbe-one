@@ -19,6 +19,7 @@ from pathlib import Path
 import gl_world
 import pytest
 import yaml
+from approval_world import grant_roles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -95,6 +96,7 @@ def ap_template(world_template, tmp_path_factory) -> Path:
                     password_hash="x",
                 )
             )
+        grant_roles(session)  # Day 9 P4: approver roles for the new users
         for rate_date, rate in bar_rates():
             session.add(
                 ExchangeRate(

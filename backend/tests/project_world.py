@@ -26,6 +26,7 @@ from pathlib import Path
 
 import yaml
 from ap_world import Ap
+from approval_world import grant_roles
 from gl_world import BAR
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -113,6 +114,7 @@ def make_pw(ap: Ap) -> Pw:
             session.add(user)
             session.flush()
             ap.user_ids[username] = user.id
+    grant_roles(session)  # Day 9 P4: approver roles for the new users
     customer = f_inputs()["project"]
     if not session.scalars(
         select(Customer.id).where(Customer.code == customer["customer_code"])

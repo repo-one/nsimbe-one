@@ -35,6 +35,11 @@ validation_day7.py, with the same convention.
 Day 8 adds statement mapping coverage, bank accounts on the cash at bank line and the synthetic
 budget fixture (PASS on the seed) and the report-run and reporting segregation-of-duties checks
 (NOT APPLICABLE on a fresh seed), in validation_day8.py, with the same convention.
+
+Day 9 adds seven checks in validation_day9.py, all PASS on the seed: the nine close controls of each
+company with resolvable bindings, the approval matrix bands (no gap) and their roles against the
+seeded grants, zero unmitigated segregation-of-duties conflicts, compliance occurrences for
+FY2026/27, and the Day 9 workflow tables and audit_logs empty after the seed.
 """
 
 import re
@@ -55,6 +60,7 @@ from app.demo_data.day5_access import DAY5_PERMISSIONS, DAY5_ROLE_PERMISSIONS
 from app.demo_data.day6_access import DAY6_PERMISSIONS, DAY6_ROLE_PERMISSIONS
 from app.demo_data.day7_access import DAY7_PERMISSIONS, DAY7_ROLE_PERMISSIONS
 from app.demo_data.day8_access import DAY8_PERMISSIONS, DAY8_ROLE_PERMISSIONS
+from app.demo_data.day9_access import DAY9_PERMISSIONS, DAY9_ROLE_PERMISSIONS
 from app.demo_data.exchange_rates import DEMO_RATE_COUNT, EURGBP_RATES
 from app.demo_data.gl_access import GL_PERMISSIONS, GL_ROLE_PERMISSIONS
 from app.demo_data.gl_reference import CHART_OF_ACCOUNTS, PROJECTS
@@ -191,7 +197,32 @@ DAY8_WORKFLOW_TABLES = (
     "report_runs",
 )
 
-# Record counts promised by docs/architecture/day-01-plan.md to day-08-plan.md.
+# Day 9 seeds the control register (9 close controls CC1..CC9 and 5 manual key controls for each of
+# the 3 companies), the approval matrix, the segregation-of-duties rules and the compliance
+# obligations with their FY2026/27 occurrences (synthetic thresholds, illustrative deadlines). The
+# workflow tables start empty: close attempts and sign-offs, control tests, sign-offs and evidence,
+# attachments, findings, actions and evidence, and backups (people create them through the app).
+DAY9_COUNTS = {
+    "control_register": 42,
+    "approval_matrix": 69,  # 23 per company: 2 open bands, 10 types x 2 bands, 1 type x 1 band
+    "sod_rules": 17,
+    "compliance_obligations": 11,  # MCUK 7, MIEG 2, MPME 2 (each incl. the month-end close)
+    "compliance_calendar": 83,
+}
+DAY9_WORKFLOW_TABLES = (
+    "period_close_attempts",
+    "period_close_signoffs",
+    "control_tests",
+    "control_signoffs",
+    "control_evidence",
+    "attachments",
+    "audit_findings",
+    "audit_actions",
+    "audit_evidence",
+    "backup_history",
+)
+
+# Record counts promised by docs/architecture/day-01-plan.md to day-09-plan.md.
 EXPECTED_COUNTS = {
     "companies": 3,
     "currencies": 4,
@@ -204,14 +235,16 @@ EXPECTED_COUNTS = {
     + len(DAY5_PERMISSIONS)
     + len(DAY6_PERMISSIONS)
     + len(DAY7_PERMISSIONS)
-    + len(DAY8_PERMISSIONS),
+    + len(DAY8_PERMISSIONS)
+    + len(DAY9_PERMISSIONS),
     "role_permissions": 107
     + sum(len(codes) for codes in DAY3_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY4_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY5_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY6_ROLE_PERMISSIONS.values())
     + sum(len(codes) for codes in DAY7_ROLE_PERMISSIONS.values())
-    + sum(len(codes) for codes in DAY8_ROLE_PERMISSIONS.values()),
+    + sum(len(codes) for codes in DAY8_ROLE_PERMISSIONS.values())
+    + sum(len(codes) for codes in DAY9_ROLE_PERMISSIONS.values()),
     "users": 37,
     "user_roles": 37,
     "financial_periods": 108,
@@ -235,6 +268,8 @@ EXPECTED_COUNTS = {
     **{table: 0 for table in DAY7_WORKFLOW_TABLES},
     **DAY8_COUNTS,
     **{table: 0 for table in DAY8_WORKFLOW_TABLES},
+    **DAY9_COUNTS,
+    **{table: 0 for table in DAY9_WORKFLOW_TABLES},
 }
 
 REQUIRED_SETTINGS = ("group.name", "group.reporting_currency", "demo.date", "seed.version")
@@ -684,7 +719,7 @@ def check_projects(session: Session) -> CheckResult:
 
 
 def check_permission_grants(session: Session) -> CheckResult:
-    """Permission catalogue, role flags and every role's grants equal the Day 1 to 8 data."""
+    """Permission catalogue, role flags and every role's grants equal the Day 1 to 9 data."""
     failures: list[str] = []
     expected_permissions = {
         p["code"]: p["module"]
@@ -697,6 +732,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             *DAY6_PERMISSIONS,
             *DAY7_PERMISSIONS,
             *DAY8_PERMISSIONS,
+            *DAY9_PERMISSIONS,
         )
     }
     found_permissions = dict(session.execute(select(Permission.code, Permission.module)).all())
@@ -746,6 +782,7 @@ def check_permission_grants(session: Session) -> CheckResult:
             | set(DAY6_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY7_ROLE_PERMISSIONS.get(role_code, ()))
             | set(DAY8_ROLE_PERMISSIONS.get(role_code, ()))
+            | set(DAY9_ROLE_PERMISSIONS.get(role_code, ()))
         )
         have = granted.get(role_code, set())
         if have != wanted:
@@ -812,6 +849,7 @@ def run_data_quality(session: Session) -> DataQualityReport:
     from app.demo_data.validation_day6 import DAY6_CHECKS
     from app.demo_data.validation_day7 import DAY7_CHECKS
     from app.demo_data.validation_day8 import DAY8_CHECKS
+    from app.demo_data.validation_day9 import DAY9_CHECKS
 
     results = [
         check(session)
@@ -823,6 +861,7 @@ def run_data_quality(session: Session) -> DataQualityReport:
             *DAY6_CHECKS,
             *DAY7_CHECKS,
             *DAY8_CHECKS,
+            *DAY9_CHECKS,
         )
     ]
     results += [

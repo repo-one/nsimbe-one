@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
+from app.engines.access.approval_matrix import functional_debit_total, require_approval
 from app.engines.banking.accounts import audit, err, get_reconciliation_rules, load
 from app.engines.banking.manual import clean_reason, load_reconciliation, require_in_progress
 from app.engines.fx_rates import rate_for
@@ -303,6 +304,14 @@ def approve_adjustment(
     account, company = _context(session, rec)
     rows = _adjustment_rows(session, rec, adjustment)
     plan = _plan_for_rows(session, rec, adjustment.kind, rows)
+    require_approval(  # Day 9 approval matrix
+        session,
+        document_type="bank_adjustment",
+        company_id=company.id,
+        amount_minor=functional_debit_total(plan.lines),
+        approver_user_id=user_id,
+        preparer_user_id=adjustment.prepared_by_user_id,
+    )
     source = JOURNAL_SOURCE[adjustment.kind]
     journal = post_subledger_journal(
         session,

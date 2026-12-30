@@ -78,6 +78,9 @@ def audit(
     )
 
 
+_write_audit = audit  # the `audit` keyword of the creators below shadows the function name
+
+
 def clean_text(value: Any, label: str, maximum: int, *, required: bool = True) -> str | None:
     if value is None or (isinstance(value, str) and not value.strip()):
         if required:
@@ -245,8 +248,13 @@ def _gl_taken(
     return session.scalars(query).first() is not None
 
 
-def create_bank_account(session: Session, user_id: int, data: Mapping[str, Any]) -> BankAccount:
+def create_bank_account(
+    session: Session, user_id: int, data: Mapping[str, Any], *, audit: bool = True
+) -> BankAccount:
     """Create a bank account and its reconciliation rules (defaults unless `rules` is given).
+
+    `audit=False` writes no audit_logs row (for the seed baseline only, which is not a user
+    action; audit_logs is insert-only so the seed must never create-then-delete rows).
 
     Needs company_id, code, name, bank_name, masked_account_number (`SYN-****NNNN`), currency_code,
     purpose and gl_account_code (or gl_account_id); opened_on and is_active are optional.
@@ -277,18 +285,19 @@ def create_bank_account(session: Session, user_id: int, data: Mapping[str, Any])
     )
     session.add(account)
     session.flush()
-    audit(
-        session,
-        user_id,
-        company.id,
-        "bank_account",
-        account.id,
-        "created",
-        code=code,
-        gl_account=gl_account.code,
-        currency=currency_code,
-    )
-    create_reconciliation_rules(session, user_id, account.id, data.get("rules") or {})
+    if audit:
+        _write_audit(
+            session,
+            user_id,
+            company.id,
+            "bank_account",
+            account.id,
+            "created",
+            code=code,
+            gl_account=gl_account.code,
+            currency=currency_code,
+        )
+    create_reconciliation_rules(session, user_id, account.id, data.get("rules") or {}, audit=audit)
     return account
 
 
@@ -406,7 +415,12 @@ def _tolerance(value: Any) -> int:
 
 
 def create_reconciliation_rules(
-    session: Session, user_id: int, bank_account_id: int, data: Mapping[str, Any] | None = None
+    session: Session,
+    user_id: int,
+    bank_account_id: int,
+    data: Mapping[str, Any] | None = None,
+    *,
+    audit: bool = True,
 ) -> ReconciliationRule:
     """The one rules row of a bank account. Defaults: tolerance 3 days, `FEE,CHARGE`, fee account
     6500, suspense account 2900 (the bar values)."""
@@ -444,11 +458,12 @@ def create_reconciliation_rules(
     )
     session.add(rules)
     session.flush()
-    audit(
-        session, user_id, account.company_id, "bank_account", account.id, "rules_created",
-        tolerance=rules.date_tolerance_days, fee_keywords=rules.fee_keywords,
-        fee_account=fee.code, suspense_account=suspense.code,
-    )  # fmt: skip
+    if audit:
+        _write_audit(
+            session, user_id, account.company_id, "bank_account", account.id, "rules_created",
+            tolerance=rules.date_tolerance_days, fee_keywords=rules.fee_keywords,
+            fee_account=fee.code, suspense_account=suspense.code,
+        )  # fmt: skip
     return rules
 
 
@@ -572,7 +587,12 @@ def validate_mapping(data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def create_mapping(
-    session: Session, user_id: int, bank_account_id: int, data: Mapping[str, Any]
+    session: Session,
+    user_id: int,
+    bank_account_id: int,
+    data: Mapping[str, Any],
+    *,
+    audit: bool = True,
 ) -> StatementImportMapping:
     account = load(session, BankAccount, bank_account_id, "Bank account")
     fields = validate_mapping(data)
@@ -589,10 +609,11 @@ def create_mapping(
     mapping = StatementImportMapping(bank_account_id=account.id, **fields)
     session.add(mapping)
     session.flush()
-    audit(
-        session, user_id, account.company_id, "statement_mapping", mapping.id, "created",
-        bank_account=account.code, name=mapping.name,
-    )  # fmt: skip
+    if audit:
+        _write_audit(
+            session, user_id, account.company_id, "statement_mapping", mapping.id, "created",
+            bank_account=account.code, name=mapping.name,
+        )  # fmt: skip
     return mapping
 
 
