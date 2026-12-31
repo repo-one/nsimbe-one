@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>The October Finance Desk · Nsimbe One</title>
+<style>
+:root{--ink:#142f34;--slate:#526666;--paper:#faf9f4;--line:#d9ded8;--green:#086958;--mint:#d3f5de;--orange:#ffbf75}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:16px/1.48 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:var(--paper)}
+main,.bar{width:min(94%,1020px);margin:auto}
+header{background:var(--ink);color:white}
+.bar,.brand,.row,nav,.choice,.field,.next,.navword{display:flex;align-items:center;gap:10px}
+.bar,.row{justify-content:space-between}
+.bar{height:66px;font-size:14px}
+.brand{font-weight:680;letter-spacing:-.03em;font-size:20px}
+.bar span{color:var(--mint);font-size:13px}
+button,input{font:inherit;color:inherit}
+button,summary,label.choice{cursor:pointer}
+button{border:none;background:none;padding:0}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #318798;outline-offset:3px}
+h1,h2,p,dl,dd,fieldset{margin:0}
+h1,h2{font-family:Georgia,"Times New Roman",serif;line-height:1.13;letter-spacing:-.045em;font-weight:500}
+h1{font-size:clamp(34px,5.2vw,57px);margin:10px 0}
+h2{font-size:clamp(30px,3.2vw,39px);margin:7px 0 14px}
+h2:focus,.out:focus{outline:none}
+.eyebrow,.stamp,dt small{font-size:11px;font-weight:720;text-transform:uppercase;letter-spacing:.11em;color:var(--green)}
+.intro{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:32px 0 24px}
+.intro>div{max-width:700px}
+.intro p,.muted{color:var(--slate)}
+.intro svg{width:178px;flex:none;margin-right:20px}
+.intro p{max-width:69ch}
+nav{gap:0;border-block:1px solid #cfd7d0;margin:0 0 24px}
+nav button{flex:1;display:flex;justify-content:center;align-items:center;gap:9px;padding:15px 3px;border-block:3px solid transparent;color:var(--slate);font-size:15px;font-weight:600}
+nav button:hover{background:#e9efe9}
+nav button[aria-current]{border-bottom-color:var(--green);color:var(--green)}
+.dot{font:600 13px/25px "Segoe UI",sans-serif;min-width:25px;border:1px solid var(--line);border-radius:50%}
+[aria-current] .dot{background:var(--ink);color:white;border-color:var(--ink)}
+.done .dot{background:var(--mint);color:var(--green);border-color:#b6ddc4}
+article{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 6px 22px #20372e08;background:white}
+.grid{display:grid;grid-template-columns:1fr 1fr}
+.evidence,form,.finish{padding:clamp(22px,3vw,34px)}
+.evidence{background:linear-gradient(145deg,#fbfcf9,#f2f6ef);border-right:1px solid var(--line)}
+dl{margin:19px 0 12px;font-size:15px}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px dashed #cbd4cd}
+dd{font-weight:660;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stamp{color:var(--slate)}
+.ask,legend{font-size:16px;font-weight:650;letter-spacing:-.014em}
+.field{padding:11px 14px;background:white;border:1px solid #a8b8b6;border-radius:9px;gap:8px;margin:9px 0 18px;font-size:20px}
+.field input{min-width:0;width:100%;border:0;padding:0;font-variant-numeric:tabular-nums;background:white}
+.field:focus-within{outline:2px solid var(--green)}
+.field input:focus{outline:none}
+.field span{color:var(--slate)}
+fieldset{min-width:0;border:0;padding:0}
+legend{padding:0;margin-bottom:4px}
+.choice{font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin:7px 0}
+.choice:hover,.choice:has(:checked){border-color:var(--green);background:#f1faf5}
+.choice input{accent-color:var(--green);width:17px;height:17px;flex:none;margin:0}
+.btn{border-radius:9px;padding:12px 20px;background:var(--green);color:white;display:inline-flex;align-items:center;justify-content:center;gap:15px;font-size:15px;font-weight:650}
+.btn:hover{background:var(--ink)}
+.next{justify-content:space-between;margin:15px 0 0;flex-wrap:wrap}
+.link,summary,a{color:var(--green);font-weight:600;font-size:14px;text-underline-offset:3px}
+.link:hover{text-decoration:underline}
+.out{border-top:1px solid var(--line);padding:19px clamp(22px,3vw,34px);background:#e2f6ea}
+.out.wrong{background:#fff2dc;color:#733912}
+.out b{display:block;font-size:18px;letter-spacing:-.02em;margin-bottom:4px}
+.out a{display:inline-block;margin-top:10px}
+.out .next{justify-content:flex-end}
+.tip{margin-top:10px;font-size:14px;color:var(--slate)}
+footer{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin:20px 0 30px;color:var(--slate);font-size:13px}
+footer p{max-width:76ch}
+footer button{white-space:nowrap}
+.finish blockquote{margin:20px 0;background:#e2f6ea;padding:20px;font:23px/1.48 Georgia,serif;border-left:5px solid var(--green)}
+.small{font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:780px){
+ main,.bar{width:91%}.intro{padding:22px 0 18px}.intro svg{display:none}.intro p{font-size:15px}
+ .grid{grid-template-columns:1fr}.evidence{border-right:0;border-bottom:1px solid var(--line)}
+ nav{margin-bottom:18px}nav button{flex-direction:column;padding:10px 0;gap:4px;font-size:12px}
+ .bar{height:57px}.bar span{font-size:12px}.brand{font-size:18px}
+ .evidence,form,.finish,.out{padding:18px 20px}dl{margin:11px 0 2px}dl div{padding:6px 0}
+ .evidence p{font-size:15px}h2{font-size:29px;margin-bottom:8px}.choice{font-size:14px}.field{padding:8px 12px}
+ footer{flex-wrap:wrap}.stamp{font-size:10px}.next{margin-top:10px}
+}
+@media(max-width:420px){
+ .brand{font-size:17px}.bar span{font-size:11px}.bar svg{width:26px}
+ nav button{font-size:11px}.intro p{font-size:14px}dl{font-size:14px}.btn{font-size:14px}
+ .evidence,form,.finish,.out{padding:16px}.next{gap:14px}
+}
+@media print{header,nav,.intro svg,.next,footer button{display:none}.grid{display:block}body{background:white}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+ <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#cdf5d9"/><path d="M8 23V9l16 14V9" fill="none" stroke="#142f34" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Nsimbe One</div>
+ <span id="progress" aria-live="polite">Special exercise pack</span>
+</div></header>
+<main>
+ <div class="intro">
+  <div><div class="eyebrow">Special exercise pack &nbsp; / &nbsp; 31 October 2026</div>
+  <h1>The October Finance Desk</h1>
+  <p>Four transactions crossed your desk at Marrenby Construction. Work out what moved through the bank, then brief the finance director.</p></div>
+  <svg viewBox="0 0 200 124" aria-hidden="true" fill="none" stroke="#142f34" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+   <circle cx="99" cy="62" r="54" fill="#d9efde" stroke="none"/>
+   <path d="M13 110h169M37 116h115M13 52h16M21 44v16m150-32h11m-5-5v11"/>
+   <g transform="rotate(-10 79 66)"><rect x="45" y="13" width="72" height="94" rx="5" fill="#ffba71"/><rect x="39" y="10" width="72" height="94" rx="5" fill="#fffef9"/>
+   <path d="M51 24h25m-25 7h40m-40 9h55M51 55h54M51 70h54M51 85h40M73 40v45"/><path stroke="#238873" stroke-width="4" d="M55 46h9m-9 16h6m-6 15h12"/></g>
+   <g transform="rotate(9 136 76)"><rect x="101" y="35" width="58" height="73" rx="7" fill="#0b6958"/><rect x="96" y="32" width="58" height="73" rx="7" fill="#ffbf75"/>
+   <rect x="104" y="40" width="41" height="16" rx="3" fill="white"/>
+   <path d="M134 51h6M106 67h5m9 0h5m9 0h5m-33 13h5m9 0h5m-19 13h5m9 0h5" stroke-width="4"/><rect x="134" y="76" width="10" height="21" rx="3" fill="#142f34"/></g>
+  </svg>
+ </div>
+ <nav id="steps" aria-label="Exercises"></nav>
+ <article id="sheet"></article>
+ <footer><p>Fictional exercise with illustrative payroll rules. No prize or payment for taking part. Your answers stay in this tab and clear when you reload.</p><button id="reset" class="link" type="button">Start again</button></footer>
+</main>
+<script>
+'use strict';
+const tasks=[
+ {tab:'Steel',date:'26 October',title:'The steel invoice',label:'Supplier payment',reference:'Rheinstahl',
+  prompt:'Rheinstahl supplied steel on credit. The bank converted the euros when Marrenby paid. Keep the bank’s fee on its own line.',
+  figures:[['Invoice','€125,000'],['5 Oct · invoice rate','£0.8650 per €'],['26 Oct · payment rate','£0.8700 per €'],['Separate fee','£25.00']],
+  ask:'How much went to the supplier in sterling?',pence:10875000,
+  decision:'Where does the exchange difference belong?',options:['Add it to the cost of the steel.','Record a realised exchange loss.','Add it to the bank fee.'],right:1,
+  hint:'Multiply the euros by the rate on the day of payment. Leave the separate fee out.',
+  clue:'The steel was recorded on 5 October. The rate changed while the invoice was unpaid.',
+  explanation:'€125,000 × £0.8700 = £108,750. The steel cost £108,125 on 5 October. The extra £625 is a realised exchange loss. The £25 charge has its own bank entry.',
+  src:'A.md#L17-L43'},
+ {tab:'Payroll',date:'28 October',title:'The pay run',label:'Net pay',reference:'Three employees',
+  prompt:'The payroll report gives total employer cost as £14,161.63. Tax, National Insurance and pension payments go out in November.',
+  figures:[['Gross pay','£11,665.96'],['Employee pension','£583.30'],['Income tax','£1,588.03'],['Employee National Insurance','£681.76'],['Season ticket loan repayment','£150.00']],
+  ask:'What did the three employees receive in total?',pence:866287,
+  decision:'How do you record the loan repayment?',options:['Reduce the employee’s outstanding loan.','Show a separate cash receipt.','Increase the cost of wages.'],right:0,
+  hint:'Begin with gross pay. Subtract all four employee deductions, including the loan repayment.',
+  clue:'The company recovered the loan instalment by withholding part of the pay.',
+  explanation:'The four deductions total £3,003.09. Subtract them from £11,665.96 to get £8,662.87. The £150 reduces the amount owed to Marrenby. No separate bank deposit took place.',
+  src:'G.md#L69-L115'},
+ {tab:'Hours',date:'30 October',title:'The disputed timesheet',label:'Contractor payment',reference:'Okafor Site Services',
+  prompt:'The project manager disputed hours missing from the site register. Okafor received the approved amount on 30 October.',
+  figures:[['Submitted','160 hours'],['Disputed','20 hours'],['Agreed rate','£62.50 per hour']],
+  ask:'How much did Marrenby pay Okafor?',pence:875000,
+  decision:'What happens to the unsupported hours?',options:['Pay them as overtime.','Close the dispute when the invoice clears.','Keep £1,250 open for investigation.'],right:2,
+  hint:'Remove the disputed hours before multiplying by the hourly rate.',
+  clue:'Settling the approved hours leaves a separate question about the site records.',
+  explanation:'140 approved hours × £62.50 = £8,750. The disputed 20 hours are worth £1,250. They stay on the dispute record after the approved invoice is paid.',
+  src:'B.md#L14-L36'},
+ {tab:'Receipt',date:'30 October',title:'The customer receipt',label:'Customer receipt',reference:'Thameside',
+  prompt:'Thameside paid everything currently due. The contract allows retention until two project milestones are reached.',
+  figures:[['Gross invoice','£500,000'],['Retention','5%'],['First certificate','20 November'],['Released at first certificate','Half the retention']],
+  ask:'How much reached the bank in October?',pence:47500000,
+  decision:'What would you tell credit control?',options:['Chase the customer for £25,000 now.','Nothing is overdue. Invoice £12,500 on 20 November.','Write off the entire retention.'],right:1,
+  hint:'Work out 5% of the invoice, then deduct it from the gross amount.',
+  clue:'The customer owes each instalment only once the relevant certificate is issued.',
+  explanation:'Thameside paid £475,000. Marrenby tracks £25,000 of retention as a contract asset. The first certificate releases £12,500 for invoicing on 20 November. That cash arrives on 18 December.',
+  src:'C.md#L14-L33'},
+ {tab:'Briefing',date:'31 October',title:'The handover',label:'Net cash increase',reference:'Finance director',
+  prompt:'Report the change in the bank balance for these four transactions only. Use the payments and receipt you checked.',
+  figures:[],ask:'By how much did the bank balance increase?',pence:34883713,
+  decision:'A colleague’s total is £25 lower. What do you check first?',options:['The separate international payment charge.','The contractor’s hourly rate.','The second retention certificate.'],right:0,
+  hint:'Start with the customer receipt and subtract all three cash payments. Leave the fifth bank line out.',
+  clue:'Look for a line that belongs in the full reconciliation but falls outside the four transactions.',
+  explanation:'The four entries bring in £475,000 and pay out £126,162.87. The difference is £348,837.13. Including the separate fee on BT-1006 gives £348,812.13.',
+  src:'D.md#L20-L40'}
+];
+const get=id=>document.getElementById(id);
+const money=p=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(p/100);
+const source='https://github.com/repo-one/nsimbe-one/blob/cb0255e53ac1c28a5afd44a38ee0e8cf2bc78da9/docs/financial-rules/bar/scenario-';
+const sheet=get('sheet'), nav=get('steps');
+let states,at;
+function start(){states=tasks.map(()=>({amount:'',choice:-1,done:false}));show(0,false)}
+function progress(){
+ const n=states.filter(s=>s.done).length;
+ get('progress').textContent=n+' of 5 checked';
+ nav.innerHTML=tasks.map((t,i)=>`<button type="button" class="${states[i].done?'done':''}" ${at===i?'aria-current="step"':''} aria-label="${t.tab}${states[i].done?', checked':''}" data-i="${i}"><span class="dot">${states[i].done?'✓':i+1}</span>${t.tab}</button>`).join('');
+}
+nav.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(Number(b.dataset.i))});
+function move(node){node.focus({preventScroll:true});node.scrollIntoView({block:'nearest'})}
+function show(i,focus=true){
+ at=i;progress();
+ const t=tasks[i],s=states[i],brief=i===4;
+ const entries=brief?tasks.slice(0,4).map((v,k)=>[v.label,states[k].done?(k===3?'+':'−')+money(v.pence):'To check']):t.figures;
+ sheet.innerHTML=`<div class="grid"><div class="evidence"><div class="row"><span class="eyebrow">File 0${i+1} / 05</span><span class="stamp">${t.date}</span></div>
+ <h2 tabindex="-1">${t.title}</h2><p>${t.prompt}</p>
+ <dl>${entries.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+ <span class="stamp">${t.reference}</span></div>
+ <form novalidate><label class="ask" for="amount">${t.ask}</label>
+ <div class="field"><span>£</span><input id="amount" autocomplete="off" maxlength="18" inputmode="decimal" placeholder="0.00" aria-label="${t.ask} Enter pounds."></div>
+ <fieldset><legend>${t.decision}</legend>${t.options.map((o,k)=>`<label class="choice"><input type="radio" name="decision" value="${k}" ${s.choice===k?'checked':''}>${o}</label>`).join('')}</fieldset>
+ <div class="next" id="actions"><button class="btn" type="submit">Check my answer <span>→</span></button><button class="link" type="button" id="tip" aria-controls="hint" aria-expanded="false">Show hint</button></div>
+ <p class="tip" id="hint" hidden>${t.hint}</p></form></div>
+ <div id="feedback" class="out" role="status" tabindex="-1" hidden></div>`;
+ const field=get('amount'),form=sheet.querySelector('form'),feedback=get('feedback');
+ field.value=s.amount;
+ get('tip').onclick=()=>{const hint=get('hint');hint.hidden=!hint.hidden;get('tip').textContent=hint.hidden?'Show hint':'Hide hint';get('tip').setAttribute('aria-expanded',String(!hint.hidden))};
+ form.oninput=()=>{
+  s.amount=field.value;
+  const checked=form.querySelector('input:checked');
+  s.choice=checked?Number(checked.value):-1;
+  feedback.hidden=true;
+ };
+ function success(reveal){
+  for(const f of form.querySelectorAll('input'))f.disabled=true;
+  get('actions').hidden=true;get('hint').hidden=true;
+  const next=states.findIndex(x=>!x.done);
+  feedback.className='out';feedback.hidden=false;
+  feedback.innerHTML=`<b>✓ ${t.label} · ${money(t.pence)}</b><p>${t.explanation}</p>
+    <a href="${source+t.src}" target="_blank" rel="noopener noreferrer">Check the published figures ↗</a>
+    <div class="next"><button class="btn" id="forward">${next<0?'Read your handover':'Next · '+tasks[next].title} →</button></div>`;
+  get('forward').onclick=()=>next<0?finish():show(next);
+  if(reveal)move(feedback);
+ }
+ if(s.done)success(false);
+ form.onsubmit=e=>{
+  e.preventDefault();if(s.done)return;
+  const raw=s.amount.trim().replace(/^£\s*/,'');
+  const valid=/^(?:\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(raw);
+  const [whole,part='']=raw.replaceAll(',','').split('.');
+  const pence=valid?Number(whole)*100+Number(part.padEnd(2,'0')):null;
+  let message='';
+  if(!valid)message='Enter a positive amount in pounds with up to two decimal places, such as 1,250.50.';
+  else if(s.choice===-1)message='Choose a decision as well as entering the amount.';
+  else if(pence!==t.pence)message=t.hint;
+  else if(s.choice!==t.right)message='The cash figure is right. '+t.clue;
+  else{
+   s.done=true;progress();success(true);return;
+  }
+  feedback.hidden=false;feedback.className='out wrong';feedback.textContent=message;move(feedback);
+ };
+ if(focus){nav.scrollIntoView({block:'start'});sheet.querySelector('h2').focus({preventScroll:true})}
+}
+function finish(){
+ at=-1;progress();
+ sheet.innerHTML=`<div class="finish"><div class="eyebrow">All five checked · 31 October 2026</div>
+ <h2 tabindex="-1">Your handover</h2><p>To the finance director, Marrenby Construction UK Ltd</p>
+ <blockquote>These four transactions brought in £475,000.00 and paid out £126,162.87, increasing the bank balance by £348,837.13.</blockquote>
+ <p>The separate £25 international payment charge belongs in the full reconciliation. Including it here would explain the lower total.</p>
+ <dl>${tasks.slice(0,4).map((t,i)=>`<div><dt>${t.date} · ${t.reference}</dt><dd>${i===3?'+':'−'}${money(t.pence)}</dd></div>`).join('')}</dl>
+ <div class="next"><button class="btn" id="print">Print handover</button><a target="_blank" rel="noopener noreferrer" href="${source}D.md#L20-L40">See the cash book on GitHub ↗</a></div></div>`;
+ get('print').onclick=()=>window.print();
+ move(sheet.querySelector('h2'));
+}
+get('reset').onclick=()=>{if(!states.some(s=>s.amount||s.choice!==-1)||window.confirm('Clear your answers and start all five exercises again?'))start()};
+start();
+</script>
+</body></html>

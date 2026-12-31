@@ -13,6 +13,14 @@ one in the UK (GBP), one in Germany (EUR) and one in the UAE (AED). It runs on y
 
 Try these fictional accounting exercises on GitHub. Open the evidence, make your decision and reveal the answer. There’s no prize or payment for taking part.
 
+### Special exercise pack · [The October Finance Desk](SPECIAL-EXERCISE-PACK.md)
+
+The finance director wants one number. How much did four transactions change the bank balance? Follow a steel invoice, a pay run, a disputed timesheet and a customer receipt, then explain why a colleague’s total differs.
+
+Work through the five exercises here on GitHub, or open the [offline worksheet](OCTOBER-WORKSHEET.html), select **Download raw file** and open it in your browser for hints, instant feedback and a printable handover.
+
+### Standalone challenges
+
 **[The Double Payment Challenge](DOUBLE-PAYMENT-CHALLENGE.md)**
 
 Kestrel appears twice in the bank file. Would you call the supplier for a refund?
